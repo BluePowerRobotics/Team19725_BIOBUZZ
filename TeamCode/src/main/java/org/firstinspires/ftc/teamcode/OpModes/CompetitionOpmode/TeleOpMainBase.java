@@ -278,6 +278,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                     sharedGoal.position.x, sharedGoal.position.y);
             telemetry.addData("Fire ready big", ready.big);
             telemetry.addData("Fire ready small", ready.small);
+            telemetry.addData("Magnet", RobotPosition.getInstance().isMagnetDetected() ? "DETECTED" : "-");
             telemetry.addData("Ball count", "%d / %d",
                     RobotPosition.getInstance().getBallCount(), Sweeper.BallMax);
 
