@@ -147,6 +147,8 @@ public class BallCounterTestOp extends LinearOpMode {
             telemetry.addData("Sweeper Target (tick/s)", sweeper.getTargetVelocity());
             telemetry.addData("Fire Completed", fireCompleted);
             telemetry.addData("Fire Ready big/small", ready.big + " / " + ready.small);
+            telemetry.addData("Turret Magnet", robotPosition.isTurretMagnetTriggered()
+                    ? "TRIGGERED" : "clear");
             telemetry.addData("Break Beam", robotPosition.isBreakBeamBlocked() ? "BLOCKED" : "CLEAR");
             telemetry.addData("Beam Raw", "%.3f", robotPosition.getBreakBeamRawVoltage());
             telemetry.addData("Beam Filtered", "%.3f", robotPosition.getBreakBeamFilteredVoltage());

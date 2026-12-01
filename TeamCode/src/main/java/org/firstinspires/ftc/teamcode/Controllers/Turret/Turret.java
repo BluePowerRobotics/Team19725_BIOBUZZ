@@ -15,7 +15,8 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *
  * <p><b>职责划分</b>：
  * <ul>
- *   <li>{@link YawController} —— 平转机构的位置闭环</li>
+ *   <li>{@link YawController} —— 绝对角 y ↔ 相对角 x 换算，并把相对角目标下发给 {@link YawControl}</li>
+ *   <li>{@link YawControl} —— 平转电机的相对角位置闭环（编码器 + PIDF + 功率输出）</li>
  *   <li>{@link Shooter} —— 单个发射器的飞轮速度环、俯仰与扳机</li>
  *   <li>本类 —— 把上层下达的目标分发给上述两个部件，并汇总到位状态</li>
  * </ul>
@@ -110,7 +111,7 @@ public class Turret {
     /**
      * 每帧调用一次：设置炮台目标状态。
      *
-     * @param yaw           目标平转角度（弧度，0 表示朝车头，超出范围会被钳制）
+     * @param yaw           目标平转角度（<b>绝对角 y</b>，弧度，0 表示朝车头，超出范围会被钳制）
      * @param pitchBig      大球俯仰机构目标舵机位置（不一定是真实发射角度）
      * @param pitchSmall    小球俯仰机构目标舵机位置（不一定是真实发射角度）
      * @param speedBig      大球目标飞轮转速 (tick/s)

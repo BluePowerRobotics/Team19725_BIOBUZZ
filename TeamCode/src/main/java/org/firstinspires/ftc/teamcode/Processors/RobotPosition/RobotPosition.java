@@ -17,6 +17,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
+import org.firstinspires.ftc.teamcode.Processors.Sensors.MagnetSensor;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
@@ -36,6 +37,24 @@ public class RobotPosition {
 
     /** 球道计数器：统计吸球 / 出球时经过光电门的小球个数（内部持有下属 BreakBeamSensor） */
     private BallCounter ballCounter;
+
+    /** 磁传感器设备名（数字输入口） */
+    private static final String MAGNET_SENSOR_NAME = "magnetSensor";
+
+    /**
+     * 炮台绝对平转角的预设值（弧度）：磁传感器触发即认为炮台位于该绝对角度，
+     * 由 YawController 读取后用于标定 x0。FTC Dashboard 可调，也可用标定程序实测后写入。
+     */
+    public static double magnetYaw = 0.0;
+
+    /** 磁传感器：炮台转到磁铁标记位置时触发（内部封装数字口电平） */
+    private MagnetSensor magnetSensor;
+
+    /** 最近一帧磁传感器是否触发（由下属 MagnetSensor 上传的布尔值） */
+    private boolean turretMagnetTriggered = false;
+
+    /** 炮台绝对平转角 y（弧度）：磁传感器触发时被设为预设值 {@link #magnetYaw} */
+    private double turretAbsoluteYaw = 0.0;
 
     /**
      * 球道计数方向，由 OpMode 每帧在 {@link #update()} 之前通过
@@ -108,6 +127,13 @@ public class RobotPosition {
             instance.ballCounter = null;
         }
 
+        // ---- 磁传感器：炮台绝对角标定用；未接 / 设备名错误时降级为 null ----
+        try {
+            instance.magnetSensor = new MagnetSensor(hardwareMap, MAGNET_SENSOR_NAME);
+        } catch (RuntimeException e) {
+            instance.magnetSensor = null;
+        }
+
         // ---- 先构造融合定位器：Pinpoint 速度预测 + Limelight 视觉更新 + 自适应 Q/R ----
         // 队伍颜色决定 Limelight pipeline（红 0 / 蓝 1），由 MT1Localizer 按颜色切换。
         Limelight3A limelight = hardwareMap.get(Limelight3A.class, "limelight");
@@ -144,6 +170,14 @@ public class RobotPosition {
      * 每帧每个对象只更新一次。计数方向由 OpMode 通过 {@link #setBallCounterMode(int)} 事先设置。
      */
     public Pose2d update() {
+        // 先更新下属：磁传感器上传本帧布尔值；触发即表示炮台位于预设绝对角
+        if (magnetSensor != null) {
+            turretMagnetTriggered = magnetSensor.update();
+        }
+        if (turretMagnetTriggered) {
+            turretAbsoluteYaw = magnetYaw;
+        }
+
         // 先更新下属：BallCounter 内部再更新其下属 BreakBeam（每帧各一次，禁止跨层更新）
         if (ballCounter != null) {
             ballCounter.update(ballCounterMode);
@@ -225,6 +259,26 @@ public class RobotPosition {
         if (ballCounter != null) {
             ballCounter.reset();
         }
+    }
+
+    // ==================== 炮台绝对角（MagnetSensor → YawController）====================
+
+    /** @return 最近一帧磁传感器是否触发（由直接下属 MagnetSensor 上传） */
+    public boolean isTurretMagnetTriggered() {
+        return turretMagnetTriggered;
+    }
+
+    /**
+     * @return 炮台绝对平转角 y（弧度）。磁传感器触发时等于预设值 {@link #magnetYaw}；
+     *         其余时刻保持最近一次触发时的值，由 YawController 结合相对角 x 换算。
+     */
+    public double getTurretAbsoluteYaw() {
+        return turretAbsoluteYaw;
+    }
+
+    /** @return 是否成功创建了磁传感器（未接 / 设备名错误时为 false） */
+    public boolean hasMagnetSensor() {
+        return magnetSensor != null;
     }
 
 
