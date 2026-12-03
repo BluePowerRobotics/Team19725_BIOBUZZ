@@ -17,7 +17,6 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
-import org.firstinspires.ftc.teamcode.Processors.Sensors.MagnetSensor;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
@@ -67,9 +66,6 @@ public class RobotPosition {
     /** 球道计数器（对射光电门上升沿计数，reset 时清零），对外只做透传 */
     private BallCounter ballCounter;
 
-    /** 磁传感器（数字口），每帧由本类 update() 向下采样一次，对外只做透传 */
-    private MagnetSensor magnetSensor;
-
     /**
      * 本帧计数方向：由 OpMode 每帧通过 {@link #setBallMode(int)} 设置，
      * 在 {@link #update()} 中随「更新下级」一起传给 BallCounter。
@@ -79,9 +75,6 @@ public class RobotPosition {
 
     /** 球道光电门在机器人配置中的设备名 */
     private static final String BREAK_BEAM_NAME = "breakBeam";
-
-    /** 磁传感器在机器人配置中的设备名（数字设备） */
-    private static final String MAGNET_NAME = "magnet";
 
     public Pose2d currentPose;
     public PoseVelocity2d currentVelocity2d;
@@ -155,15 +148,6 @@ public class RobotPosition {
         } catch (RuntimeException e) {
             instance.ballCounter = null;
         }
-
-        // ---- 磁传感器：数字口由 MagnetSensor 自行读取，本类只持有并透传 ----
-        // 配置中缺少该数字口时降级为不检测（magnetSensor = null），
-        // 避免与磁传感器无关的 OpMode 在 Init 阶段直接失败
-        try {
-            instance.magnetSensor = new MagnetSensor(hardwareMap, MAGNET_NAME);
-        } catch (RuntimeException e) {
-            instance.magnetSensor = null;
-        }
         return instance;
     }
 
@@ -217,12 +201,6 @@ public class RobotPosition {
         // 光电门采样只在这里发生一次，getBallCount() 只读缓存值
         if (ballCounter != null) {
             ballCounter.update(ballMode);
-        }
-
-        // 磁传感器：与球道计数同级的每帧「更新下级」，
-        // 数字口采样只在这里发生一次，isMagnetDetected() 只读缓存值
-        if (magnetSensor != null) {
-            magnetSensor.update();
         }
 
         return currentPose;
@@ -325,21 +303,6 @@ public class RobotPosition {
             return;
         }
         ballCounter.reset();
-    }
-
-    // ---- 磁传感器透传（MagnetSensor：每帧采样数字口电平） ----
-
-    /** @return 是否检测到磁（无磁传感器时恒为 false） */
-    public boolean isMagnetDetected() {
-        return magnetSensor != null && magnetSensor.isDetected();
-    }
-
-    /**
-     * @return 最近一帧磁传感器的原始电平（true = 高电平；无磁传感器时 false）。
-     *         用于校准 {@code MagnetSensor.detectedOnState}。
-     */
-    public boolean isMagnetRawHigh() {
-        return magnetSensor != null && magnetSensor.isRawHigh();
     }
 
     // ---- IMU 功能（原 IMUSensor.java 合并于此） ----

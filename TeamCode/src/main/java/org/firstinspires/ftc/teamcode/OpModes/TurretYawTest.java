@@ -22,9 +22,9 @@ import org.firstinspires.ftc.teamcode.Controllers.Turret.YawController;
  *   <li>一操 B 键 → 复位控制器积分/微分状态（不改变目标与机械位置）</li>
  * </ul>
  *
- * <p><b>整定</b>：在 FTC Dashboard 的 {@code YawControl} 分组中实时修改
+ * <p><b>整定</b>：在 FTC Dashboard 的 {@code YawController} 分组中实时修改
  * kP / kI / kD / kS / kV / iZone，并把遥测中的 target / current / error / power
- * 加入 plot，观察阶跃响应（解算层参数 {@code yawRange} 仍在 {@code YawController} 分组）。
+ * 加入 plot，观察阶跃响应。
  *
  * <p>注意 {@link YawController#yawRange} 会钳制目标角度；需要更大行程时先在
  * Dashboard 上把 {@code yawRange} 调大。目标角度会与钳制后的实际目标保持同步，
@@ -76,8 +76,13 @@ public class TurretYawTest extends LinearOpMode {
             targetYaw = yawController.getTargetYaw();
 
             // ---- 遥测 ----
-            // 解算层 + 执行层遥测（target/current/error/seam/rate/power/onTarget/ticks）
-            yawController.setTelemetry();
+            telemetry.addData("Yaw target (deg)", "%.2f", Math.toDegrees(targetYaw));
+            telemetry.addData("Yaw current (deg)", "%.2f", Math.toDegrees(yawController.getCurrentYaw()));
+            telemetry.addData("Yaw error (deg)", "%.2f",
+                    Math.toDegrees(targetYaw - yawController.getCurrentYaw()));
+            telemetry.addData("Yaw power", "%.4f", yawController.getPower());
+            telemetry.addData("Yaw on target", yawController.isOnTarget());
+            telemetry.addData("Yaw ticks", yawController.motor.getCurrentPosition());
             telemetry.addData("angleStepDeg", angleStepDeg);
             telemetry.update();
         }
