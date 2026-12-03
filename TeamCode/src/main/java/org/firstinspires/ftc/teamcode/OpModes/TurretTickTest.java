@@ -15,7 +15,7 @@ import com.qualcomm.robotcore.hardware.Servo;
  * <p>本 OpMode 不经过 {@code YawController} / {@code Shooter} 的闭环，因此可以用来
  * 标定它们依赖的机械量：
  * <ul>
- *   <li>{@code YawController.tickPerRad}、{@code YawController.yawZeroTicks}</li>
+ *   <li>{@code YawControl.tickPerRad}、{@code YawControl.yawZeroTicks}</li>
  *   <li>{@code Shooter.Params} 的 {@code pitchMin / pitchMax}、
  *       {@code triggerOnPos / triggerOffPos}</li>
  * </ul>

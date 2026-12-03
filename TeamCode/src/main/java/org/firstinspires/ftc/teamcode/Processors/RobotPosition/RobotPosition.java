@@ -17,6 +17,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
+import org.firstinspires.ftc.teamcode.Processors.Sensors.MagnetSensor;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
@@ -75,6 +76,16 @@ public class RobotPosition {
 
     /** 球道光电门在机器人配置中的设备名 */
     private static final String BREAK_BEAM_NAME = "breakBeam";
+
+    /**
+     * 磁传感器（数字输入）：与 {@link BallCounter} 同级的下级，
+     * 由 {@link #update()} 每帧调用一次 {@link MagnetSensor#update()}，
+     * 对外只做布尔透传（{@link #isMagnetDetected()}）。
+     */
+    private MagnetSensor magnetSensor;
+
+    /** 磁传感器在机器人配置中的设备名 */
+    private static final String MAGNET_NAME = "magnet";
 
     public Pose2d currentPose;
     public PoseVelocity2d currentVelocity2d;
@@ -148,6 +159,13 @@ public class RobotPosition {
         } catch (RuntimeException e) {
             instance.ballCounter = null;
         }
+
+        // ---- 磁传感器：同为由本类推进的下级；配置中缺少该数字口时降级为 null ----
+        try {
+            instance.magnetSensor = new MagnetSensor(hardwareMap, MAGNET_NAME);
+        } catch (RuntimeException e) {
+            instance.magnetSensor = null;
+        }
         return instance;
     }
 
@@ -201,6 +219,11 @@ public class RobotPosition {
         // 光电门采样只在这里发生一次，getBallCount() 只读缓存值
         if (ballCounter != null) {
             ballCounter.update(ballMode);
+        }
+
+        // 磁传感器：同为下级，每帧向下推进一次，结果由 isMagnetDetected() 向上透传
+        if (magnetSensor != null) {
+            magnetSensor.update();
         }
 
         return currentPose;
@@ -303,6 +326,18 @@ public class RobotPosition {
             return;
         }
         ballCounter.reset();
+    }
+
+    // ---- 磁传感器透传（MagnetSensor：数字输入，update 内采样） ----
+
+    /** @return 本帧是否检测到磁（未配置该数字口时恒为 false） */
+    public boolean isMagnetDetected() {
+        return magnetSensor != null && magnetSensor.isDetected();
+    }
+
+    /** @return 最近一帧的原始数字电平（true = 高电平），用于实机校准极性 */
+    public boolean isMagnetRawHigh() {
+        return magnetSensor != null && magnetSensor.isRawHigh();
     }
 
     // ---- IMU 功能（原 IMUSensor.java 合并于此） ----

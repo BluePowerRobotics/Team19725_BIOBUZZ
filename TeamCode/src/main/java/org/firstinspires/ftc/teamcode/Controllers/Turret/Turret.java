@@ -22,7 +22,8 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *
  * <p><b>职责划分</b>：
  * <ul>
- *   <li>{@link YawController} —— 平转机构的位置闭环</li>
+ *   <li>{@link YawController} —— 平转解算层（±{@link YawController#yawRange} 钳制、±2π 折返抑制），
+ *       由它每帧推进执行层 {@code YawControl}（tick 换算 + PIDSVA 闭环 + {@code yawMotor}）</li>
  *   <li>{@link Shooter} —— 单个发射器的飞轮速度环、俯仰与扳机</li>
  *   <li>本类 —— 把上层下达的目标分发给上述两个部件，并汇总到位状态</li>
  * </ul>
