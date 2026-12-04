@@ -272,10 +272,16 @@ public class HypParams {
      * Blue_Audience_Up: (17.7, 12.75)
      * Blue_Audience_Down: (-17.7, 12.75)
      */
-    public static Pose2d RedAudienceUp = new Pose2d(10.7, -12.75, 0);
-    public static Pose2d RedAudienceDown = new Pose2d(-10.7, -12.75, 0);
-    public static Pose2d BlueAudienceUp = new Pose2d(10.7, 12.75, 0);
-    public static Pose2d BlueAudienceDown = new Pose2d(-10.7, 12.75, 0);
+    public static Pose2d RedAudienceUp = new Pose2d(19.5, -12.75, 0);
+    public static Pose2d RedAudienceDown = new Pose2d(-19.5, -12.75, 0);
+    public static Pose2d BlueAudienceUp = new Pose2d(19.5, 12.75, 0);
+    public static Pose2d BlueAudienceDown = new Pose2d(-19.5, 12.75, 0);
+
+    /**
+     * 球门开口宽度 20 in 的半宽（英寸）。共同瞄准模式下两只炮台分别对准
+     * {@code (goal.x, goal.y ± GoalHalfWidthIn)} 两个端点（球门前沿沿 y 轴）。
+     */
+    public static double GoalHalfWidthIn = 10.0;
 
     /**
      * 不可发射区（凸多边形，场坐标系，用于炮台自动瞄准的预载判定）。

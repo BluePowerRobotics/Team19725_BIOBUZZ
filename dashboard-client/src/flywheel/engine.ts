@@ -9,13 +9,18 @@ import {
 import { EventDetector } from './detect';
 import { parseNumber, resolveFlatSide, resolveKeys } from './keys';
 import type { ResolvedKeys } from './keys';
-import type { FlywheelEvent, FlywheelSide } from './types';
+import type { DutyParts, FlywheelEvent, FlywheelSide } from './types';
 
 export type SideSeries = {
   t: number[];
   target: number[];
   current: number[];
   duty: number[];
+  /** duty composition (feed-forward + PID), NaN when the robot does not publish it */
+  dutyKs: number[];
+  dutyFf: number[];
+  dutyP: number[];
+  dutyI: number[];
 };
 
 export type FlywheelSummary = {
@@ -24,7 +29,16 @@ export type FlywheelSummary = {
 };
 
 function emptySeries(): SideSeries {
-  return { t: [], target: [], current: [], duty: [] };
+  return {
+    t: [],
+    target: [],
+    current: [],
+    duty: [],
+    dutyKs: [],
+    dutyFf: [],
+    dutyP: [],
+    dutyI: [],
+  };
 }
 
 /**
@@ -95,40 +109,50 @@ class FlywheelEngine {
       if (flatSide !== null && flatSide !== this.flatSide) {
         this.flatSide = flatSide;
       }
-      // A packet without a single flywheel caption means the telemetry stream is
-      // not publishing flywheels (idle loop, stopped opmode, another opmode):
-      // keep the last known values instead of appending a fake zero dip.
-      let publishesFlywheel = false;
+      // To save bandwidth the robot may skip flywheel captions on selected
+      // frames. A side is only appended when its own captions are present:
+      // appending a NaN row instead would make the curves dive to zero, and the
+      // event detector would lose its frame clock.
+      let appended = false;
       for (const side of SIDE_ORDER) {
         const keys = resolveKeys(data, side, this.flatSide);
-        if (keys.target !== undefined || keys.current !== undefined) {
-          publishesFlywheel = true;
-          break;
+        if (keys.target === undefined && keys.current === undefined) {
+          continue;
         }
-      }
-      if (!publishesFlywheel) {
-        continue;
-      }
-      for (const side of SIDE_ORDER) {
-        const keys = resolveKeys(data, side, this.flatSide);
-        if (keys.target !== undefined || keys.current !== undefined) {
-          const hint = this.keyHints[side];
-          if (hint.target !== keys.target || hint.current !== keys.current || hint.duty !== keys.duty) {
-            this.keyHints[side] = keys;
-          }
+        const hint = this.keyHints[side];
+        if (hint.target !== keys.target || hint.current !== keys.current || hint.duty !== keys.duty) {
+          this.keyHints[side] = keys;
         }
         const target = parseNumber(keys.target !== undefined ? data[keys.target] : undefined);
         const current = parseNumber(keys.current !== undefined ? data[keys.current] : undefined);
         const duty = parseNumber(keys.duty !== undefined ? data[keys.duty] : undefined);
+        const parts: DutyParts = {
+          ks: parseNumber(keys.ks !== undefined ? data[keys.ks] : undefined),
+          ff: parseNumber(keys.ff !== undefined ? data[keys.ff] : undefined),
+          p: parseNumber(keys.p !== undefined ? data[keys.p] : undefined),
+          i: parseNumber(keys.i !== undefined ? data[keys.i] : undefined),
+        };
+        if (!Number.isFinite(target) && !Number.isFinite(current)) {
+          // captions are present but empty on this frame
+          continue;
+        }
         const series = this.series[side];
         series.t.push(t);
         series.target.push(target);
         series.current.push(current);
         series.duty.push(duty);
+        series.dutyKs.push(parts.ks);
+        series.dutyFf.push(parts.ff);
+        series.dutyP.push(parts.p);
+        series.dutyI.push(parts.i);
         if (this.activeIndex[side] < 0 && Number.isFinite(target) && target > 0) {
           this.activeIndex[side] = series.t.length - 1;
         }
-        this.detectors[side].push(t, target, current, duty);
+        this.detectors[side].push(t, target, current, duty, parts);
+        appended = true;
+      }
+      if (!appended) {
+        continue;
       }
       this.lastT = t;
       changed = true;
@@ -215,6 +239,14 @@ class FlywheelEngine {
   }
 
   private pushEvent(event: FlywheelEvent): void {
+    // a multi-ball drop group is re-published every time another ball joins it
+    // (and once more when the group closes), always under the same id: replace
+    // the earlier version instead of stacking duplicates
+    const existing = this.events.findIndex((item) => item.id === event.id);
+    if (existing >= 0) {
+      this.events[existing] = event;
+      return;
+    }
     this.events.push(event);
     if (this.events.length > MAX_EVENTS) {
       this.events.splice(0, this.events.length - MAX_EVENTS);
@@ -237,6 +269,10 @@ class FlywheelEngine {
         series.target.splice(0, count);
         series.current.splice(0, count);
         series.duty.splice(0, count);
+        series.dutyKs.splice(0, count);
+        series.dutyFf.splice(0, count);
+        series.dutyP.splice(0, count);
+        series.dutyI.splice(0, count);
         if (this.activeIndex[side] >= 0) {
           this.activeIndex[side] = Math.max(-1, this.activeIndex[side] - count);
         }
