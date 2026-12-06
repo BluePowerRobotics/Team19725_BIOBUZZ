@@ -32,8 +32,9 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *
  * <p><b>自动瞄准</b>：重载 {@link #update(boolean, boolean, boolean, boolean)}，车辆与球门位置
  * 从 {@link RobotPosition} 读取。瞄准模式（{@link AimMode}，默认 {@link AimMode#BOTH}）决定平转
- * 对准哪条方向、哪一侧允许发射：BIG/SMALL 只对准对应炮台到球门点的方向（射程为点距离），
- * 另一侧保持预载且扳机恒关；BOTH 让两炮台分别对准球门两端点并取两方向的劣角平分线，
+ * 对准哪条方向、哪一侧允许发射：BIG/SMALL 只让对应炮台对准"本发射器 → 球门两端点连线"
+ * 的角平分线（射程沿平分线到球门前沿），另一侧保持预载且扳机恒关；
+ * BOTH 让两炮台分别对准球门两端点并取两方向的劣角平分线，
  * 射程改为沿炮台实际指向到球门前沿（{@code x = goal.x}）的距离，两连线向内并拢时逐帧回退为 SMALL。
  * 允许发射时按解算值驱动机构，机构与平转均到位即自动释放对应扳机（并至少连续释放
  * {@link #fireHoldTime} 秒，吸收就绪状态的逐帧抖动）；不允许发射时按预载规则驱动机构。
@@ -121,9 +122,9 @@ public class Turret {
 
     /** 自动瞄准模式：决定平转对准哪条方向、哪一侧允许发射 */
     public enum AimMode {
-        /** 只让大球炮台对准球门点；小球只预载、扳机恒关 */
+        /** 只让大球炮台对准"大球 → 球门两端点连线"的角平分线；小球只预载、扳机恒关 */
         BIG,
-        /** 只让小球炮台对准球门点；大球只预载、扳机恒关 */
+        /** 只让小球炮台对准"小球 → 球门两端点连线"的角平分线；大球只预载、扳机恒关 */
         SMALL,
         /** 两炮台分别对准球门两端点，平转取劣角平分线；两侧均可发射（默认） */
         BOTH
@@ -241,8 +242,10 @@ public class Turret {
      *
      * <p><b>瞄准模式</b>（{@link #getAimMode()}，默认 {@link AimMode#BOTH}）：
      * <ul>
-     *   <li>{@link AimMode#BIG}：平转对准大球→球门点方向，射程为点距离；小球只预载；</li>
-     *   <li>{@link AimMode#SMALL}：平转对准小球→球门点方向，射程为点距离；大球只预载；</li>
+     *   <li>{@link AimMode#BIG}：平转对准"大球→球门两端点连线"的角平分线，
+     *       射程沿平分线到球门前沿；小球只预载；</li>
+     *   <li>{@link AimMode#SMALL}：平转对准"小球→球门两端点连线"的角平分线，
+     *       射程沿平分线到球门前沿；大球只预载；</li>
      *   <li>{@link AimMode#BOTH}：两炮台分别对准球门两端点（动态左右分配），平转取劣角平分线，
      *       射程为沿炮台指向到球门前沿直线 {@code x = goal.x} 的距离；两连线向内并拢
      *       （{@code wrap(yawSmall − yawBig) < 0}）时本帧回退为 {@link AimMode#SMALL}。</li>
@@ -328,9 +331,10 @@ public class Turret {
 
             if (Vector2D.normalizeAngle(yawSmall - yawBig) < 0) {
                 // 两连线向内并拢，无法保证两炮台都中：本帧自动按小球模式执行（不改变用户选择）
+                // 与 SMALL 模式一致：各自对准"本发射器 → 两端点"连线的角平分线
                 effective = AimMode.SMALL;
-                bigSol = shooterBig.solve(pose, goal, RelPosBig);
-                smallSol = shooterSmall.solve(pose, goal, RelPosSmall);
+                bigSol = solveBisectorAtGoal(shooterBig, pose, RelPosBig, endUp, endDown, goal);
+                smallSol = solveBisectorAtGoal(shooterSmall, pose, RelPosSmall, endUp, endDown, goal);
                 autoYawSpread = Math.abs(Vector2D.normalizeAngle(bigSol.yaw - smallSol.yaw));
                 autoYawTarget = smallSol.yaw;
                 autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
@@ -363,9 +367,13 @@ public class Turret {
                 }
             }
         } else {
-            // ---- 大球 / 小球模式：平转对准该炮台到球门点的方向，射程为点到点直线距离 ----
-            bigSol = shooterBig.solve(pose, goal, RelPosBig);
-            smallSol = shooterSmall.solve(pose, goal, RelPosSmall);
+            // ---- 大球 / 小球模式：平转对准该发射器 → 球门两端点连线的角平分线，
+            //      射程取沿该平分线射线到球门开口平面 x = goal.x 的交点距离（与 BOTH 模式同口径）----
+            double half = HypParams.GoalHalfWidthIn;
+            Vector2D endUp = new Vector2D(goal.position.x, goal.position.y + half);
+            Vector2D endDown = new Vector2D(goal.position.x, goal.position.y - half);
+            bigSol = solveBisectorAtGoal(shooterBig, pose, RelPosBig, endUp, endDown, goal);
+            smallSol = solveBisectorAtGoal(shooterSmall, pose, RelPosSmall, endUp, endDown, goal);
             autoYawSpread = Math.abs(Vector2D.normalizeAngle(bigSol.yaw - smallSol.yaw));
             // 硬限位 ±yawRange 内任一指向的唯一可达表示 = 折叠到 (-π, π]；不叠加 2π 分支（该分支越界）。
             autoYawTarget = (aimMode == AimMode.BIG) ? bigSol.yaw : smallSol.yaw;
@@ -736,6 +744,29 @@ public class Turret {
     private static double bodyYawToPoint(Pose2d pose, Vector2D from, Vector2D point) {
         return AimGeometry.bodyYaw(pose, from,
                 new Pose2d(point.getX(), point.getY(), 0));
+    }
+
+    /**
+     * 单个发射器"端点半分线"解算：平转角取该发射器到球门两端点方向的劣角平分线，
+     * 射程取沿该平分线射线与球门开口平面 {@code x = goal.x} 的交点距离。
+     *
+     * <p>平分线退化（两端方向相反或夹角超过 {@code maxShooterYawSpread}）或射线背向球门面时，
+     * 回退到对准球门点的点解算，保持旧的可达性判定，不额外扩大"平转不可行"范围。
+     */
+    private Shooter.ShotSolution solveBisectorAtGoal(Shooter shooter, Pose2d pose, Vector2D rel,
+                                                     Vector2D endA, Vector2D endB, Pose2d goal) {
+        Vector2D from = AimGeometry.shooterGroundPos(pose, rel);
+        double yaw = bisectorYaw(bodyYawToPoint(pose, from, endA),
+                bodyYawToPoint(pose, from, endB));
+        if (!Double.isFinite(yaw)) {
+            return shooter.solve(pose, goal, rel);
+        }
+        double fieldHeading = pose.heading.toDouble() + yaw;
+        double range = AimGeometry.rangeAlongRayToX(from, fieldHeading, goal.position.x);
+        if (!Double.isFinite(range)) {
+            return shooter.solve(pose, goal, rel);
+        }
+        return shooter.solveAtRange(yaw, range);
     }
 
     /** 单帧目标：该发射器本帧应使用的飞轮速度与俯仰（发射、预载、保持共用同一类型） */

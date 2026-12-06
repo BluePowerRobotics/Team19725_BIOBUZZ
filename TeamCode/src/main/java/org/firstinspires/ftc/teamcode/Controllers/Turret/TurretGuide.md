@@ -70,8 +70,8 @@
 
 | 模式 | 平转目标 | 射程 | 可发射 | 另一侧 |
 | --- | --- | --- | --- | --- |
-| `BIG` | 大球 → 球门点 | 大球到球门点的直线距离 | 大球（`TriggerGate` 正常） | 小球：预载（解算仰角 + `min(速度, preSpeedMax)`），扳机恒关（含 GP2.RB） |
-| `SMALL` | 小球 → 球门点 | 小球到球门点的直线距离 | 小球 | 大球：同上 |
+| `BIG` | 大球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 大球（`TriggerGate` 正常） | 小球：预载（解算仰角 + `min(速度, preSpeedMax)`），扳机恒关（含 GP2.RB） |
+| `SMALL` | 小球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 小球 | 大球：同上 |
 | `BOTH` | 两炮台分别对准球门两端点，取劣角平分线 | 沿炮台实际指向到球门前沿的距离（见 §3.3） | 两侧 | — |
 
 **球门端点与左右分配**：球门前沿中点 = `RobotPosition.getGoalPose()`，球门宽 20 in（`HypParams.GoalHalfWidthIn = 10 in`），
@@ -133,11 +133,9 @@ $$
 
 ### 3.3 射程
 
-**BIG / SMALL** 模式：球门点距离
-
-$$
-d = \lVert p_g - p_s \rVert = \sqrt{(x_g-x_s)^2 + (y_g-y_s)^2}
-$$
+**BIG / SMALL** 模式：平转方向取“该发射器 → 两端点 `E±`”两条连线的劣角平分线，
+射程沿该平分线的场地朝向 `φ = θ + yawTarget` 与球门前沿直线 `x = x_g` 求交，公式与 BOTH 相同
+（平分线退化或射线背向球门面时回退为对准球门点的点解算）。
 
 **BOTH** 模式：沿炮台实际指向（场地朝向 `φ = θ + yawTarget`）与球门前沿直线 `x = x_g` 求交的距离
 （[AimGeometry.rangeAlongRayToX](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utility/AimGeometry.java)）：
@@ -572,8 +570,8 @@ OpMode：`AimModelCalibration`（group `Tuning`，[文件](file:///F:/github/BIO
 | 十字键 左 / 右 / 上 | 瞄准模式：小球 / 大球 / 共同（BOTH） |
 | 十字键 下（按住） | 释放当前瞄准模式允许的扳机（小球模式→小球、大球模式→大球、共同→两侧；上升沿记一发） |
 
-本 OpMode **不使用副控**。指向球门时，平转方向按瞄准模式取：大球/小球 → 该炮台到球门点的方位，
-共同 → 两炮台方位的劣角平分线（超出 `yawRange` 时钳制）。
+本 OpMode **不使用副控**。指向球门时，平转方向按瞄准模式取：大球/小球 → 该发射器到球门两端点
+连线的劣角平分线，共同 → 两炮台方位的劣角平分线（超出 `yawRange` 时钳制）。
 
 **仰角与转速**：默认由 Dashboard 的 `pitchBig` / `pitchSmall` 与 `targetSpeedBig` / `targetSpeedSmall` 给定；
 开启「自动参数」（Y）后改用模型解算值。

@@ -353,6 +353,14 @@ public class Shooter {
         SMALL_PARAMS.speedModel.minRange = 30.0;
         SMALL_PARAMS.speedModel.maxRange = 85.0;
 
+        // 小球 M4/M5（实机标定）：
+        //   M4: cot α = 0.0113636·R + 0.183288
+        //   M5: s²   = 336·R² + 1320752.7
+        SMALL_PARAMS.pitchCot.cotSlope = 0.0113636;
+        SMALL_PARAMS.pitchCot.cotIntercept = 0.183288;
+        SMALL_PARAMS.speedModel.speedSlope = 336.0;
+        SMALL_PARAMS.speedModel.speedIntercept = 1320752.7;
+
         // M3（大球）/ M6（小球）：仰角 ↔ 俯仰舵机位置标定点。
         // 第一维为舵机位置（必须升序、与仰角一一对应），第二维为实测物理仰角 (deg)。
         BIG_PARAMS.pitchInterp.setPitchPoints(

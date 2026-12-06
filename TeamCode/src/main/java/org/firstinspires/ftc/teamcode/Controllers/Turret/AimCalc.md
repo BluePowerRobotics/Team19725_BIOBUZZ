@@ -77,8 +77,8 @@ Turret.RelPosSmall = (-2.362,  4.567);  // 小球，y>0 = 车体左侧
 
 `Turret.AimMode`（默认 `BOTH`，`cycleAimMode()` 轮换）：
 
-- `BIG`：平转对准大球→球门点方向，射程 = 点距离；小球只预载、扳机恒关；
-- `SMALL`：平转对准小球→球门点方向，射程 = 点距离；大球只预载、扳机恒关；
+- `BIG`：平转对准“大球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；小球只预载、扳机恒关；
+- `SMALL`：平转对准“小球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；大球只预载、扳机恒关；
 - `BOTH`：两炮台分别对准球门左右端点，平转取劣角平分线；射程按“炮台实际指向到球门前沿”计算。
 
 ---
@@ -102,10 +102,12 @@ $$
 
 ### 3.2 BIG / SMALL 模式
 
-1. `bigSol = shooterBig.solve(pose, goal, RelPosBig)`、`smallSol = shooterSmall.solve(...)`（两条都算，供预载用）；
-2. `autoYawTarget = (BIG ? bigSol.yaw : smallSol.yaw)`；
-3. `autoYawFeasible = |autoYawTarget| ≤ YawController.yawRange`；
-4. 射程均为对应发射器到球门点的直线距离。
+1. 端点：`E± = (gx, gy ± 10)`；
+2. 对每个发射器分别求它到 `E+`、`E−` 的车体方位角，取**劣角平分线**作为该发射器的平转角
+   （`AimGeometry.bisectorYaw`；夹角超过 `maxShooterYawSpread` 或退化时回退为对准球门点的点解算）；
+3. 射程沿该平分线的场地朝向与球门前沿 `x = gx` 求交（`rangeAlongRayToX`，与 BOTH 同公式）；
+4. `bigSol / smallSol` 都算（另一侧供预载），`autoYawTarget = (BIG ? bigSol.yaw : smallSol.yaw)`，
+   `autoYawFeasible = |autoYawTarget| ≤ YawController.yawRange`。
 
 ### 3.3 BOTH（共同）模式
 
@@ -114,7 +116,7 @@ $$
 3. **动态左右分配**：`wrap(yawUp − yawDown) > 0` → 上方端点为“左”；
    左端点给小球、右端点给大球，得到 `yawSmall / yawBig`；
 4. **并拢检测**：若 `wrap(yawSmall − yawBig) < 0`（两连线向内交叉，无法同时命中），
-   本帧 effective 回退为 `SMALL`：平转取 `smallSol.yaw`，两侧都用点解算，射程退化为点距离；
+   本帧 effective 回退为 `SMALL`：改用端点半分线解算（与 SMALL 模式完全一致），平转取 `smallSol.yaw`；
 5. 否则：
    - 平分线 \(\psi_{bis}=\operatorname{atan2}(\sin\psi_1+\sin\psi_2,\ \cos\psi_1+\cos\psi_2)\)，
      仅当 `|wrap(ψ1 − ψ2)| ≤ maxShooterYawSpread` 时可用；
@@ -168,8 +170,12 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 | 大球 M3 | 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0 | 76, 72.8, 70.65, 67.35, 63.6, 59.7, 56.0, 53.5, 50.9, 49.5, 49.2 |
 | 小球 M6 | 0, 0.1, 0.2, 0.3, 0.4, 0.5 | 61.5, 59.8, 57.5, 53.8, 50.4, 47.65 |
 
-> 两张表都是“pos 越大，物理仰角越小”。**M1/M2/M4/M5 目前仍为 0**（`cotSlope/cotIntercept/speedSlope/speedIntercept = 0`），
-> 因此自动解算会得到 `α = 90° → pitch=0、speed=0`，即当前**还不会真正自动发射**，必须完成第 6 节的回归标定。
+> 两张表都是“pos 越大，物理仰角越小”。
+>
+> **小球 M4/M5 已标定**：`cot α = 0.0113636·R + 0.183288`，`s² = 336·R² + 1320752.7`；
+> **大球 M1/M2 仍为 0**（`cotSlope/cotIntercept/speedSlope/speedIntercept = 0`），
+> 大球自动解算会得到 `α = 90° → pitch=0、speed=0`，即大球当前**还不会真正自动发射**，
+> 需完成第 6 节的回归标定。
 
 ---
 
