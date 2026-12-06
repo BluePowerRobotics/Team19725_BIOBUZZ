@@ -511,7 +511,7 @@ OpMode：`TurretTickTest`（[文件](file:///F:/github/BIOBUZZ/TeamCode/src/main
 
 标定量：
 
-1. **`tickPerRad`**：A 清零 → 手动转一个**已知角度** Δ（建议 ≥ 90°，用角度尺或场地贴线）→ 读累计 tick `T` → `tickPerRad = T / toRadians(Δ)`。**把符号一并写对**：`yaw` 逆时针为正，若逆时针转时 `T` 为负，则 `tickPerRad` 就应取**负值**（如实测顺时针 1/4 圈 = +870 tick → `tickPerRad = 870/(−π/2) ≈ −553.9`）。`tickPerRad` 只描述"tick↔yaw"的映射，方向开关 `motorReversed` 只在保证"正功率→tick 增加"（闭环稳定）时使用，二者不要混用。
+1. **`tickPerRad`**：A 清零 → 手动转一个**已知角度** Δ（建议 ≥ 90°，用角度尺或场地贴线）→ 读累计 tick `T` → `tickPerRad = T / toRadians(Δ)`。**把符号一并写对**：`yaw` 逆时针为正，若逆时针转时 `T` 为负，则 `tickPerRad` 就应取**负值**（如实测 1/4 圈 = −845 tick → `tickPerRad = −845/(π/2) ≈ −537.9`）。`tickPerRad` 只描述"tick↔yaw"的映射，方向开关 `motorReversed` 只在保证"正功率→tick 增加"（闭环稳定）时使用，二者不要混用。
 2. **`yawZeroTicks`**：把炮台摆到机械上 `yaw = 0`（两发射器平行朝车头）→ A 清零或直接读 tick。
 3. **`pitchMin` / `pitchMax`**：扫俯仰舵机全行程，记录舵机不打滑、不顶死两端的位置。
 4. **`triggerOnPos` / `triggerOffPos`**：扫扳机舵机，记录"完全释放（能过球）"与"完全挡住"两端。
