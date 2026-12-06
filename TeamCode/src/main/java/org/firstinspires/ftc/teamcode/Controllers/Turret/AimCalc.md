@@ -19,10 +19,10 @@ Turret.update(allowFire, preload, forceReleaseBig, forceReleaseSmall)
         ├─ 逐模式解算 AimMode = BIG / SMALL / BOTH
         │     ├─ 发射器地面位置 p_s = p + R(θ)·RelPos
         │     ├─ 平转角 yaw = wrap(atan2(Δy, Δx) − θ)
-        │     ├─ 射程 R（点距 或 沿射线到球门前沿）
-        │     └─ Shooter.solveAtRange(yaw, R) → {yaw, range, pitchPos, speed}
+        │     ├─ 射程 R（沿瞄准射线到球门前沿；平分线退化时回退点距）
+        │     └─ Shooter.solveAtRange(yaw, R) → {yaw, range, pitchPos, speed, rangeValid}
         ├─ YawController.update(autoYawTarget) → yawReady / onTarget
-        ├─ 目标分配 resolveTarget：forceRelease > 平转不可行 > allowFire > 预载
+        ├─ 目标分配 resolveTarget：forceRelease > 平转不可行 > (allowFire && rangeValid) > 预载
         ├─ Shooter.updateMechanisms(speed, pitch) → bigReady / smallReady
         └─ TriggerGate.update(...) → 实际扳机 + 下降沿清球道计数
 ```
@@ -160,8 +160,10 @@ $$
 
 $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `speedMax` 钳制到 `[0, speedMax]`。
 
-4. **模型非法兜底**：`pitchCot` / `speedModel` / `pitchInterp` 任一 `isValid()==false` 时，
-   返回 `pitch = pitchMax, speed = 0`（不会自动发射）。
+4. **射程有效性**：`rangeValid = range ∈ [minRange, maxRange]`；区间外速度/仰角仍取端点值，
+   但该侧不自动发射，只按预载规则保持姿态。
+5. **模型非法兜底**：`pitchCot` / `speedModel` / `pitchInterp` 任一 `isValid()==false` 时，
+   返回 `pitch = pitchMax, speed = 0, rangeValid = false`（不会自动发射）。
 
 当前标定表（`Shooter` 静态块，实机实测）：
 
@@ -172,10 +174,12 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 
 > 两张表都是“pos 越大，物理仰角越小”。
 >
-> **小球 M4/M5 已标定**：`cot α = 0.0113636·R + 0.183288`，`s² = 336·R² + 1320752.7`；
-> **大球 M1/M2 仍为 0**（`cotSlope/cotIntercept/speedSlope/speedIntercept = 0`），
-> 大球自动解算会得到 `α = 90° → pitch=0、speed=0`，即大球当前**还不会真正自动发射**，
-> 需完成第 6 节的回归标定。
+> **六个模型均已标定**：
+>
+> - 大球：`cot α = 0.0115356·R + 0.0807449`，`s² = 152.6·R² + 2036617.3`；
+> - 小球：`cot α = 0.0113636·R + 0.183288`，`s² = 336·R² + 1320752.7`。
+>
+> 有效射程区间：大球 `[15, 65] in`、小球 `[32, 63] in`；区间外取端点、不外推。
 
 ---
 
@@ -200,10 +204,14 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 
 1. **强制释放**（`forceReleaseX`，仅允许侧）→ 直接用解算 `{speed, pitch}`，扳机强制开；
 2. **平转不可行**（`autoYawFeasible=false`）→ 保持上一帧 `getTargetSpeed()/getTargetPitch()`；
-3. **允许发射**（`allowFire=true`）→ 用解算 `{speed, pitch}`；
+3. **允许发射且射程有效**（`allowFire=true && sol.rangeValid`）→ 用解算 `{speed, pitch}`；
+   射程超出 `[minRange, maxRange]` 的一侧**只预载、不发射**；
 4. **预载**（`preloadFor`，**开关只控制飞轮转速，平转与仰角始终预载**）：
-   - 车身中心在 `NoShootArea` 内 → `pitch=getMinPitch()`；`speed = preload ? noShootPreSpeed : 0`；
-   - 其余 → `pitch=sol.pitch`（始终为解算仰角）；`speed = preload ? min(sol.speed, preSpeedMax) : 0`。
+   - 近端（`sol.range < minRange` 或车身中心在 `NoShootArea` 内）→
+     `pitch/speed` 取 `minRange` 处解算值，`speed = preload ? min(near.speed, preSpeedMax) : 0`；
+   - 远端（`sol.range > maxRange`）→ `pitch` 取 `maxRange` 处解算值（该发射器最远的最高舵机位），
+     `speed = preload ? preSpeedMax : 0`；
+   - 区间内 → `pitch=sol.pitch`；`speed = preload ? min(sol.speed, preSpeedMax) : 0`。
 
 被模式屏蔽的一侧始终走预载分支，扳机恒关（含强制释放）。
 
@@ -220,7 +228,7 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 
 1. 强制释放 → 开；
 2. 不允许发射或平转不可行 → 关，清保持窗口；
-3. `canFire = feasible && yawReady && ready && allowed` → 开，
+3. `canFire = feasible && yawReady && ready && allowed && rangeValid` → 开，
    并保持到 `now + fireHoldTime`（0.15 s）；
 4. 否则 → 仅在“指向仍有效（`yawHoldOk`）且仍在保持窗口内”时继续开，否则关。
 
@@ -279,7 +287,7 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 |---|---|
 | `cotSlope` a | `cot α = a·R + b` 斜率 (1/in) |
 | `cotIntercept` b | 截距（无量纲） |
-| `minRange / maxRange` | 标定区间 30~85 in；区间外取端点，不外推 |
+| `minRange / maxRange` | 有效射程：大球 15~65 in、小球 32~63 in；区间外取端点，不外推 |
 
 采集：`AimModelCalibrationTuner` 打点记录 CSV，程序外拟合（Excel/Python）后填回。
 
@@ -289,7 +297,7 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 |---|---|
 | `speedSlope` k | `speed² = k·R² + n`，单位 (tick/s)²/in² |
 | `speedIntercept` n | 截距 (tick/s)² |
-| `minRange / maxRange` | 与仰角模型同区间 |
+| `minRange / maxRange` | 与仰角模型同区间（大球 15~65、小球 32~63 in） |
 | 解算 | `speed = sqrt(max(0, k·R² + n))`；结果 ≤0 / 非有限时取 0 |
 
 ### 6.6 飞轮闭环（`FlywheelParams.BIG / SMALL`）
@@ -311,14 +319,14 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 | `vScaleMin / vScaleMax` | 0.85 / 1.25 | 电压比例限幅 |
 | `tauBus / tauBusFast / busHandoffSec` | 1.0 / 0.08 / 0 | 母线慢/快滤波与切换 |
 | `motorReversed` | true / true | 飞轮方向（装配相关） |
-| `speedMax` | 3000 / 3000 tick/s | 最大转速 |
+| `speedMax` | 2000 / 2000 tick/s | 最大转速 |
 
 ### 6.7 预载与扳机（`Shooter.Params`）
 
 | 参数 | 当前值 | 说明 |
 |---|---|---|
-| `preSpeedMax` | 2000 tick/s | 预载最大转速 |
-| `Turret.noShootPreSpeed` | 1200 tick/s | 不可发射区内的固定预载转速 |
+| `preSpeedMax` | 大球 1700 / 小球 1850 tick/s | 预载最大转速（按发射器分开） |
+| `Shooter.ShotSolution.rangeValid` | 自动计算 | 射程是否在 `[minRange, maxRange]` 内；无效侧只预载、不发射 |
 | `speedDeadband` | 20 tick/s | 转速目标死区 |
 | `triggerOnPos / triggerOffPos` | 大球 0.4 / 0.65；小球 0.3 / 0.55 | 扳机释放/关闭舵机位置 |
 | `pitchMin / pitchMax` | 0 / 1；小球 0 / 0.5 | 俯仰机械行程 |
@@ -341,8 +349,9 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 - **单位**：模型内部仰角为 rad；插值表输入/输出为 deg；下发舵机为位置 [0,1]。
   换算链：`α(rad) → α(deg) → posForAlphaDeg → pos`，不要混用。
 - **BOTH 的左/右是动态的**：由机器人视角逐帧分配，不是场地固定左右。
-- **射程区间外仍可解**：`clampRange` 取端点、不外推；若超出 `[30, 85]`，结果只是“保证打偏”，
-  不会阻止自动发射（已知限制）。
+- **射程区间外只预载**：`clampRange` 取端点、不外推；超出大球 `[15, 65]`、小球 `[32, 63]` 的一侧
+  不会自动发射（`rangeValid=false`），只按第 5.1 节的近端/远端规则预载。
+  强制释放（`forceReleaseX`）仍可越过该限制。
 - **`getMaxPitch()/getMinPitch()` 是舵机位置极值**，不是物理最高/最低仰角；
   当前表为“pos 大 → 仰角小”，使用安全姿态时需按实际表方向理解。
 - **BOTH 并拢**（`wrap(yawSmall − yawBig) < 0`）时本帧按 SMALL 执行，不改变操作手选择。
@@ -352,3 +361,10 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 small:
 - range=34.5 in, speed=1320, pos=0.1,pitch=59.8, cot=0.582, s2=1742400, r2=1192.6
 - range=47.7in, speed=1450, pos=0.3, pitch=53.8deg cot=0.732, s2=2102500, range2=2273.7
+  
+big:
+- pos=0.440 pitch=62.0deg cot=0.531 vTgt=1540 ranae=44.9in vTat2=2371600 range2=2011.9
+- pos=0.400 pitch=63.6deg cot=0.496 vTgt=1520 vAct=1520 range=36.6in Tgt2=2310400 vAct2=2310400 range2=1336.6
+- pos=0.430 pitch=62.4deg cot=0.522 vTgt=1500vAct=1500 range=37.0in Tgt2=2250000 vAct2=2250000 range2=1371.3
+- pos=0.100 pitch=72.8deg cot=0.310 vTgt=1420 vAct=1420range=17.8in vTat2=2016400 vAct2=2016400 range2=318.5
+-  pos=0.900 pitch=49.5deg cot=0.854 vTgt=1620 vAct=1620range=63.8in vTgt2=2624400 vAct2=2624400 range2=4065.5
