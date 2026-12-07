@@ -70,8 +70,8 @@
 
 | 模式 | 平转目标 | 射程 | 可发射 | 另一侧 |
 | --- | --- | --- | --- | --- |
-| `BIG` | 大球 → 球门点 | 大球到球门点的直线距离 | 大球（`TriggerGate` 正常） | 小球：预载（解算仰角 + `min(速度, preSpeedMax)`），扳机恒关（含 GP2.RB） |
-| `SMALL` | 小球 → 球门点 | 小球到球门点的直线距离 | 小球 | 大球：同上 |
+| `BIG` | 大球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 大球（`TriggerGate` 正常） | 小球：预载（解算仰角 + `min(速度, preSpeedMax)`），扳机恒关（含 GP2.RB） |
+| `SMALL` | 小球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 小球 | 大球：同上 |
 | `BOTH` | 两炮台分别对准球门两端点，取劣角平分线 | 沿炮台实际指向到球门前沿的距离（见 §3.3） | 两侧 | — |
 
 **球门端点与左右分配**：球门前沿中点 = `RobotPosition.getGoalPose()`，球门宽 20 in（`HypParams.GoalHalfWidthIn = 10 in`），
@@ -133,11 +133,9 @@ $$
 
 ### 3.3 射程
 
-**BIG / SMALL** 模式：球门点距离
-
-$$
-d = \lVert p_g - p_s \rVert = \sqrt{(x_g-x_s)^2 + (y_g-y_s)^2}
-$$
+**BIG / SMALL** 模式：平转方向取“该发射器 → 两端点 `E±`”两条连线的劣角平分线，
+射程沿该平分线的场地朝向 `φ = θ + yawTarget` 与球门前沿直线 `x = x_g` 求交，公式与 BOTH 相同
+（平分线退化或射线背向球门面时回退为对准球门点的点解算）。
 
 **BOTH** 模式：沿炮台实际指向（场地朝向 `φ = θ + yawTarget`）与球门前沿直线 `x = x_g` 求交的距离
 （[AimGeometry.rangeAlongRayToX](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utility/AimGeometry.java)）：
@@ -159,7 +157,7 @@ $$
 | 编号 | 模型 | 公式 | 实现 |
 | --- | --- | --- | --- |
 | M1 / M4 | 射程 → 仰角（余切线性回归） | `cot α = cotSlope·R + cotIntercept`，`α = atan2(1, cot α)` | `Params.pitchCot`（`PitchCotModel`） |
-| M2 / M5 | 射程 → 飞轮转速（线性回归） | `s = speedSlope·R + speedIntercept` | `Params.speedModel`（`SpeedModel`） |
+| M2 / M5 | 射程平方 → 转速平方（线性回归） | `s² = speedSlope·R² + speedIntercept`，`s = sqrt(s²)` | `Params.speedModel`（`SpeedModel`） |
 | M3 / M6 | 仰角 → 俯仰舵机位置（分段线性插值） | 按标定点 `(posᵢ, αᵢ)` 线性插值 | `Params.pitchInterp`（`PitchInterpModel`） |
 
 - 射程 `R` 一律先钳到该球模型的 `[minRange, maxRange]`，**区间外取端点值，不做外推**。
@@ -172,8 +170,9 @@ BIG_PARAMS.pitchCot.minRange = 30.0;
 BIG_PARAMS.pitchCot.maxRange = 85.0;
 BIG_PARAMS.pitchCot.cotSlope = -0.012;
 BIG_PARAMS.pitchCot.cotIntercept = 1.31;
-BIG_PARAMS.speedModel.speedSlope = 4.6;
-BIG_PARAMS.speedModel.speedIntercept = 1245.0;
+// 转速模型 s² = k·R² + n：以下为占位（0），需按平方模型重新拟合
+BIG_PARAMS.speedModel.speedSlope = 0.0;
+BIG_PARAMS.speedModel.speedIntercept = 0.0;
 BIG_PARAMS.pitchInterp.setPitchPoints(
         new double[]{0.20, 0.35, 0.50},     // 舵机位置（升序）
         new double[]{70.0, 61.0, 52.0});    // 对应实测仰角 (deg)
@@ -188,7 +187,8 @@ BIG_PARAMS.pitchInterp.setPitchPoints(
 ### 3.5 转速与钳制
 
 ```math
-n^\* = \operatorname{round}(\text{speedSlope}\cdot \hat d + \text{speedIntercept}),\qquad
+m = \text{speedSlope}\cdot \hat d^{\,2} + \text{speedIntercept},\qquad
+n^\* = \operatorname{round}\!\left(\sqrt{\max(m,\ 0)}\right),\qquad
 \hat d = \operatorname{clamp}(d,\ \text{minRange},\ \text{maxRange}),\qquad
 n = \operatorname{clamp}(n^*,\ 0,\ \text{speedMax})
 ```
@@ -234,7 +234,7 @@ if (autoYawSpread > maxShooterYawSpread) {        // 默认 π/2
 - 大球：`p_s = (0, 3)`，`β = atan2(57, 0) = 90°`，`yaw_B = 90°`，`d = 57 in`
 - 小球：`p_s = (0, −3)`，`β = atan2(63, 0) = 90°`，`yaw_S = 90°`，`d = 63 in`
 - 平分：`atan2(sin90°+sin90°, cos90°+cos90°) = 90°`，`feasible = true`
-- 若 `d = 57`：`cot α = cotSlope×57 + cotIntercept` 得 α，再由 M3/M6 插值出 `pitch`；`speed = round(speedSlope×57 + speedIntercept)`（射程先钳到 `[minRange, maxRange]`）
+- 若 `d = 57`：`cot α = cotSlope×57 + cotIntercept` 得 α，再由 M3/M6 插值出 `pitch`；`speed = round(sqrt(speedSlope×57² + speedIntercept))`（射程先钳到 `[minRange, maxRange]`）
 
 ---
 
@@ -509,7 +509,7 @@ OpMode：`TurretTickTest`（[文件](file:///F:/github/BIOBUZZ/TeamCode/src/main
 
 标定量：
 
-1. **`tickPerRad`**：A 清零 → 手动转一个**已知角度** Δ（建议 ≥ 90°，用角度尺或场地贴线）→ 读累计 tick `T` → `tickPerRad = T / toRadians(Δ)`。**把符号一并写对**：`yaw` 逆时针为正，若逆时针转时 `T` 为负，则 `tickPerRad` 就应取**负值**（如实测顺时针 1/4 圈 = +870 tick → `tickPerRad = 870/(−π/2) ≈ −553.9`）。`tickPerRad` 只描述"tick↔yaw"的映射，方向开关 `motorReversed` 只在保证"正功率→tick 增加"（闭环稳定）时使用，二者不要混用。
+1. **`tickPerRad`**：A 清零 → 手动转一个**已知角度** Δ（建议 ≥ 90°，用角度尺或场地贴线）→ 读累计 tick `T` → `tickPerRad = T / toRadians(Δ)`。**把符号一并写对**：`yaw` 逆时针为正，若逆时针转时 `T` 为负，则 `tickPerRad` 就应取**负值**（如实测 1/4 圈 = −845 tick → `tickPerRad = −845/(π/2) ≈ −537.9`）。`tickPerRad` 只描述"tick↔yaw"的映射，方向开关 `motorReversed` 只在保证"正功率→tick 增加"（闭环稳定）时使用，二者不要混用。
 2. **`yawZeroTicks`**：把炮台摆到机械上 `yaw = 0`（两发射器平行朝车头）→ A 清零或直接读 tick。
 3. **`pitchMin` / `pitchMax`**：扫俯仰舵机全行程，记录舵机不打滑、不顶死两端的位置。
 4. **`triggerOnPos` / `triggerOffPos`**：扫扳机舵机，记录"完全释放（能过球）"与"完全挡住"两端。
@@ -570,8 +570,8 @@ OpMode：`AimModelCalibration`（group `Tuning`，[文件](file:///F:/github/BIO
 | 十字键 左 / 右 / 上 | 瞄准模式：小球 / 大球 / 共同（BOTH） |
 | 十字键 下（按住） | 释放当前瞄准模式允许的扳机（小球模式→小球、大球模式→大球、共同→两侧；上升沿记一发） |
 
-本 OpMode **不使用副控**。指向球门时，平转方向按瞄准模式取：大球/小球 → 该炮台到球门点的方位，
-共同 → 两炮台方位的劣角平分线（超出 `yawRange` 时钳制）。
+本 OpMode **不使用副控**。指向球门时，平转方向按瞄准模式取：大球/小球 → 该发射器到球门两端点
+连线的劣角平分线，共同 → 两炮台方位的劣角平分线（超出 `yawRange` 时钳制）。
 
 **仰角与转速**：默认由 Dashboard 的 `pitchBig` / `pitchSmall` 与 `targetSpeedBig` / `targetSpeedSmall` 给定；
 开启「自动参数」（Y）后改用模型解算值。
@@ -589,7 +589,7 @@ OpMode：`AimModelCalibration`（group `Tuning`，[文件](file:///F:/github/BIO
    ```text
    (!requireSettled || ready) && |aimErrorDeg| <= 2.0°
    M1/M4：x = range, y = cot(pitchDeg) → cotSlope / cotIntercept
-   M2/M5：x = range, y = targetSpeed  → speedSlope / speedIntercept
+   M2/M5：x = range², y = targetSpeed²  → speedSlope / speedIntercept
    ```
 
    > 本程序已不再提供「命中」标记，样本筛选只能依据 `ready` 与 `aimErrorDeg`；需要按命中筛选时，

@@ -35,7 +35,7 @@ import java.util.Locale;
  * 每次扳机释放（上升沿）自动记录「位姿 + 射程 + 指令/实际转速 + 仰角 + 瞄准偏差 + 是否已稳定」。
  *
  * <p><b>回归在程序外完成</b>：程序不做拟合，只把记录逐条打到 telemetry（可导出 CSV）；
- * 在 Excel/Python 中拟合 {@code speed = speedSlope·range + speedIntercept} 等模型后，
+ * 在 Excel/Python 中按 {@code speed² = speedSlope·range² + speedIntercept} 等模型拟合后，
  * 填入 {@code Shooter.BIG_PARAMS} / {@code SMALL_PARAMS} 的静态块。本程序<b>不</b>写回
  * {@code Shooter} 静态参数。
  *
@@ -72,7 +72,7 @@ import java.util.Locale;
  * 「自动参数」开启时由解算值覆盖）。
  * 记录样本时用现有插值模型（大球 M3 / 小球 M6，见 {@code Shooter.PitchInterpModel}）把
  * {@code pitchPos} 换算成物理仰角，同时记录仰角与其余切，供程序外拟合
- * {@code cot α = a·R + b} 与 {@code speed = k·R + n}。
+ * {@code cot α = a·R + b} 与 {@code speed² = k·R² + n}。
  * <b>使用顺序</b>：先用 {@code PitchInterpCalibration} 标定 M3/M6，再运行本程序采样本。
 
  * <p><b>启动流程</b>：{@code waitForStart()} 之后先执行一次与 {@code FullTest} 完全相同的
@@ -345,8 +345,8 @@ public class AimModelCalibrationTuner extends LinearOpMode {
                     turret.shooterSmall.getBusVoltage(), turret.shooterSmall.getCalculator().isSettled(),
                     turret.shooterSmall.getTargetSpeed());
 
-            // ---- 送球联动：扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制（与 FullTest 一致）----
-            if (triggerBig) {
+            // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制（与 FullTest 一致）----
+            if (triggerBig || triggerSmall) {
                 sweeper.setGiveBall();
             } else if (gamepad1.left_bumper) {
                 sweeper.setEat();
@@ -638,6 +638,11 @@ public class AimModelCalibrationTuner extends LinearOpMode {
             telemetry.addData(tag + " J abs (kgm2) / n", "%.3e / %d", est.jAbs, est.okCount);
             telemetry.addData(tag + " G / a1 / Kd", "%.1f / %.3f / %.0f", est.gainG, est.a1, est.kd);
             telemetry.addData(tag + " R2 / conf", "%.4f / %.2f", est.r2, est.confidence);
+            // route：coastPair(有滑行段，对预热漂移免疫) / physics(单段退化时的 β 约束解) /
+            // segStat(两点比值+分段统计)。β 是反推的机械阻尼，正常 0.09~0.21。
+            telemetry.addData(tag + " route / beta", "%s / %.3f",
+                    est.fromCoastPair ? "coastPair" : (est.fromPhysics ? "physics" : "segStat"),
+                    est.betaOut);
         } else {
             telemetry.addData(tag + " J/Jref", "n/a (%s)", est.lastReject);
         }
@@ -664,11 +669,21 @@ public class AimModelCalibrationTuner extends LinearOpMode {
     private void emitShotLines(String tag, List<ShotSample> shots, long base) {
         for (int i = 0; i < shots.size(); i++) {
             ShotSample s = shots.get(i);
+            // 每条样本直接给出回归所需字段：球种 / 舵机位置 / 仰角 / 仰角余切 /
+            // 目标转速 / 实际转速 / 射程，以及转速平方与射程平方（对应 speed² = k·R² + n 回归）
             telemetry.addLine(String.format(Locale.US,
-                    "%s#%d t=%.1fs r=%.1f v=%d/%.0f p=%.3f a=%.1f ct=%.3f err=%.1f %s %.1fV",
+                    "%s#%d t=%.1fs ball=%s pos=%.3f pitch=%.1fdeg cot=%.3f "
+                            + "vTgt=%d vAct=%.0f range=%.1fin "
+                            + "vTgt2=%d vAct2=%.0f range2=%.1f "
+                            + "err=%.1f %s %.1fV",
                     tag, i + 1, (s.timeMs - base) / 1000.0,
-                    s.range, s.targetSpeed, s.actualSpeed, s.pitch,
-                    s.pitchDeg, s.cotPitch, s.aimErrorDeg,
+                    tag.toUpperCase(Locale.US),
+                    s.pitch, s.pitchDeg, s.cotPitch,
+                    s.targetSpeed, s.actualSpeed, s.range,
+                    (long) s.targetSpeed * s.targetSpeed,
+                    s.actualSpeed * s.actualSpeed,
+                    s.range * s.range,
+                    s.aimErrorDeg,
                     s.ready ? "RDY" : "-", s.busV));
         }
     }

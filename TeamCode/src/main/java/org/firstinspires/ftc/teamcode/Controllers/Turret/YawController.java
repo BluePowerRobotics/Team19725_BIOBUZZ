@@ -48,14 +48,14 @@ public class YawController {
     /**
      * 每个弧度对应的电机 tick 变化量（tick → yaw 的映射，含符号），需实机标定。
      *
-     * <p><b>实测（TurretTickTest）</b>：炮台顺时针转 1/4 圈（yaw 变化 −π/2 rad）时编码器
-     * 走过 870 tick，故 {@code tickPerRad = 870 / (−π/2) ≈ −553.9}。负号表示 yaw 增大
+     * <p><b>实测（TurretTickTest）</b>：炮台转 1/4 圈对应 −845 tick（yaw 变化 +π/2 rad 时
+     * 编码器变化 −845），故 {@code tickPerRad = −845 / (π/2) ≈ −537.9}。负号表示 yaw 增大
      * （逆时针，与 {@link com.acmerobotics.roadrunner.Pose2d} 的 heading 同向）对应 tick 减小；
      * 这是 yaw 角度约定反推出的符号，不是电机方向问题（方向由 {@link #motorReversed} 负责）。
      * 之前沿用占位值 {@code +1000} 使物理转角 = 命令 × (tickPerRad/k)，比例约 −1.8，
      * 导致 ABS 模式"锁场地方向"变成反向/超调，表现为底盘转时炮台跟着转。
      */
-    public static double tickPerRad = -553.9;
+    public static double tickPerRad = -537.9;
 
     /**
      * 方向开关：置 true 时对调电机功率与编码器方向，保证"正功率 → tick 增加"。

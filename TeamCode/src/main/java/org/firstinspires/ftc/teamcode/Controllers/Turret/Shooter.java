@@ -93,7 +93,8 @@ public class Shooter {
     }
 
     /**
-     * 射程 → 飞轮转速模型（大球 M2 / 小球 M5）：{@code speed = speedSlope · R + speedIntercept}。
+     * 射程 → 飞轮转速模型（大球 M2 / 小球 M5）：按<b>射程平方 → 转速平方</b>做线性回归，即
+     * {@code speed² = speedSlope · R² + speedIntercept}，解算时取 {@code speed = sqrt(speed²)}。
      * 射程先钳到 {@code [minRange, maxRange]}（不做外推）。
      */
     public static class SpeedModel {
@@ -101,9 +102,9 @@ public class Shooter {
         public double minRange = 30.0;
         /** 标定射程上限 (in) */
         public double maxRange = 85.0;
-        /** 转速模型斜率 (tick/s)/in */
+        /** 回归斜率 (tick/s)²/in²，对应自变量 x = R²、因变量 y = speed² */
         public double speedSlope = 0.0;
-        /** 转速模型截距 (tick/s) */
+        /** 回归截距 (tick/s)²，对应因变量 y = speed² */
         public double speedIntercept = 0.0;
 
         /** 供 Forge / Dashboard 反射使用的空构造 */
@@ -119,7 +120,12 @@ public class Shooter {
 
         /** @return 射程对应的飞轮转速 (tick/s，未按 speedMax 钳制)；射程钳到标定区间 */
         public int speedFor(double range) {
-            return (int) Math.round(speedSlope * clampRange(range) + speedIntercept);
+            double clamped = clampRange(range);
+            double speedSquared = speedSlope * clamped * clamped + speedIntercept;
+            if (!(speedSquared > 0.0) || !Double.isFinite(speedSquared)) {
+                return 0;       // 含 NaN / 非正 / 溢出：视为无有效转速
+            }
+            return (int) Math.round(Math.sqrt(speedSquared));
         }
 
         private double clampRange(double range) {
@@ -141,7 +147,7 @@ public class Shooter {
         public double[] pitchPosPoints = new double[0];
         /** 与 {@link #pitchPosPoints} 一一对应的实测物理仰角 (deg) */
         public double[] pitchDegPoints = new double[0];
-
+        
         /** 供 Forge / Dashboard 反射使用的空构造 */
         public PitchInterpModel() {
         }
@@ -334,7 +340,7 @@ public class Shooter {
     static {
         // todo: 实机标定。共 6 个模型，大球 M1~M3 / 小球 M4~M6，参数与标定表互不共享：
         //       M1/M4: cot α = a·R + b（程序外拟合后填 cotSlope/cotIntercept）
-        //       M2/M5: s = k·R + n（程序外拟合后填 speedSlope/speedIntercept）
+        //       M2/M5: s² = k·R² + n（按射程平方→转速平方回归，程序外拟合后填 speedSlope/speedIntercept）
         //       M3/M6: α ↔ 俯仰舵机位置标定点（用 PitchInterpCalibration 标定后粘贴数组）
         //       任一模型未填完时 solve 安全回退（pitchMax + 转速 0，即不自动发射）。
         BIG_PARAMS.pitchCot.minRange = 30.0;
@@ -346,6 +352,23 @@ public class Shooter {
         SMALL_PARAMS.pitchCot.maxRange = 85.0;
         SMALL_PARAMS.speedModel.minRange = 30.0;
         SMALL_PARAMS.speedModel.maxRange = 85.0;
+
+        // 小球 M4/M5（实机标定）：
+        //   M4: cot α = 0.0113636·R + 0.183288
+        //   M5: s²   = 336·R² + 1320752.7
+        SMALL_PARAMS.pitchCot.cotSlope = 0.0113636;
+        SMALL_PARAMS.pitchCot.cotIntercept = 0.183288;
+        SMALL_PARAMS.speedModel.speedSlope = 336.0;
+        SMALL_PARAMS.speedModel.speedIntercept = 1320752.7;
+
+        // M3（大球）/ M6（小球）：仰角 ↔ 俯仰舵机位置标定点。
+        // 第一维为舵机位置（必须升序、与仰角一一对应），第二维为实测物理仰角 (deg)。
+        BIG_PARAMS.pitchInterp.setPitchPoints(
+                new double[]{0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0},
+                new double[]{76, 72.8, 70.65, 67.35, 63.6, 59.7, 56.0, 53.5, 50.9, 49.5, 49.2});
+        SMALL_PARAMS.pitchInterp.setPitchPoints(
+                new double[]{0.0, 0.1, 0.2, 0.3, 0.4, 0.5},
+                new double[]{61.5, 59.8, 57.5, 53.8, 50.4, 47.65});
 
         // 大球扳机位置：关闭 0.65 / 释放 0.4
         BIG_PARAMS.triggerOffPos = 0.65;
