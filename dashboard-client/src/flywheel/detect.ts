@@ -201,13 +201,20 @@ export class EventDetector {
     this.dropWatermark = Number.NaN;
   }
 
-  /** Feeds one telemetry sample; samples with missing values are ignored. */
+  /**
+   * Feeds one telemetry sample; samples with missing values are ignored.
+   *
+   * `dropEvents` 是机器人端的掉速计数器（`shooterSmall drop events`），只有
+   * detailed 遥测打开时才存在；缺通道时传 NaN，检测逻辑本身完全不依赖它 ——
+   * 它只是被原样收进 Sample，供事件卡/duty 卡定位「补偿触发」时刻。
+   */
   push(
     t: number,
     target: number,
     current: number,
     duty: number,
     parts?: DutyParts,
+    dropEvents: number = Number.NaN,
   ): void {
     if (
       !Number.isFinite(t) ||
@@ -246,6 +253,7 @@ export class EventDetector {
         parts !== undefined && Number.isFinite(parts.p) ? parts.p : Number.NaN,
       dutyI:
         parts !== undefined && Number.isFinite(parts.i) ? parts.i : Number.NaN,
+      dropEvents: Number.isFinite(dropEvents) ? dropEvents : Number.NaN,
     };
     this.samples.push(sample);
     this.prune(t);
