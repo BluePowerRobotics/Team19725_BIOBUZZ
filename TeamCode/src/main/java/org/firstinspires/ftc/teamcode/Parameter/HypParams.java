@@ -24,16 +24,33 @@ public class HypParams {
     public static double maxOmega = Math.PI;
 
     /**
-     * todo:红队初始姿态（单位：英寸，弧度）
-     * 包含初始位置(x, y)和初始朝向(theta)
+     * 红队初始姿态（单位：英寸，弧度）。
+     * <p>实机测量（2026-12 标定）：底盘后端贴场地右边界（x=72），
+     * 故底盘中心 x = 72 - {@link #chassisHalfLengthIn} ≈ 63.18 in；
+     * y = -12（红方后场中位线），heading = π（朝左，面向 HIVE / 球门）。
      */
-    public static Pose2d startPoseRed = new Pose2d(-41.3, -55,0);
+    public static Pose2d startPoseRed = new Pose2d(72 - 8.81968504, -12, Math.PI);
 
     /**
-     * todo:蓝队初始姿态（单位：英寸，弧度）
-     * 包含初始位置(x, y)和初始朝向(theta)
+     * 蓝队初始姿态（单位：英寸，弧度）：红队起点的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
+     * <p>推导：(-(72-L), 12, 0) ≈ (-63.18, 12, 0)，车头朝右（面向蓝方 HIVE / 球门）。
      */
-    public static Pose2d startPoseBlue = new Pose2d(-41.3, 55, 0);
+    public static Pose2d startPoseBlue = new Pose2d(-(72 - 8.81968504), 12, 0);
+
+    /**
+     * 红队起始姿态的 y 轴镜像（x 取反、heading→π-heading）。
+     * <p>场地左侧起点：(-(72-L), -12, 0) ≈ (-63.18, -12, 0)。
+     * 适用于从红方前场左侧（靠近蓝色 Alliance）出发的自动。
+     */
+    public static Pose2d startPoseRedMirrorY = new Pose2d(-(72 - 8.81968504), -12, 0);
+
+    /**
+     * 蓝队起始姿态的 y 轴镜像（x 取反、heading→π-heading）。
+     * <p>场地右侧起点：(72-L, 12, π) ≈ (63.18, 12, π)。
+     * 适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
+     */
+    public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 8.81968504, 12, Math.PI);
+
     /**
      * todo:蓝队自动停车姿态（单位：英寸，弧度）
      */
@@ -89,9 +106,9 @@ public class HypParams {
     /**
      * 底盘半长（英寸）：底盘中心到最后端 / 最前端中点的距离。
      * 用于在「最后端中点坐标」与「底盘中心坐标」之间换算，以及由 intake 目标点反推中心位姿。
-     * todo: 实机测量标定
+     * <p>实机测量（2026-12 标定）：半长 224 mm ≈ 8.82 in。
      */
-    public static double chassisHalfLengthIn = 9.0;
+    public static double chassisHalfLengthIn = 8.81968504;
 
     /**
      * 铲子放下后，铲尖超出「底盘最前端中点」的距离（英寸）。
@@ -100,9 +117,9 @@ public class HypParams {
      * 中心到铲尖的距离 = {@link #chassisHalfLengthIn} + 本值。其余动作（停靠、发射区域、
      * 外接矩形等）仍按 {@link #chassisHalfLengthIn} 计算，不受本值影响。
      *
-     * todo: 实机测量标定
+     * <p>实机测量（2026-12 标定）：铲尖超出 109 mm ≈ 4.29 in。
      */
-    public static double shovelDownExtraIn = 4.0;
+    public static double shovelDownExtraIn = 4.29133858;
 
     /**
      * 铲子放下时，底盘中心到铲尖的距离（英寸）。
@@ -146,9 +163,9 @@ public class HypParams {
     /**
      * 底盘半宽（英寸）：底盘中心到左右侧中点的距离。
      * 与 {@link #chassisHalfLengthIn} 一起构成底盘外接矩形，用于判定「整机轮廓完全进入区域」。
-     * todo: 实机测量标定
+     * <p>实机测量（2026-12 标定）：半宽 217 mm ≈ 8.54 in。
      */
-    public static double chassisHalfWidthIn = 9.0;
+    public static double chassisHalfWidthIn = 8.54330709;
 
     /**
      * Hive 正下方矩形区域（红队）：(24,-25)、(24,-1)、(-24,-1)、(-24,-25)。

@@ -75,11 +75,13 @@ Turret.RelPosSmall = (-2.362,  4.567);  // 小球，y>0 = 车体左侧
 
 ### 2.3 瞄准模式
 
-`Turret.AimMode`（默认 `BOTH`，`cycleAimMode()` 轮换）：
+`Turret.AimMode`（默认 `BOTH`，`cycleAimMode()` 轮换；`setAimMode()` 直接设定）：
 
 - `BIG`：平转对准“大球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；小球只预载、扳机恒关；
 - `SMALL`：平转对准“小球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；大球只预载、扳机恒关；
 - `BOTH`：两炮台分别对准球门左右端点，平转取劣角平分线；射程按“炮台实际指向到球门前沿”计算。
+
+> **自动程序锁定 SMALL 模式**：`AutoAimAction` 与 `AutoTurretAimShootWithChassisAction`（`AutoFullFeatured` / `AutoConservative` 两套）在进入自动发射阶段时，会先保存当前 aimMode，再强制 `setAimMode(AimMode.SMALL)`，结束（发射完成或超时）时恢复。因此自动阶段**全程只用小炮台瞄准与发射**，大炮台无预载扳机恒关，射表按小炮台位置 `shooterPosSmall` 解算。手动阶段（TeleOp）不受影响，aimMode 维持默认 `BOTH` 或操作手 `cycleAimMode()` 选定的值。
 
 ---
 

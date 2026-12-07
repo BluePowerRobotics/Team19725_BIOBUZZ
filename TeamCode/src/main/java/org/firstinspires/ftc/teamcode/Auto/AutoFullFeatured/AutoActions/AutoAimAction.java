@@ -52,6 +52,7 @@ public class AutoAimAction implements Action {
 
     private ElapsedTime timer;
     private boolean initialized = false;
+    private Turret.AimMode savedAimMode = null;
     private boolean lastBigFiring = false;
     private boolean lastSmallFiring = false;
     private boolean finished = false;
@@ -72,6 +73,9 @@ public class AutoAimAction implements Action {
         }
         if (!initialized) {
             timer = new ElapsedTime();
+            // 自动阶段锁定小炮台：保存原模式 → 强制 SMALL → 结束时恢复
+            savedAimMode = turret.getAimMode();
+            turret.setAimMode(Turret.AimMode.SMALL);
             initialized = true;
         }
 
@@ -109,11 +113,16 @@ public class AutoAimAction implements Action {
         return true;
     }
 
-    /** 结束：底盘停止，炮台停止（停飞轮、关扳机） */
+    /** 结束：底盘停止，炮台停止（停飞轮、关扳机），恢复原始瞄准模式 */
     private void finish(TelemetryPacket packet, Turret.FireReady ready,
                         long elapsedMs, boolean timeout) {
         drive.setDrivePowers(new PoseVelocity2d(new Vector2d(0, 0), 0));
         turret.stop();
+        // 恢复进入前的瞄准模式（自动阶段强制 SMALL，手动阶段可能是 BOTH/BIG）
+        if (savedAimMode != null) {
+            turret.setAimMode(savedAimMode);
+            savedAimMode = null;
+        }
         finished = true;
 
         packet.put("AutoAim", timeout ? "Timeout" : "Fired");

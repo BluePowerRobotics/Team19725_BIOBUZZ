@@ -68,12 +68,27 @@
 
 ## OpMode 一览
 
-| OpMode | group | 状态数 | 说明 |
-|--------|-------|--------|------|
-| `AutoRedRoutine` | `AutoRoutine` | 7 | 红队规定路线：吃球 1 → 发射 → 吃球 2 → 发射 → 停靠 |
-| `AutoBlueRoutine` | `AutoRoutine` | 7 | 蓝队同上 |
-| `AutoRedTakeGroundball` | `AutoRoutine` | 10 | 红队在 7 状态路线**之后**追加地面吸球阶段 |
-| `AutoBlueTakeGroundball` | `AutoRoutine` | 10 | 蓝队同上 |
+### A. 完整规定路线（吃球 + 发射 + 可选地面吸球）
+
+| OpMode | 起始位姿 | 状态数 | 说明 |
+|--------|---------|--------|------|
+| `AutoRedRoutine` | `startPoseRed` (-41.3, -55, 0) | 7 | 红队规定路线：吃球 1 → 发射 → 吃球 2 → 发射 → 停靠 |
+| `AutoBlueRoutine` | `startPoseBlue` (-41.3, 55, 0) | 7 | 蓝队同上 |
+| `AutoRedRoutineMirrorY` | `startPoseRedMirrorY` (41.3, -55, π) | 7 | 红队 · y 轴镜像起点（原起点 x 取反） |
+| `AutoBlueRoutineMirrorY` | `startPoseBlueMirrorY` (41.3, 55, π) | 7 | 蓝队 · y 轴镜像起点 |
+| `AutoRedTakeGroundball` | `startPoseRed` | 10 | 红队完整路线 + 地面吸球 |
+| `AutoBlueTakeGroundball` | `startPoseBlue` | 10 | 蓝队同上 |
+| `AutoRedTakeGroundballMirrorY` | `startPoseRedMirrorY` | 10 | 红队 · y 轴镜像起点 + 地面吸球 |
+| `AutoBlueTakeGroundballMirrorY` | `startPoseBlueMirrorY` | 10 | 蓝队 · y 轴镜像起点 + 地面吸球 |
+
+### B. 极简自动（原地发射 + 待机 + 最后 3s 停靠）
+
+| OpMode | 起始位姿 | 状态数 | 说明 |
+|--------|---------|--------|------|
+| `AutoRedShootAndPark` | `startPoseRed` | 4 | 红队极简：START 后等待 `SHOOT_DELAY_MS` → 原地连发 `START_SHOTS` → 待机 → T-3s 停靠 |
+| `AutoBlueShootAndPark` | `startPoseBlue` | 4 | 蓝队同上 |
+| `AutoRedShootAndParkMirrorY` | `startPoseRedMirrorY` | 4 | 红队 · y 轴镜像起点 |
+| `AutoBlueShootAndParkMirrorY` | `startPoseBlueMirrorY` | 4 | 蓝队 · y 轴镜像起点 |
 
 ---
 
@@ -128,7 +143,8 @@ START_SHOOT ──(发完 START_SHOTS 或开局关闭)──> TO_EAT ──> EAT
 
 | 参数 | 红队 | 蓝队 | 用途 |
 |------|------|------|------|
-| `startPoseRed/Blue` | `(-41.3, -55, 0)` | `(-41.3, 55, 0)` | 起始位姿 / 定位初始化 |
+| `startPoseRed/Blue` | `(-41.3, -55, 0)` | `(-41.3, 55, 0)` | 默认起始位姿 / 定位初始化 |
+| `startPoseRedMirrorY/BlueMirrorY` | `(41.3, -55, π)` | `(41.3, 55, π)` | y 轴镜像起始位姿（`x↦-x`, y 不变, `heading↦π-heading`） |
 | `StopPoseRed/Blue` | `(0, -24, π)` | `(0, 24, π)` | 固定停靠位姿 |
 | `RedAudienceUp` / `BlueAudienceUp` | `(17.7, -12.75, 0)` | `(17.7, 12.75, 0)` | 固定预瞄准球门（规定路线不动态切换） |
 | `EatPoint1` / `EatPoint2` | `(24, -72)` / `(-72, -24)` | 同左（两队共用） | 取球点 1 / 2（`Vector2D`） |
@@ -202,3 +218,40 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 | 两次循环**结束** | `PARKING` |
 
 > 吸球（`TAKE_GROUNDBALL` / `SWEEPING`）与吃球（`EATING`）保持原铲位。
+
+## 9. 状态机（4 状态：`*ShootAndPark` 极简自动）
+
+```
+  IDLE ──(matchMs >= SHOOT_DELAY_MS && 还有球 && 未关)──> SHOOTING ──(AutoAimAction 结束)──> IDLE
+  ▲                                                                                                │
+  └──────────── remainingMs <= 3s ──────▶ PARKING ── GoToStopPose ──▶ STOP ◀─────────────────────┘
+```
+
+| 状态 | 动作 | 下一状态 |
+|------|------|---------|
+| `IDLE` | 待机；到达发射时间且还有球时投 `AutoAimAction`，`shotsFired++` | `SHOOTING` / 保持 |
+| `SHOOTING` | `AutoAimAction` 结束后立即回 `IDLE`（继续下一发） | `IDLE` |
+| `PARKING` | `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
+| `STOP` | 退出主循环 | — |
+
+**特点：** 全程**不移动底盘**（仅炮台原地旋转瞄准），极简路径规划，适合只需首发 + 保底停靠的场况。
+- `SHOOT_DELAY_MS`：START 后延迟多久才开始发射（默认 5000 ms）
+- `gamepad1.X`（waitForStart 前）：关闭自动发射 → 跳过 `SHOOTING`，直接 `IDLE` 到 T-3s 停靠
+- T-3s 判定复用 `HypParams.PARK_TIME_THRESHOLD_MS`（与完整路线相同）
+
+## 10. y 轴镜像起点约定
+
+所有 `*MirrorY` OpMode 与对应非镜像版本**执行流程、目标点、逻辑 100% 相同**，
+唯一区别是**起始位姿**为原起点的 y 轴镜像：
+
+| 原起点 | y 轴镜像起点 | 变换公式 |
+|--------|------------|---------|
+| `(-41.3, -55, 0)` (红) | `(41.3, -55, π)` | `x ↦ -x, y 不变, heading ↦ π - heading` |
+| `(-41.3, 55, 0)` (蓝) | `(41.3, 55, π)` | 同上 |
+
+该约定与 `HypParams.java` 注释（L68-69 红队 First→SecondArea y 轴镜像）一致。
+
+**镜像起点不影响：**
+- `TeamColor` 选择（红队仍走 `*Red` 目标区域，蓝队仍走 `*Blue` 目标区域）
+- `HiveRoutePlanner.waypoints()` 绕开 Hive 的外侧车道逻辑（起点在场地右侧也能正确规划）
+- `fixedGoal` 固定球门方向（由 TeamColor 决定，与起点无关）

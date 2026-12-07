@@ -59,7 +59,7 @@
 > - `AUDIENCE_UP` → 本颜色的 `*AudienceUp`；`AUDIENCE_DOWN` → `*AudienceDown`（抬升侧 = 打同侧）。
 > - 操作手手动入口：`RobotPosition.setManualGoalDown(boolean)`（TeleOp 按键映射见 §10）。
 >
-> ⚠️ 自动阶段底盘用的 `AutoAimAction` 仍是**独立实现**：它也按「抬升侧 = 同侧、`MIDDLE` 保持上次锁定」选择球门，当前与 `RobotPosition` 结论一致；但它直接读融合位姿 / `getHiveState()`，尚未改为读 `RobotPosition.getGoalPose()`，也不响应操作手手动设置。详见第 13 节。
+> ⚠️ 自动阶段底盘用的 `AutoAimAction` / `AutoTurretAimShootWithChassisAction`（两套程序族各一份）内部仍按「抬升侧 = 同侧、`MIDDLE` 保持上次锁定」选择球门，与 `RobotPosition` 结论一致。**但自动阶段会强制锁定 SMALL 模式**（保存 aimMode → `setAimMode(SMALL)` → 结束时恢复），因此自动阶段只用小炮台发射，大炮台无预载扳机恒关。详见 §3.0 与 [AimCalc §2.3](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/AimCalc.md)。
 >
 > ⚠️ TeleOp 中 GP1.LT/RT 的车头瞄准**不读** `RobotPosition.getGoalPose()`：它按扳机与颜色直接选择车头球门（见 §10），只影响车头朝向，不改写炮台/共享球门。因此按住 GP1 扳机时车头与炮口可能暂时指向不同球门，这是有意保留的操作便利。
 

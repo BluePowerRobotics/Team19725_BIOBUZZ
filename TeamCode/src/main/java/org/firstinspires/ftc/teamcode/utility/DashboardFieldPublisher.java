@@ -52,10 +52,23 @@ public final class DashboardFieldPublisher {
     private DashboardFieldPublisher() {
     }
 
-    /** 清空轨迹缓存（每次 RobotPosition 重新 init 时调用，防止上一局残留） */
+    /**
+     * 清空轨迹缓存（每次 RobotPosition 重新 init 时调用，防止上一局残留），
+     * 并主动清屏：发送一个仅含空 overlay 的 TelemetryPacket，
+     * 让 FTC Dashboard Field 视图立即覆盖上一局残留画面。
+     *
+     * <p>为什么需要主动清屏：Dashboard Field 只持有"最后一个 packet 的 overlay"。
+     * 如果一个 OpMode（如 AutoFullFeatured）跑完留下灰色轨迹，然后切到下一个 OpMode，
+     * 在新 OpMode START 前 Dashboard 会一直显示旧轨迹 —— reset() 只清 trail 列表但不发 packet，
+     * 所以残留画面要等新 OpMode 的第一帧才会被覆盖。主动清屏可以消除这段残留窗口。
+     */
     public static void reset() {
         trail.clear();
         lastTrailPose = null;
+        FtcDashboard dashboard = FtcDashboard.getInstance();
+        if (dashboard != null) {
+            dashboard.sendTelemetryPacket(new TelemetryPacket());
+        }
     }
 
     /**
