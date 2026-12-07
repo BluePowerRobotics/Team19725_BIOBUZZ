@@ -91,6 +91,27 @@
   `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/FTC_Format.md` 第 9 节「飞轮遥测规范」）；
   老代码里的 `kS term / FF term / P term / I term` 也认。
 
+### 掉速应对模式（仅小飞轮）
+
+小飞轮（`shooterSmall`）多了一个可选的掉速应对模式，参数在 Dashboard 的
+`FlywheelDropParams` 卡片里改（模式是下拉框，改完下一帧生效）；大飞轮不受影响，始终是原算法。
+
+开启 `Shooter.telemetryDetailed` 后，小飞轮会多出这些诊断键：
+
+| 键 | 含义 |
+| --- | --- |
+| `shooterSmall drop mode` | 当前模式 `MODE1_ORIGINAL` / `MODE2_LOCK_DUTY` / `MODE3_BOOST_TARGET` / `MODE4_KP_SCHEDULE` |
+| `shooterSmall drop state` | 状态机阶段：`0` 未掉速、`1` 掉速中（速度还在掉）、`2` 回速中 |
+| `shooterSmall drop armed` | 是否已「布防」（误差到过目标附近才允许判掉速，防起转/换目标误判） |
+| `shooterSmall drop depth (tick/s)` | 本次掉速深度（误差峰值） |
+| `shooterSmall drop events` | 累计掉速次数（多球连发会累加，不设不应期） |
+| `shooterSmall drop err raw (tick/s)` | 判据用的原始误差 |
+| `shooterSmall lock duty active` / `lock duty remain (ms)` | 模式二：是否锁占空比 / 剩余锁定时间 |
+| `shooterSmall boost on` | 模式三：是否处于目标抬升状态 |
+| `shooterSmall kp stage` / `kp used` | 模式四：`0` 原 kp、`1` kpAccel、`2` kpDecel / 本帧实际使用的 kp |
+
+这些键只用于调参观察，飞轮事件卡片的掉速分组仍按目标/当前转速自行检测，不依赖它们。
+
 ### 选择性发帧（省带宽）也不会画出假 0
 
 为了减少 telemetry 发送量，机器人可以在部分帧里不发飞轮速度 / 目标这些键。页面按下面的规则处理：

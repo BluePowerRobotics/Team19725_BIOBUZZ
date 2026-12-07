@@ -491,6 +491,25 @@ Dashboard 飞轮看板用这四条反算「前馈 + PID」的组成曲线。
 - 选择性发帧（为省带宽隔帧发）允许，Dashboard 会跳过缺失的帧而不是画 0；
   但飞轮目标与当前**必须同帧成对出现**，只发一个会让曲线出现虚假跳变。
 
+#### 9.5 掉速应对模式诊断键（仅小飞轮）
+
+`Shooter.SMALL_PARAMS.dropModesEnabled = true`，所以只有小飞轮会发布下面这些键（同样在
+`telemetryDetailed` 开关之后）。大飞轮每帧被钉回 `MODE1_ORIGINAL`，不发布这些键。
+
+| caption | 含义 |
+| --- | --- |
+| `shooterSmall drop mode` | 模式名，枚举 `MODE1_ORIGINAL` / `MODE2_LOCK_DUTY` / `MODE3_BOOST_TARGET` / `MODE4_KP_SCHEDULE` |
+| `shooterSmall drop state` | `0` 未掉速、`1` 掉速中（速度还在掉）、`2` 回速中 |
+| `shooterSmall drop armed` | 是否已布防（误差先到过目标附近才允许判掉速） |
+| `shooterSmall drop depth (tick/s)` | 本次掉速深度（误差峰值） |
+| `shooterSmall drop events` | 累计掉速次数 |
+| `shooterSmall drop err raw (tick/s)` | 判据用的原始误差 |
+| `shooterSmall lock duty active` / `lock duty remain (ms)` | 模式二：锁占空比状态与剩余时长 |
+| `shooterSmall boost on` | 模式三：是否处于目标抬升状态 |
+| `shooterSmall kp stage` / `kp used` | 模式四：`0` 原 kp、`1` kpAccel、`2` kpDecel / 本帧实际 kp |
+
+参数本身在 Dashboard 的 `FlywheelDropParams` config 卡片里（全 `public static`，改动下一帧生效）。
+
 ## 组织规范
 
 多个ftc功能应当按照特定的顺序组织实现：
