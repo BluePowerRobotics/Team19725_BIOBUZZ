@@ -244,12 +244,18 @@ public class Shooter {
         public final double pitch;
         /** 对应飞轮转速 (tick/s，已按 speedMax 钳制) */
         public final int speed;
+        /**
+         * 请求射程是否落在有效区间 {@code [minRange, maxRange]} 内。
+         * false 表示射程已被钳到端点：速度/仰角只是端点近似，不应自动发射。
+         */
+        public final boolean rangeValid;
 
-        public ShotSolution(double yaw, double range, double pitch, int speed) {
+        public ShotSolution(double yaw, double range, double pitch, int speed, boolean rangeValid) {
             this.yaw = yaw;
             this.range = range;
             this.pitch = pitch;
             this.speed = speed;
+            this.rangeValid = rangeValid;
         }
     }
 
@@ -338,20 +344,31 @@ public class Shooter {
     public static Params SMALL_PARAMS = new Params(FlywheelParams.SMALL);
 
     static {
-        // todo: 实机标定。共 6 个模型，大球 M1~M3 / 小球 M4~M6，参数与标定表互不共享：
+        // 实机标定参数。共 6 个模型，大球 M1~M3 / 小球 M4~M6，参数与标定表互不共享：
         //       M1/M4: cot α = a·R + b（程序外拟合后填 cotSlope/cotIntercept）
         //       M2/M5: s² = k·R² + n（按射程平方→转速平方回归，程序外拟合后填 speedSlope/speedIntercept）
         //       M3/M6: α ↔ 俯仰舵机位置标定点（用 PitchInterpCalibration 标定后粘贴数组）
         //       任一模型未填完时 solve 安全回退（pitchMax + 转速 0，即不自动发射）。
-        BIG_PARAMS.pitchCot.minRange = 30.0;
-        BIG_PARAMS.pitchCot.maxRange = 85.0;
-        BIG_PARAMS.speedModel.minRange = 30.0;
-        BIG_PARAMS.speedModel.maxRange = 85.0;
+        // 有效射程（区间外取端点、不外推）与预载转速上限，按发射器分别设置
+        BIG_PARAMS.pitchCot.minRange = 15.0;
+        BIG_PARAMS.pitchCot.maxRange = 65.0;
+        BIG_PARAMS.speedModel.minRange = 15.0;
+        BIG_PARAMS.speedModel.maxRange = 65.0;
+        BIG_PARAMS.preSpeedMax = 1700;
 
-        SMALL_PARAMS.pitchCot.minRange = 30.0;
-        SMALL_PARAMS.pitchCot.maxRange = 85.0;
-        SMALL_PARAMS.speedModel.minRange = 30.0;
-        SMALL_PARAMS.speedModel.maxRange = 85.0;
+        SMALL_PARAMS.pitchCot.minRange = 32.0;
+        SMALL_PARAMS.pitchCot.maxRange = 63.0;
+        SMALL_PARAMS.speedModel.minRange = 32.0;
+        SMALL_PARAMS.speedModel.maxRange = 63.0;
+        SMALL_PARAMS.preSpeedMax = 1850;
+
+        // 大球 M1/M2（实机标定）：
+        //   M1: cot α = 0.0115356·R + 0.0807449
+        //   M2: s²   = 152.6·R² + 2036617.3
+        BIG_PARAMS.pitchCot.cotSlope = 0.0115356;
+        BIG_PARAMS.pitchCot.cotIntercept = 0.0807449;
+        BIG_PARAMS.speedModel.speedSlope = 152.6;
+        BIG_PARAMS.speedModel.speedIntercept = 2036617.3;
 
         // 小球 M4/M5（实机标定）：
         //   M4: cot α = 0.0113636·R + 0.183288
@@ -565,8 +582,11 @@ public class Shooter {
         if (!params.pitchCot.isValid() || !params.speedModel.isValid()
                 || !params.pitchInterp.isValid()) {
             // 任一模型未标定：退化为最高仰角 + 转速 0，保持机构安全
-            return new ShotSolution(yaw, range, params.pitchMax, 0);
+            return new ShotSolution(yaw, range, params.pitchMax, 0, false);
         }
+        // 射程是否落在有效区间（区间外模型钳到端点，只能预载、不能自动发射）
+        boolean rangeValid = Double.isFinite(range)
+                && range >= params.pitchCot.minRange && range <= params.pitchCot.maxRange;
         // M1/M4: 射程 → 仰角；M3/M6: 仰角 → 舵机位置
         double alphaRad = params.pitchCot.alphaRadFor(range);
         double pos = params.pitchInterp.posForAlphaDeg(Math.toDegrees(alphaRad));
@@ -576,7 +596,7 @@ public class Shooter {
         }
         // M2/M5: 射程 → 转速
         return new ShotSolution(yaw, range, clampPitch(pos),
-                clampSpeed(params.speedModel.speedFor(range)));
+                clampSpeed(params.speedModel.speedFor(range)), rangeValid);
     }
 
     /** 把转速钳制到 [0, speedMax] */
@@ -600,22 +620,6 @@ public class Shooter {
             return params.pitchMax;
         }
         return Math.max(params.pitchMin, Math.min(params.pitchMax, pitch));
-    }
-
-    /**
-     * @return 插值标定表中的最低俯仰位置（表为空/非法时返回 {@link Params#pitchMin}）。
-     */
-    public double getMinPitch() {
-        double min = Double.POSITIVE_INFINITY;
-        double[] points = params.pitchInterp.pitchPosPoints;
-        if (points != null) {
-            for (double pos : points) {
-                if (Double.isFinite(pos) && pos < min) {
-                    min = pos;
-                }
-            }
-        }
-        return Double.isFinite(min) ? clampPitch(min) : params.pitchMin;
     }
 
     /**

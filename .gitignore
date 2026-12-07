@@ -137,3 +137,6 @@ __pycache__/
 /_flywheel/
 /_dbg*.py
 /_recon*.py
+
+# 2026-12-07：飞轮回放交付物（44 MB PNG/PDF）仅保留本地，不入库
+/flywheel-replay/

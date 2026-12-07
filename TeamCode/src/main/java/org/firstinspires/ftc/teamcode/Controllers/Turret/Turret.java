@@ -86,14 +86,6 @@ public class Turret {
      */
     public static double maxShooterYawSpread = Math.PI / 2;
 
-    /**
-     * 位于不可发射区（{@link HypParams#NoShootArea}）时的预载飞轮转速 (tick/s)。
-     *
-     * <p>该区域禁止发射，但飞轮仍需保持转动以缩短离开后重新出球的准备时间；
-     * 与射程解算值无关，始终按该值预载（下发时再按各发射器 {@code speedMax} 钳制）。
-     */
-    public static int noShootPreSpeed = 1200;
-
     // ==================== 器件名 ====================
 
     private static final String BIG_MOTOR = "shooterBig";
@@ -256,11 +248,15 @@ public class Turret {
      * <ul>
      *   <li>{@code forceReleaseX} → 采用解算速度与仰角，并强制释放扳机；</li>
      *   <li>平转超限 → 保持上一帧速度与仰角，期间不自动释放扳机；</li>
-     *   <li>{@code allowFire} → 采用解算速度与仰角，机构与平转均到位即释放扳机，
- *       并至少连续释放 {@link #fireHoldTime} 秒（吸收就绪状态的逐帧抖动）；</li>
+     *   <li>{@code allowFire} 且<b>射程有效</b>（{@link Shooter.ShotSolution#rangeValid}）→
+     *       采用解算速度与仰角，机构与平转均到位即释放扳机，
+     *       并至少连续释放 {@link #fireHoldTime} 秒（吸收就绪状态的逐帧抖动）；
+     *       射程超出 {@code [minRange, maxRange]} 的一侧<b>只预载、不发射</b>；</li>
      *   <li>否则 → 预载：<b>开关只控制飞轮转速</b>（关闭时转速 0）；平转与仰角始终按解算结果预载。
-     *       位于不可发射区（{@link HypParams#NoShootArea}）时转速为 {@link #noShootPreSpeed}（关闭时 0）、
-     *       仰角取最低位；其余情况转速限制到 {@link Shooter.Params#preSpeedMax}、仰角恒为解算值。
+     *       近端（射程 &lt; minRange 或位于不可发射区 {@link HypParams#NoShootArea}）→
+     *       转速/仰角取 {@code minRange} 处解算值；远端（射程 &gt; maxRange）→
+     *       转速取 {@link Shooter.Params#preSpeedMax}、仰角取 {@code maxRange} 处解算值；
+     *       区间内 → 转速限制到 {@code preSpeedMax}、仰角取当前解算值。
      *       仰角不随开关变化，避免每次扣扳机都要重等 {@link Shooter.Params#pitchSettleTime}，
      *       也避免舵机随开关来回摆动。</li>
      * </ul>
@@ -401,17 +397,20 @@ public class Turret {
         boolean bigReady = shooterBig.updateMechanisms(bigTarget.speed, bigTarget.pitch);
         boolean smallReady = shooterSmall.updateMechanisms(smallTarget.speed, smallTarget.pitch);
 
-        boolean bigCanFire = autoYawFeasible && yawReady && bigReady && bigAllowed;
-        boolean smallCanFire = autoYawFeasible && yawReady && smallReady && smallAllowed;
+        // 射程超出有效区间的一侧只预载、不发射（强制释放仍可越过该限制）
+        boolean bigCanFire = autoYawFeasible && yawReady && bigReady && bigAllowed
+                && bigSol.rangeValid;
+        boolean smallCanFire = autoYawFeasible && yawReady && smallReady && smallAllowed
+                && smallSol.rangeValid;
 
         // ---- 扳机释放 + 最短保持（语义见 TriggerGate：强制释放 > 取消允许/不可行 > 到位 > 保持窗口）----
         // 窗口只吸收"转速/俯仰就绪"的抖动，续开仍要求指向有效（yawHoldOk），不吸收指向失效。
         boolean yawHoldOk = autoYawFeasible && yawReady;
         double nowSec = seconds();
         bigGate.update(bigAllowed && forceReleaseBig, bigAllowed && allowFire,
-                autoYawFeasible, bigCanFire, yawHoldOk, nowSec, fireHoldTime);
+                autoYawFeasible, bigCanFire, yawHoldOk && bigSol.rangeValid, nowSec, fireHoldTime);
         smallGate.update(smallAllowed && forceReleaseSmall, smallAllowed && allowFire,
-                autoYawFeasible, smallCanFire, yawHoldOk, nowSec, fireHoldTime);
+                autoYawFeasible, smallCanFire, yawHoldOk && smallSol.rangeValid, nowSec, fireHoldTime);
 
         shooterBig.setTrigger(bigGate.isFired());
         shooterSmall.setTrigger(smallGate.isFired());
@@ -800,7 +799,8 @@ public class Turret {
         if (!autoYawFeasible) {
             return new Target(shooter.getTargetSpeed(), shooter.getTargetPitch());
         }
-        if (allowFire) {
+        // 射程有效才允许发射；超出 [minRange, maxRange] 的一侧落回预载
+        if (allowFire && sol.rangeValid) {
             return new Target(sol.speed, sol.pitch);
         }
         return preloadFor(shooter, sol, preloadEnabled);
@@ -810,8 +810,12 @@ public class Turret {
      * 预载目标：<b>预载开关只控制飞轮转速，平转与仰角始终按解算结果预载</b>。
      *
      * <ul>
-     *   <li>不可发射区：转速 = {@link #noShootPreSpeed}（关闭时 0），仰角取最低位；</li>
-     *   <li>其余：转速 = min({@code sol.speed}, {@code preSpeedMax})（关闭时 0），仰角恒为 {@code sol.pitch}。</li>
+     *   <li>近端（射程 &lt; minRange 或位于不可发射区）：
+     *       转速/仰角取 {@code minRange} 处解算值（转速再限到 {@code preSpeedMax}，关闭时 0）；</li>
+     *   <li>远端（射程 &gt; maxRange）：转速取 {@code preSpeedMax}（关闭时 0），
+     *       仰角取 {@code maxRange} 处解算值（即该发射器最远有效射程对应的最高舵机位）；</li>
+     *   <li>区间内：转速 = min({@code sol.speed}, {@code preSpeedMax})（关闭时 0），
+     *       仰角恒为 {@code sol.pitch}。</li>
      * </ul>
      *
      * <p>仰角不随开关变化，保证预载与发射共用同一个俯仰姿态：按下发射键时目标不跳变，
@@ -819,11 +823,22 @@ public class Turret {
      * 平转目标同样始终由 {@code autoYawTarget} 驱动，与本开关无关。
      */
     private Target preloadFor(Shooter shooter, Shooter.ShotSolution sol, boolean preloadEnabled) {
-        if (autoInNoShootArea) {
-            int speed = preloadEnabled ? noShootPreSpeed : 0;
-            return new Target(speed, shooter.getMinPitch());
+        Shooter.Params params = shooter.getParams();
+        double minRange = params.pitchCot.minRange;
+        double maxRange = params.pitchCot.maxRange;
+        if (autoInNoShootArea || sol.range < minRange) {
+            // 最近有效射程的解算姿态
+            Shooter.ShotSolution near = shooter.solveAtRange(sol.yaw, minRange);
+            int speed = preloadEnabled ? Math.min(near.speed, params.preSpeedMax) : 0;
+            return new Target(speed, near.pitch);
         }
-        int preSpeedMax = shooter.getParams().preSpeedMax;
+        if (sol.range > maxRange) {
+            // 最远有效射程的仰角 + 最大预载转速
+            Shooter.ShotSolution far = shooter.solveAtRange(sol.yaw, maxRange);
+            int speed = preloadEnabled ? params.preSpeedMax : 0;
+            return new Target(speed, far.pitch);
+        }
+        int preSpeedMax = params.preSpeedMax;
         int speed = preloadEnabled ? Math.min(sol.speed, preSpeedMax) : 0;
         return new Target(speed, sol.pitch);
     }

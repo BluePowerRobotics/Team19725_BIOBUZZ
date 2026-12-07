@@ -180,7 +180,7 @@ BIG_PARAMS.pitchInterp.setPitchPoints(
 
 **契约与陷阱**：
 
-- `getMinPitch()` / `getMaxPitch()` 取 M3/M6 标定表位置的最小/最大值（表为空/非法时回退 `pitchMin` / `pitchMax`），用于预载安全姿态。
+- `getMaxPitch()` 取 M3/M6 标定表位置的最大值（表为空/非法时回退 `pitchMax`），用于无效定位时的安全姿态。
 - 任一模型非法（长度不足、非有限值、`minRange ≥ maxRange`）时 `solve()` 退化为 `pitchMax` + 转速 0，即**不会自动发射**——这是"未标定"的典型症状，先把 6 个模型填齐。
 - 标定顺序：先用 `PitchInterpCalibration` 标 M3/M6，再用 aimcalib（`AimModelCalibrationTuner`）采集带 α/cot 的样本，程序外拟合 M1/M2/M4/M5。
 
@@ -306,26 +306,26 @@ smallGate.update(forceReleaseSmall, allowFire, autoYawFeasible, smallCanFire,
 
 ### 4.5 返回值的语义
 
-`FireReady(big, small)` 只表示**是否具备发射条件**（`bigCanFire` / `smallCanFire`），与 `allowFire` 和强制释放无关；**本帧是否真的扣了扳机**看遥测 `Auto big fired` / `Auto small fired`（对应 `bigGate.isFired()` / `smallGate.isFired()`）。上层若要用"已发射"做状态机，请读遥测或自行判断，不要拿返回值代替。
+`FireReady(big, small)` 只表示**是否具备发射条件**（`bigCanFire` / `smallCanFire`，已包含平转到位、机构就绪与 `rangeValid`），与 `allowFire` 和强制释放无关；**本帧是否真的扣了扳机**看遥测 `Auto big fired` / `Auto small fired`（对应 `bigGate.isFired()` / `smallGate.isFired()`）。上层若要用"已发射"做状态机，请读遥测或自行判断，不要拿返回值代替。
 
 ---
 
 ## 5. 预载（Preload）规则
 
-`allowFire == false` 时按 [preloadFor](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java#L604-L616) 决定速度与仰角，四条规则按顺序判断：
+`allowFire == false`（或该侧射程无效）时按 [preloadFor](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java#L820-L838) 决定速度与仰角：
 
 | 条件 | 速度 | 仰角 |
 | --- | --- | --- |
-| `preload == false`（预载关闭） | 0 | `getMaxPitch()`（最高位） |
-| 车辆位于不可发射区（`HypParams.NoShootArea != null && Contains(x, y)`） | 0 | `getMinPitch()`（最低位） |
-| **其余情况** | `min(sol.speed, preSpeedMax)` | **解算位置 `sol.pitch`**（不随限速改变） |
+| 射程 < `minRange`，或车辆位于不可发射区（`HypParams.NoShootArea != null && Contains(x, y)`） | `min(near.speed, preSpeedMax)`（预载关闭时 0） | `minRange` 处解算位置 |
+| 射程 > `maxRange` | `preSpeedMax`（预载关闭时 0） | `maxRange` 处解算位置（该发射器最远有效射程对应的最高舵机位） |
+| **区间内** | `min(sol.speed, preSpeedMax)`（预载关闭时 0） | **解算位置 `sol.pitch`** |
 
 设计意图：
 
-- **预载关闭**：飞轮完全停转、炮口抬起（最高位），最安全、最省电，适合赛前/待机。
-- **不可发射区**：不允许发射但也不想让球在管内滚动——停转 + 炮口压低（最低位），避免球自行滑出。
-- **常规预载**：俯仰姿态与发射时**完全一致**，只把转速钳到 `preSpeedMax` 预充，触发瞬间只需补转速。
-- **为什么"超速"不再抬到最高档**：`sol.speed > preSpeedMax` 只说明"转速要限"，不该改俯仰。旧实现此时把仰角改成 `getMaxPitch()`，于是按 A 的瞬间俯仰目标跳变 → `pitchCommandTime` 重置 → 必须再等 `pitchSettleTime`（0.25 s）才可能发射；松开 A 又摆回最高档，下一次再等一遍，A 键抖动时反复触发。现在最高/最低档只保留给上面两个安全姿态。
+- **预载关闭只停飞轮**：仰角仍按上表驱动，目标不跳变，恢复预载时无需重等 `pitchSettleTime`。
+- **近端/禁射区**：用最近有效射程的解算姿态预载，保证离开后重新出球的准备时间最短。
+- **远端**：用最远有效射程的仰角 + 最大预载转速，避免按钳制后的端点转速"假预载"。
+- **射程门控**：`ShotSolution.rangeValid == false` 的一侧只预载、不发射（`forceRelease` 仍可越过）。
 
 
 ---
@@ -473,18 +473,18 @@ onTarget   = 连续 onTargetFrames 帧 positionOk && rateOk;
 | 参数 | 默认 | 作用 |
 | --- | --- | --- |
 | `speedDeadband` | 20 tick/s | 目标差小于该值不刷新目标，避免位姿噪声反复清零稳态计数（≈0.6 in 射程，是"行驶中打不了"的直接原因，见 §4.3） |
-| `pitchCot` | 占位（区间 30~85 in，系数 0） | M1/M4 射程→仰角余切回归；模型未标定 ⇒ 永不自动发射 |
-| `speedModel` | 占位（区间 30~85 in，系数 0） | M2/M5 射程→转速线性回归 |
+| `pitchCot` | 已标定（大球 15~65 in / 小球 32~63 in） | M1/M4 射程→仰角余切回归；模型未标定 ⇒ 永不自动发射 |
+| `speedModel` | 已标定（大球 15~65 in / 小球 32~63 in） | M2/M5 射程→转速平方线性回归 |
 | `pitchInterp` | 空表 | M3/M6 仰角↔舵机位置分段线性插值；至少 2 点、按 pos 升序，空表 ⇒ 永不自动发射 |
 | `pitchQuantStep` | 0.005 | 俯仰目标量化步长，避免目标逐帧微跳反复重置 `pitchSettleTime` |
 | `pitchMin` / `pitchMax` | 0.0 / 1.0 | 机械行程（实机即舵机全行程 0~1）：手动摇杆映射到该区间，自动解算位置也被钳进该区间 |
-| `preSpeedMax` | 2000 tick/s | 预载转速上限；解算超过它就退化为「该转速 + 解算仰角」 |
+| `preSpeedMax` | 大球 1700 / 小球 1850 tick/s | 预载转速上限；解算超过它就退化为「该转速 + 解算仰角」 |
 | `pitchSettleTime` | 0.25 s | 俯仰目标变更后的近似到位时间（舵机无位置反馈） |
 | `triggerOnPos` / `triggerOffPos` | 1.0 / 0.0 | 扳机释放 / 关闭的舵机位置 |
 | `settleFrac` | 0.02 | 稳态判据的误差带宽（相对目标转速） |
 | `settleFrames` | 10 帧 ≈ 0.1 s | 连续误差在带内才算 `isSettled()` |
 
-转速上限 `speedMax` 不在这里，而在 `FlywheelParams`（`BIG` / `SMALL` 各自 3000）。
+转速上限 `speedMax` 不在这里，而在 `FlywheelParams`（`BIG` / `SMALL` 各自 2000）。
 
 任一连续模型非法（系数非有限、`minRange ≥ maxRange`、插值表不足 2 点）时自动瞄准退化为"最高仰角 + 转速 0"，`isReady()` 因 `targetSpeed == 0` 恒为假，表现为**永不自动发射**——这是模型未标定的典型症状。
 
@@ -582,7 +582,7 @@ OpMode：`AimModelCalibration`（group `Tuning`，[文件](file:///F:/github/BIO
 2. Dashboard → 打开 `AimModelCalibration` → 点 **Start**（先开 Logging）。
 3. 上电时把车放在 `HypParams.ResetPoseRed/Blue` 对应的位置（A 视觉复位的参照点）。
 4. 把 `pitchBig` / `pitchSmall` 设成 M3/M6 标定点表中的位置（运行中可实时改）。
-5. 把车开到覆盖 30~85 in 的多个距离（至少 6 个点，含区间两端与中间），每个距离调转速直到稳定命中；出球用主控十字键下（按住），用十字键左/右/上选择只打小球 / 只打大球 / 两侧都打。
+5. 把车开到覆盖各球有效射程（大球 15~65 in、小球 32~63 in）的多个距离（大球至少 6 个点，含区间两端与中间），每个距离调转速直到稳定命中；出球用主控十字键下（按住），用十字键左/右/上选择只打小球 / 只打大球 / 两侧都打。
 6. 每发样本自动记录：`range / targetSpeed / actualSpeed / pitchPos / pitchDeg / cot(pitchDeg) / aimErrorDeg / ready / busV`（α 与 cot 由该球现有 M3/M6 换算）。
 7. **Stop** → 导出 CSV（Dashboard Logging）。程序外筛选样本并做最小二乘：
 

@@ -30,7 +30,7 @@
   - `update(speed, pitch, release)`：下发目标并返回 `isReady()`（飞轮稳态 + 俯仰动作时间）
   - `solve(robotPose, goalPose, relPos)`：自动瞄准解算，返回 `ShotSolution{yaw, range, pitch, speed}`
   - `setTrigger(release)`：只写扳机，不重算速度环
-  - `getMinPitch() / getMaxPitch()`：插值标定表（M3/M6）的最低 / 最高舵机位置（预载的两个安全姿态）
+  - `getMaxPitch()`：插值标定表（M3/M6）的最高舵机位置（无效定位时的安全姿态）
     超参数（`Params`，大球 / 小球各一份实例：`BIG_PARAMS` / `SMALL_PARAMS`）：
   - `flywheel`: `FlywheelParams`（飞轮速度环全部参数，`BIG` / `SMALL` 两个静态实例），见 `utility/Shooter/`
   - `pitchMin` / `pitchMax`: 俯仰舵机可用位置范围

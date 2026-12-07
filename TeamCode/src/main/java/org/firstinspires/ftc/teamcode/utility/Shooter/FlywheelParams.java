@@ -230,7 +230,7 @@ public class FlywheelParams {
 
         // ---- 装配与范围 ----
         BIG.motorReversed = true;
-        BIG.speedMax = 3000;
+        BIG.speedMax = 2000;
     }
 
     // ==================================================================================
@@ -286,7 +286,7 @@ public class FlywheelParams {
 
         // ---- 装配与范围：方向与最大转速按小球机构填 ----
         SMALL.motorReversed = true;
-        SMALL.speedMax = 3000;
+        SMALL.speedMax = 2000;
     }
 
     // ==================================================================================
