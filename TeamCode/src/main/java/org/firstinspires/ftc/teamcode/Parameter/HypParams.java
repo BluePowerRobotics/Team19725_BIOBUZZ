@@ -52,13 +52,21 @@ public class HypParams {
     public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 8.81968504, 12, Math.PI);
 
     /**
-     * todo:蓝队自动停车姿态（单位：英寸，弧度）
+     * 红队自动停靠位姿（单位：英寸，弧度）。
+     * <p>实机标定（2026-12）：Robot Centered，1/3 底盘入 Zone 1 计分。
+     * <ul>
+     *   <li>x = -(36 - {@link #chassisHalfLengthIn}) ≈ -27.18：底盘前沿在 Zone1Red 右边界 x=-36</li>
+     *   <li>y = -(72 - {@link #chassisHalfWidthIn} - 1) ≈ -64.46：底盘底边距场地底 y=-72 留 1 in 余量</li>
+     *   <li>heading = π：朝左，驶入红方停靠区</li>
+     * </ul>
      */
-    public static Pose2d StopPoseBlue = new Pose2d(0, 24, Math.PI);
+    public static Pose2d StopPoseRed = new Pose2d(-(36 - 8.81968504), -(72 - 8.54330709 - 1), Math.PI);
+
     /**
-     * todo:红队自动停车姿态（单位：英寸，弧度）
+     * 蓝队自动停靠位姿：{@link #StopPoseRed} 的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
+     * 推导：(36-L, 72-W-1, 0) ≈ (27.18, 64.46, 0)，朝右驶入蓝方停靠区。
      */
-    public static Pose2d StopPoseRed = new Pose2d(0, -24, Math.PI);
+    public static Pose2d StopPoseBlue = new Pose2d(36 - 8.81968504, 72 - 8.54330709 - 1, 0);
     /**
      * 红队首个自动发射区域（单位：英寸，凸多边形顶点）。
      * 顶点：(24,-12)、(48,-30)、(48,-3)、(72,-30)、(72,-3)。
