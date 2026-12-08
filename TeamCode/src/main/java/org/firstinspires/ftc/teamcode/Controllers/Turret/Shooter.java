@@ -14,6 +14,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.utility.AimGeometry;
 import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelCalculator;
+import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelDropParams;
 import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelParams;
 import org.firstinspires.ftc.teamcode.utility.Vector2D;
 
@@ -147,7 +148,7 @@ public class Shooter {
         public double[] pitchPosPoints = new double[0];
         /** 与 {@link #pitchPosPoints} 一一对应的实测物理仰角 (deg) */
         public double[] pitchDegPoints = new double[0];
-        
+
         /** 供 Forge / Dashboard 反射使用的空构造 */
         public PitchInterpModel() {
         }
@@ -325,6 +326,15 @@ public class Shooter {
         /** 俯仰舵机动作时间 (秒)：目标变更后经过该时间即视为到位（转速判据在 {@link FlywheelCalculator#isSettled()}） */
         public double pitchSettleTime = 0.25;
 
+        /**
+         * 是否启用<b>飞轮掉速应对模式</b>（{@link FlywheelDropParams}）。
+         *
+         * <p><b>仅小球为 {@code true}</b>。大球保持 {@code false}：每帧被强制写回
+         * {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL}，控制算法与改动前逐位一致。
+         * 这是一个实例开关而不是 Dashboard 字段：大球绝不允许被误切到实验模式。
+         */
+        public boolean dropModesEnabled = false;
+
         /** 供 Forge / Dashboard 反射使用的空构造 */
         public Params() {
         }
@@ -395,6 +405,8 @@ public class Shooter {
         SMALL_PARAMS.triggerOnPos = 0.3;
         // 小球俯仰机械行程上限
         SMALL_PARAMS.pitchMax = 0.5;
+        // 小飞轮启用掉速应对模式（大球固定模式一，见 Params#dropModesEnabled）
+        SMALL_PARAMS.dropModesEnabled = true;
     }
 
     // ==================== 是否展开诊断遥测 ====================
@@ -509,6 +521,13 @@ public class Shooter {
 
         // 飞轮速度闭环：参数每帧同步，Dashboard 改动即时生效
         fw.applyTo(calculator);
+        // 掉速应对模式：只有小飞轮会把 Dashboard 上的模式与参数灌进来；
+        // 大飞轮每帧被钉回模式一，控制算法与改动前逐位一致（用户要求：大飞轮不变）。
+        if (params.dropModesEnabled) {
+            FlywheelDropParams.applyTo(calculator);
+        } else {
+            calculator.mode = FlywheelCalculator.DropMode.MODE1_ORIGINAL;
+        }
         // 本帧唯一的硬件采样点：转速 / 电流 / 母线电压全部缓存，getter 与遥测只读缓存
         cachedVelocity = motor.getVelocity();
         cachedCurrent = motor.getCurrent(CurrentUnit.AMPS);
@@ -769,7 +788,7 @@ public class Shooter {
             telemetry.addLine("-- " + name + " research --");
             telemetry.addData(name + " error raw (tick/s)", "%.0f", calculator.getErrorRaw());
             telemetry.addData(name + " error filt (tick/s)", "%.0f", calculator.getErrorFiltered());
-            telemetry.addData(name + " tauV (ms)", "%.1f", calculator.getTauV() * 1000.0);
+            telemetry.addData(name + " tauV (ms)", "%.1f",calculator.getTauV() * 1000.0);
             telemetry.addData(name + " eBand (tick/s)", "%.0f", calculator.getErrorBand());
             telemetry.addData(name + " settled", calculator.isSettled());
             telemetry.addData(name + " vScale", "%.3f", calculator.getVScale());
@@ -782,6 +801,34 @@ public class Shooter {
             // 上报同名数据，避免 telemetry 包体积翻倍。
             telemetry.addData(name + " kp*step", "%.4f", calculator.getKpQuantization());
             telemetry.addData(name + " current (A)", "%.2f", getCurrent());
+
+            // ---- 掉速应对模式诊断（仅启用模式的实例，如小球） ----
+            if (params.dropModesEnabled) {
+                telemetry.addData(name + " drop mode", calculator.mode.name());
+                // 0 = 未掉速，1 = 掉速中（速度还在掉），2 = 回速中
+                telemetry.addData(name + " drop state", calculator.getDropStateCode());
+                telemetry.addData(name + " drop depth (tick/s)", "%.0f", calculator.getDropDepth());
+                telemetry.addData(name + " drop events", calculator.getDropEventCount());
+                telemetry.addData(name + " drop err raw (tick/s)", "%.0f", calculator.getDropErrorRaw());
+                telemetry.addData(name + " drop armed", calculator.isDropArmed());
+                switch (calculator.mode) {
+                    case MODE2_LOCK_DUTY:
+                        telemetry.addData(name + " lock duty active", calculator.isLockDutyActive());
+                        telemetry.addData(name + " lock duty remain (ms)",
+                                "%.0f", calculator.getDropLockRemainSec() * 1000.0);
+                        break;
+                    case MODE3_BOOST_TARGET:
+                        telemetry.addData(name + " boost on", calculator.isBoostOn());
+                        break;
+                    case MODE4_KP_SCHEDULE:
+                        // 0 = 原 kp，1 = kpAccel，2 = kpDecel
+                        telemetry.addData(name + " kp stage", calculator.getKpStage());
+                        telemetry.addData(name + " kp used", "%.5f", calculator.getKpUsed());
+                        break;
+                    default:
+                        break;
+                }
+            }
         }
     }
 }
