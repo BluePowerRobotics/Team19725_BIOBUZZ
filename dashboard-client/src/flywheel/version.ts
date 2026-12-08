@@ -10,6 +10,10 @@
  *       时递增中位；不兼容重写时递增首位。
  *
  * 变更记录：
+ *   1.2.1（2026-12-09）仅打包与缓存相关改动，检测/图表逻辑一行未动。构建时刻由
+ *        `MM-dd HH:MM` 改为 `YYYY-MM-DD HH:MM:SS`（见 vite.config.ts），同一分钟内
+ *        连打两次也能区分；web 服务器侧另加响应缓存头（TeamCode 的
+ *        DashboardCacheHeaders），index.html 不再进浏览器缓存。递增末位。
  *   1.2.0（2026-12-08）并卡判据：卡片边界由「连发分链」改为「卡片图表窗口」。
  *        以前 R4b 判定 `far && recovered` 就分链，新卡在旧卡窗口内落下；掉速补偿
  *        生效后回速变快（0.042 s 入带），分链频繁触发，一张标 1 球的卡里会画出
@@ -25,7 +29,7 @@
  */
 declare const __FLYWHEEL_BUILD__: string;
 
-export const FLYWHEEL_VERSION = '1.2.0';
+export const FLYWHEEL_VERSION = '1.2.1';
 
 /**
  * 构建时刻（由 vite 的 define 在打包时注入，见 vite.config.ts）。
@@ -37,7 +41,7 @@ export const FLYWHEEL_BUILD =
     ? __FLYWHEEL_BUILD__
     : 'dev';
 
-/** 界面显示用的短标签，例如 `v1.0.0 · 12-07 13:05`。 */
+/** 界面显示用的短标签，例如 `v1.2.1 · 2026-12-09 07:06:33`。 */
 export const FLYWHEEL_VERSION_LABEL = `v${FLYWHEEL_VERSION} · ${FLYWHEEL_BUILD}`;
 
 /** 悬浮说明用的完整标签。 */

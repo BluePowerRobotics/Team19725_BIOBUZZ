@@ -150,3 +150,11 @@ __pycache__/
 /doc/_crop1.png
 /doc/aim_check.png
 /dashboard-client/truth-triggers.json
+
+# 2026-12-09：弹道补图（仰角/射程、射速/射程）为本地生成物
+/doc/figs_ballistic/
+/tools/tuning/plot_ballistic.py
+
+# 2026-12-09: reverse-engineered SDK sources / scratch probes stay local
+/.tmp/
+/_notes_extract/
