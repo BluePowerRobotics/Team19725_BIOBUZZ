@@ -8,10 +8,18 @@
  *
  * 规则：改动 flywheel 下的检测 / 图表逻辑时递增末位；判定口径或字段含义变化
  *       时递增中位；不兼容重写时递增首位。
+ *
+ * 变更记录：
+ *   1.1.0（2026-12-08）事件卡与掉速 duty 卡叠加「掉速补偿触发」纵向红色虚线，
+ *        锚点取 `shooterSmall drop events` 计数器自增帧（缺失时退化为每球谷底）。
+ *        Sample 新增 `dropEvents` 字段，键表新增 DROP_EVENTS_KEYS —— 属于字段
+ *        含义扩充而非判据变化，故递增中位。掉速检测/分组判据本身一行未动。
+ *   1.0.0（2026-12-07）首次标注版本号，对应 12-05 的掉速判定重写
+ *        （谷底起算 + 连发分链 + 肩部抑制 + 武装机制）。
  */
 declare const __FLYWHEEL_BUILD__: string;
 
-export const FLYWHEEL_VERSION = '1.0.0';
+export const FLYWHEEL_VERSION = '1.1.0';
 
 /**
  * 构建时刻（由 vite 的 define 在打包时注入，见 vite.config.ts）。
