@@ -55,7 +55,7 @@ public class YawController {
      * 之前沿用占位值 {@code +1000} 使物理转角 = 命令 × (tickPerRad/k)，比例约 −1.8，
      * 导致 ABS 模式"锁场地方向"变成反向/超调，表现为底盘转时炮台跟着转。
      */
-    public static double tickPerRad = -537.9;
+    public static double tickPerRad = -500;
 
     /**
      * 方向开关：置 true 时对调电机功率与编码器方向，保证"正功率 → tick 增加"。
