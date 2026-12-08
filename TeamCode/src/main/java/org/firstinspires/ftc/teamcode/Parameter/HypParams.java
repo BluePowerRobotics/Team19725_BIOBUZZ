@@ -138,14 +138,29 @@ public class HypParams {
         return chassisHalfLengthIn + shovelDownExtraIn;
     }
 
+    // ==================== 取球点（intake 目标点，单位：英寸） ====================
+
     /**
-     * 第一个取球点（intake 目标点，单位：英寸）。
+     * 红队第一个取球点（场地右下）。
+     * <p>蓝队取球点 {@link #EatPoint1Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
     public static Vector2D EatPoint1 = new Vector2D(24, -72);
     /**
-     * 第二个取球点（intake 目标点，单位：英寸）。
+     * 红队第二个取球点（场地左下）。
+     * <p>蓝队取球点 {@link #EatPoint2Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
     public static Vector2D EatPoint2 = new Vector2D(-72, -24);
+
+    /**
+     * 蓝队第一个取球点（场地右上）：{@link #EatPoint1} 的原点中心对称 (x,y)→(-x,-y)。
+     * 红方 (24, -72) → 蓝方 (-24, 72)。
+     */
+    public static Vector2D EatPoint1Blue = new Vector2D(-24, 72);
+    /**
+     * 蓝队第二个取球点（场地左上）：{@link #EatPoint2} 的原点中心对称 (x,y)→(-x,-y)。
+     * 红方 (-72, -24) → 蓝方 (72, 24)。
+     */
+    public static Vector2D EatPoint2Blue = new Vector2D(72, 24);
 
     /**
      * 地面吸球路线起点（底盘中心位姿，红队）：到达该点后开始「边前进边吸球」。

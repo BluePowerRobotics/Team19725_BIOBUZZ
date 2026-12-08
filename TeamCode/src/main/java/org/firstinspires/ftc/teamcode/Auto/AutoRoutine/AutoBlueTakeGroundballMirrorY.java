@@ -127,7 +127,7 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
 
                     case TO_EAT:
                         actionRunner.add(new RoutineMoveAction(teamColor,
-                                fixedEatPose(round == 1 ? HypParams.EatPoint1 : HypParams.EatPoint2),
+                                fixedEatPose(round == 1 ? HypParams.EatPoint1Blue : HypParams.EatPoint2Blue),
                                 sweeper));
                         currentState = RoutineState.EATING;
                         break;
