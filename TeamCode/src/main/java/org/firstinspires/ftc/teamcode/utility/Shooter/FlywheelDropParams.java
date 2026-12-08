@@ -28,7 +28,7 @@ public class FlywheelDropParams {
      *
      * <p>{@link FlywheelCalculator.DropMode#MODE1_ORIGINAL} 为原算法，不做任何额外动作。
      */
-    public static FlywheelCalculator.DropMode mode = FlywheelCalculator.DropMode.MODE1_ORIGINAL;
+    public static FlywheelCalculator.DropMode mode = FlywheelCalculator.DropMode.MODE2_LOCK_DUTY;
 
     // ==================================================================================
     //  掉速检测（所有模式共用）
@@ -39,7 +39,7 @@ public class FlywheelDropParams {
      *
      * <p>对应 Dashboard 飞轮事件卡片的 {@code DROP_MIN_DEPTH = 80}。单帧即触发，不延后帧数回算。
      */
-    public static double dropMinDepth = 80.0;
+    public static double dropMinDepth = 50.0;
 
     /**
      * 二次掉速（多球连发）判据 (tick/s)：回速段里误差自最近低点<b>回升</b>超过本值，
@@ -48,7 +48,7 @@ public class FlywheelDropParams {
      * <p>这就是「回速曲线上出现向下拐点」。不设不应期：连发三颗球就触发三次。
      * 取 0 或负数则要求误差一路单调恶化才算同一次掉速（几乎不会二次触发）。
      */
-    public static double dropReviveDepth = 40.0;
+    public static double dropReviveDepth = 15.0;
 
     /**
      * 布防门槛 (tick/s)：误差先进到本值以内才允许判定掉速（对应 Dashboard 的 SEGMENT_ARM_ABS）。
@@ -66,7 +66,7 @@ public class FlywheelDropParams {
     public static double dropLockDuty = 1.0;
 
     /** 模式二：锁定持续时长 (s)。掉速期内再次判定掉速会把计时刷回整段 */
-    public static double dropLockHoldSec = 0.25;
+    public static double dropLockHoldSec = 0.35;
 
     // ==================================================================================
     //  模式三：抬高目标速度
