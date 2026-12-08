@@ -36,8 +36,12 @@ import java.util.Locale;
  *
  * <p><b>回归在程序外完成</b>：程序不做拟合，只把记录逐条打到 telemetry（可导出 CSV）；
  * 在 Excel/Python 中按 {@code speed² = speedSlope·range² + speedIntercept} 等模型拟合后，
- * 填入 {@code Shooter.BIG_PARAMS} / {@code SMALL_PARAMS} 的静态块。本程序<b>不</b>写回
- * {@code Shooter} 静态参数。
+ * 填入 {@code Shooter.BIG_PARAMS} / {@code SMALL_PARAMS} 的静态块。
+ *
+ * <p><b>模型试参（Dashboard）</b>：{@link #bigCotSlope} / {@link #bigCotIntercept} /
+ * {@link #bigSpeedSlope} / {@link #bigSpeedIntercept}（小球为 {@code small*} 四个）首次运行时从
+ * {@code Shooter} 当前标定值载入，运行中每帧写回 {@code Shooter}，改完立即影响 Y「自动参数」的解算；
+ * OpMode 结束时恢复原始模型，避免试参值被后续比赛 OpMode 继承（Dashboard 上的改动值会保留）。
  *
  * <p><b>主控（gamepad1）</b>
  * <ul>
@@ -144,6 +148,31 @@ public class AimModelCalibrationTuner extends LinearOpMode {
     private int lastSeenTargetSpeedBig = 0;
     private int lastSeenTargetSpeedSmall = 0;
 
+    // ---- 自瞄模型系数（Dashboard 可调，运行期覆盖 Shooter 模型，用于现场试参）----
+    // 首次运行时从 Shooter.BIG_PARAMS / SMALL_PARAMS 当前标定值载入，
+    // 之后保留 Dashboard 上的改动（同进程内重启 OpMode 不会被重置）。
+
+    /** 大球 M1：cot α = a·R + b 的斜率 a (1/in) */
+    public static double bigCotSlope;
+    /** 大球 M1：截距 b（无量纲） */
+    public static double bigCotIntercept;
+    /** 大球 M2：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
+    public static double bigSpeedSlope;
+    /** 大球 M2：截距 n ((tick/s)²) */
+    public static double bigSpeedIntercept;
+
+    /** 小球 M4：cot α = a·R + b 的斜率 a (1/in) */
+    public static double smallCotSlope;
+    /** 小球 M4：截距 b（无量纲） */
+    public static double smallCotIntercept;
+    /** 小球 M5：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
+    public static double smallSpeedSlope;
+    /** 小球 M5：截距 n ((tick/s)²) */
+    public static double smallSpeedIntercept;
+
+    /** 模型字段是否已从 Shooter 载入过（静态字段跨 OpMode 重启保留） */
+    private static boolean modelSeeded = false;
+
     /** 每个发射器保留的最大样本数（超出丢最旧） */
     public static int maxShotsKept = 60;
 
@@ -207,6 +236,10 @@ public class AimModelCalibrationTuner extends LinearOpMode {
         sweeper.update();
         turret.stop();
 
+        // 把 Shooter 当前模型载入 Dashboard 字段（首次运行），随后每帧写回，支持运行期试参
+        seedModelFieldsFromShooter();
+        snapshotModel();
+
         telemetry.addLine("AimModelCalibration: team=" + teamColor);
         telemetry.addLine("A (after start): forced 2 s vision calibration");
         telemetry.addLine("GP1: drive | LB/RB eat/output | A vision reset | X head/no-head | B turret 0deg/goal | Y auto params");
@@ -237,6 +270,9 @@ public class AimModelCalibrationTuner extends LinearOpMode {
         while (opModeIsActive()) {
             // ---- 定位（单帧推进点）----
             Pose2d pose = RobotPosition.getInstance().update();
+
+            // ---- 自瞄模型系数：Dashboard 改动本帧即生效（Y 自动参数的解算直接用到）----
+            applyModelOverrides();
 
             // ---- 底盘：与 FullTest 相同的「按住扳机指向球门」瞄准，否则纯手动 ----
             // GP1 LT/RT 按住时车头自动指向该侧球门（down / up），平移量仍取左摇杆
@@ -404,7 +440,8 @@ public class AimModelCalibrationTuner extends LinearOpMode {
             FtcDashboard.getInstance().sendTelemetryPacket(packet);
         }
 
-        // ---- 结束：停硬件，最后再打一次完整发射记录（供导出/抄录）----
+        // ---- 结束：恢复 Shooter 原始模型，停硬件，最后再打一次完整发射记录（供导出/抄录）----
+        restoreModel();
         chassis.stop();
         chassis.update(0, 0, 0);
         turret.stop();
@@ -499,6 +536,71 @@ public class AimModelCalibrationTuner extends LinearOpMode {
     private static double rangeToGoal(boolean big, Pose2d pose, Pose2d goal) {
         return Vector2D.getDistance(shooterPosition(big, pose),
                 new Vector2D(goal.position.x, goal.position.y));
+    }
+
+    // ==================== 自瞄模型系数（Dashboard 可调） ====================
+
+    /**
+     * 首次运行时把 {@code Shooter} 当前的标定模型载入 Dashboard 字段。
+     * 之后（同一进程内重开 OpMode）不再覆盖，保留操作手在 Dashboard 上的试参值。
+     */
+    private static void seedModelFieldsFromShooter() {
+        if (modelSeeded) {
+            return;
+        }
+        bigCotSlope = Shooter.BIG_PARAMS.pitchCot.cotSlope;
+        bigCotIntercept = Shooter.BIG_PARAMS.pitchCot.cotIntercept;
+        bigSpeedSlope = Shooter.BIG_PARAMS.speedModel.speedSlope;
+        bigSpeedIntercept = Shooter.BIG_PARAMS.speedModel.speedIntercept;
+        smallCotSlope = Shooter.SMALL_PARAMS.pitchCot.cotSlope;
+        smallCotIntercept = Shooter.SMALL_PARAMS.pitchCot.cotIntercept;
+        smallSpeedSlope = Shooter.SMALL_PARAMS.speedModel.speedSlope;
+        smallSpeedIntercept = Shooter.SMALL_PARAMS.speedModel.speedIntercept;
+        modelSeeded = true;
+    }
+
+    /**
+     * 每帧把 Dashboard 的模型系数写回 {@code Shooter}，使 {@code solve()} 立即使用新系数。
+     * 只改回归系数，不动射程区间、插值表与飞轮闭环参数。
+     */
+    private static void applyModelOverrides() {
+        Shooter.BIG_PARAMS.pitchCot.cotSlope = bigCotSlope;
+        Shooter.BIG_PARAMS.pitchCot.cotIntercept = bigCotIntercept;
+        Shooter.BIG_PARAMS.speedModel.speedSlope = bigSpeedSlope;
+        Shooter.BIG_PARAMS.speedModel.speedIntercept = bigSpeedIntercept;
+        Shooter.SMALL_PARAMS.pitchCot.cotSlope = smallCotSlope;
+        Shooter.SMALL_PARAMS.pitchCot.cotIntercept = smallCotIntercept;
+        Shooter.SMALL_PARAMS.speedModel.speedSlope = smallSpeedSlope;
+        Shooter.SMALL_PARAMS.speedModel.speedIntercept = smallSpeedIntercept;
+    }
+
+    /** Shooter 原始模型快照；OpMode 结束时恢复，避免试参值被后续比赛 OpMode 继承 */
+    private double[] savedModel;
+
+    private void snapshotModel() {
+        savedModel = new double[]{
+                Shooter.BIG_PARAMS.pitchCot.cotSlope,
+                Shooter.BIG_PARAMS.pitchCot.cotIntercept,
+                Shooter.BIG_PARAMS.speedModel.speedSlope,
+                Shooter.BIG_PARAMS.speedModel.speedIntercept,
+                Shooter.SMALL_PARAMS.pitchCot.cotSlope,
+                Shooter.SMALL_PARAMS.pitchCot.cotIntercept,
+                Shooter.SMALL_PARAMS.speedModel.speedSlope,
+                Shooter.SMALL_PARAMS.speedModel.speedIntercept};
+    }
+
+    private void restoreModel() {
+        if (savedModel == null) {
+            return;
+        }
+        Shooter.BIG_PARAMS.pitchCot.cotSlope = savedModel[0];
+        Shooter.BIG_PARAMS.pitchCot.cotIntercept = savedModel[1];
+        Shooter.BIG_PARAMS.speedModel.speedSlope = savedModel[2];
+        Shooter.BIG_PARAMS.speedModel.speedIntercept = savedModel[3];
+        Shooter.SMALL_PARAMS.pitchCot.cotSlope = savedModel[4];
+        Shooter.SMALL_PARAMS.pitchCot.cotIntercept = savedModel[5];
+        Shooter.SMALL_PARAMS.speedModel.speedSlope = savedModel[6];
+        Shooter.SMALL_PARAMS.speedModel.speedIntercept = savedModel[7];
     }
 
     /** 绘制球门目标点标记（橙色圆圈 + 圆点），与 {@code ChassisTesterRed} 同一画法 */
