@@ -10,6 +10,12 @@
  *       时递增中位；不兼容重写时递增首位。
  *
  * 变更记录：
+ *   1.2.0（2026-12-08）并卡判据：卡片边界由「连发分链」改为「卡片图表窗口」。
+ *        以前 R4b 判定 `far && recovered` 就分链，新卡在旧卡窗口内落下；掉速补偿
+ *        生效后回速变快（0.042 s 入带），分链频繁触发，一张标 1 球的卡里会画出
+ *        第二颗球的掉速。现在只要下一颗球的谷底仍落在本卡 `tEnd + POST_MS` 窗口
+ *        内，就并进本卡并重新开窗（`closed` 复位），不再单独出一张卡。属判定口径
+ *        变化，递增中位。
  *   1.1.0（2026-12-08）事件卡与掉速 duty 卡叠加「掉速补偿触发」纵向红色虚线，
  *        锚点取 `shooterSmall drop events` 计数器自增帧（缺失时退化为每球谷底）。
  *        Sample 新增 `dropEvents` 字段，键表新增 DROP_EVENTS_KEYS —— 属于字段
@@ -19,7 +25,7 @@
  */
 declare const __FLYWHEEL_BUILD__: string;
 
-export const FLYWHEEL_VERSION = '1.1.0';
+export const FLYWHEEL_VERSION = '1.2.0';
 
 /**
  * 构建时刻（由 vite 的 define 在打包时注入，见 vite.config.ts）。

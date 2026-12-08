@@ -140,3 +140,13 @@ __pycache__/
 
 # 2026-12-07：飞轮回放交付物（44 MB PNG/PDF）仅保留本地，不入库
 /flywheel-replay/
+
+/doc/figs_rewrite/
+/tools/tuning/plot_rewrite_note.py
+/tools/tuning/plot_onepage_strip.py
+/doc/figs_labeled
+/tools/tuning/label_figs.py
+
+/doc/_crop1.png
+/doc/aim_check.png
+/dashboard-client/truth-triggers.json
