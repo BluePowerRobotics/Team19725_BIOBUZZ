@@ -168,6 +168,16 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     protected void onStartCalibration() throws InterruptedException {
     }
 
+    /**
+     * 复位键（GP1 A）松开、但按住期间没有采到任何有效视觉位姿时的处理方式。
+     *
+     * @return true = 保持当前融合定位不变（不调用 {@link RobotPosition#ResetPoseTo}）；
+     *         false（默认）= 回退到本方 {@code ResetPoseRed/Blue} 起始位姿
+     */
+    protected boolean keepPoseWhenNoVisionOnReset() {
+        return false;
+    }
+
     @Override
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
@@ -273,11 +283,16 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             }
 
             if (gamepad1.aWasReleased()) {
-                // 有采集到的有效视觉位姿 → 用均值重设定位；否则回退到本方 ResetPose
-                Pose2d resetPose = resetSamples.isEmpty()
-                        ? ((teamColor == TeamColor.BLUE) ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed)
-                        : computeMeanPose(resetSamples);
-                RobotPosition.getInstance().ResetPoseTo(resetPose);
+                if (!resetSamples.isEmpty()) {
+                    // 有采集到的有效视觉位姿 → 用均值重设定位
+                    RobotPosition.getInstance().ResetPoseTo(computeMeanPose(resetSamples));
+                } else if (!keepPoseWhenNoVisionOnReset()) {
+                    // 无有效视觉 → 默认回退到本方 ResetPose
+                    Pose2d resetPose = (teamColor == TeamColor.BLUE)
+                            ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed;
+                    RobotPosition.getInstance().ResetPoseTo(resetPose);
+                }
+                // 子类要求保持定位时这里什么都不做：沿用当前融合定位
                 resetSamples.clear();
             }
 

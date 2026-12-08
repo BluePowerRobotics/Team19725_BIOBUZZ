@@ -53,6 +53,15 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
         return leftTrigger ? HypParams.RedAudienceDown : HypParams.RedAudienceUp;
     }
 
+    /**
+     * 复位键无有效视觉时保持当前定位：启动校准已建立初始位姿，
+     * 运行中短暂丢视野不应让定位跳回默认起始点。
+     */
+    @Override
+    protected boolean keepPoseWhenNoVisionOnReset() {
+        return true;
+    }
+
     // ==================== 启动校准 ====================
 
     /**
