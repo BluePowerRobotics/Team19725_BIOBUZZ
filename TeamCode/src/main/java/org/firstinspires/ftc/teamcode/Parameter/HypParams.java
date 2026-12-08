@@ -16,12 +16,12 @@ public class HypParams {
     /**
      * 底盘最大速度（英寸/秒）
      */
-    public static double maxV = 2.0;
+    public static double maxV = 8.0;
 
     /**
      * 底盘最大角速
      */
-    public static double maxOmega = Math.PI;
+    public static double maxOmega = Math.PI/4;
 
     /**
      * 红队初始姿态（单位：英寸，弧度）。
