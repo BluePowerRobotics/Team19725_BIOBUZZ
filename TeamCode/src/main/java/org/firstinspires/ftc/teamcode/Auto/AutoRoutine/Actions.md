@@ -76,6 +76,10 @@
 | `AutoBlueRoutine` | `startPoseBlue` (-41.3, 55, 0) | 7 | 蓝队同上 |
 | `AutoRedRoutineMirrorY` | `startPoseRedMirrorY` (41.3, -55, π) | 7 | 红队 · y 轴镜像起点（原起点 x 取反） |
 | `AutoBlueRoutineMirrorY` | `startPoseBlueMirrorY` (41.3, 55, π) | 7 | 蓝队 · y 轴镜像起点 |
+| `AutoRedRoutineHiveAlign` | `startPoseRed` (-41.3, -55, 0) | 7 | 红队规定路线 + **HIVE 抬升侧对齐**：每次 TO_SHOOT_2 后校验抬升侧，不同侧则经 Hive 换区 |
+| `AutoBlueRoutineHiveAlign` | `startPoseBlue` (-41.3, 55, 0) | 7 | 蓝队同上（取球点用 EatPoint1Blue/2Blue） |
+| `AutoRedRoutineMirrorYHiveAlign` | `startPoseRedMirrorY` (41.3, -55, π) | 7 | 红队 · y 轴镜像起点 + HIVE 抬升侧对齐 |
+| `AutoBlueRoutineMirrorYHiveAlign` | `startPoseBlueMirrorY` (41.3, 55, π) | 7 | 蓝队 · y 轴镜像起点 + HIVE 抬升侧对齐 |
 | `AutoRedTakeGroundball` | `startPoseRed` | 10 | 红队完整路线 + 地面吸球 |
 | `AutoBlueTakeGroundball` | `startPoseBlue` | 10 | 蓝队同上 |
 | `AutoRedTakeGroundballMirrorY` | `startPoseRedMirrorY` | 10 | 红队 · y 轴镜像起点 + 地面吸球 |
@@ -122,6 +126,44 @@ START_SHOOT ──(发完 START_SHOTS 或开局关闭)──> TO_EAT ──> EAT
 
 **提前停靠**：主循环每帧计算 `remainingMs`，当 ≤ `HypParams.PARK_TIME_THRESHOLD_MS` 时
 `startParking()`：`actionRunner.clear()` + `GoToStopPose(drive, stopPose)`，丢弃未完成的路线。
+
+### HiveAlign 变体（`Auto*RoutineHiveAlign` / `*MirrorYHiveAlign`）
+
+与上表状态机**完全一致**，唯一差异是在**前往发射区之前**增加一步 **HIVE 抬升侧对齐检查**。
+**MirrorY 变体在开局 `TO_SHOOT_1` 和中段 `TO_SHOOT_2` 两处都检查**；
+非 MirrorY 变体只在中段 `TO_SHOOT_2` 检查（开局是原地发射，与 HIVE 侧无关）。
+
+```
+TO_SHOOT_2（MirrorY 还有 TO_SHOOT_1）
+ ├─ 按 AREA_CYCLE_MODE / SECOND_CYCLE_FIRST_AREA 算出 plannedAreaIndex (FIRST / SECOND)
+ ├─ 读 RobotPosition.getInstance().isGoalDown()
+ ├─ correctAreaIndex = correctAreaIndex(teamColor, goalDown)   // 抬升侧对应发射区序号
+ ├─ plannedAreaIndex == correctAreaIndex？
+ │     YES ── RoutineMoveAction(teamColor, fixedShootPose(plannedArea), null)  → AIM
+ │     NO  ── GoToNearestShootAreaViaHiveAction(team, hiveAlignedGoal, correctAreaIndex, sweeper)  → AIM
+ └─ currentState = AIM
+```
+
+**`correctAreaIndex(team, goalDown)` 映射**（HIVE 抬升侧 → 应在哪个发射区序号）：
+
+| Team | `goalDown=false`（AUDIENCE_UP 抬升） | `goalDown=true`（AUDIENCE_DOWN 抬升） |
+|------|-------------------------------------|--------------------------------------|
+| RED  | `HiveRouteAction.FIRST`（ShootFirstAreaRed，打 `RedAudienceUp`） | `HiveRouteAction.SECOND`（ShootSecondAreaRed，打 `RedAudienceDown`） |
+| BLUE | `HiveRouteAction.SECOND`（ShootSecondAreaBlue，打 `BlueAudienceUp`） | `HiveRouteAction.FIRST`（ShootFirstAreaBlue，打 `BlueAudienceDown`） |
+
+**触发时机**：TO_SHOOT_2 在自动阶段中段执行（通常开始后 15-20 s），HIVE 内部 cell 已暴露，
+MT1Localizer 能读到准确侧；之后 MIDDLE 状态滞回保持该侧，`isGoalDown()` 稳定。
+TO_SHOOT_1 在 MirrorY 变体中开局立即执行——此时 HIVE 内部 cell 可能还没暴露，
+若 MT1Localizer 返回 MIDDLE 则 `isGoalDown()` 保持初始化默认值（红方 AudienceUp，蓝方 AudienceDown）。
+
+**关键：GoToNearestShootAreaViaHiveAction 新增 `areaIndex` 参数的构造**：
+
+原构造 `(team, goal, sweeper)` **内部按当前位姿就近选发射区**（`currentShootAreaIndex`），
+`goal` 只用来算 heading 不决定发射区——**不适合 HIVE 对齐场景**。
+
+新增的 `(team, goal, areaIndex, sweeper)` 构造**按调用方指定的 areaIndex 选目标发射区**，
+目标位姿由 `nearestShootAreaTargetPose(teamColor, areaIndex, goal)` 计算，
+routeTargetAreaIndex 也正确传入 HiveRouteAction 构造。
 
 ## 2. 状态机（10 状态：`AutoRedTakeGroundball` / `AutoBlueTakeGroundball`）
 

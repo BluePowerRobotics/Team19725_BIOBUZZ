@@ -118,8 +118,10 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 
 ## 4. GoToEatPointAction
 
-**作用**：取球点为底盘前端（按**放下铲子的最前端 / 铲尖**计）的目标点（`HypParams.EatPoint1=(24,-72)`、
-`EatPoint2=(-72,-24)`，场地固定坐标不分红蓝）。构造时：
+**作用**：取球点为底盘前端（按**放下铲子的最前端 / 铲尖**计）的目标点，红蓝队各有专属坐标
+（`HypParams.EatPoint1/EatPoint2` 红队 `(24,-72)` / `(-72,-24)`；
+`HypParams.EatPoint1Blue/EatPoint2Blue` 蓝队 `(-24,72)` / `(72,24)`，互为原点中心对称）。
+构造时：
 1. 用 `ChassisGeometry.centerPoseFromShovelFrontTarget` 由取球点反推底盘中心位姿
    ——铲尖恰好落在取球点，且车头面朝取球点（中心到铲尖距离 =
    `HypParams.chassisHalfLengthIn + HypParams.shovelDownExtraIn`，其余动作仍按 `chassisHalfLengthIn`）；
@@ -133,10 +135,10 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 
 ## 5. GoToNearestEatPointAction
 
-**作用**：构造时计算底盘中心到 `EatPoint1` / `EatPoint2` 的直线距离，自动选近者，
-其余同 `GoToEatPointAction`。
+**作用**：构造时调用 `EatPointTracker.eatPoint(teamColor, FIRST/SECOND)` 拿到红蓝专属取球点，
+计算底盘中心到两者的直线距离，自动选近者；其余同 `GoToEatPointAction`。
 
-**构造**：`new GoToNearestEatPointAction()`；推荐 `new GoToNearestEatPointAction(sweeper)`。
+**构造**：`new GoToNearestEatPointAction(teamColor)`；推荐 `new GoToNearestEatPointAction(teamColor, sweeper)`。
 
 ## Hive 路线几何约束（`GoTo*ViaHive` / `GoTo*AvoidHive` 共用）
 
@@ -164,14 +166,14 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 （发射区域与矩形相邻），因此「整机完全位于矩形之外」仅对**中转途经点及其间的车道段**
 成立。车道取值与间隙需**实机标定**。
 
-**队伍对称**：蓝队全部几何为中心对称——取球点取 `(x,y)->(-x,-y)`、矩形与禁线为红队的
-中心对称、车道 y 取反、纵向车道 x 相同。
+**队伍对称**：蓝队全部几何为中心对称——取球点直接从 `HypParams.EatPoint1Blue/EatPoint2Blue` 读取（已在代码里按 `(x,y)->(-x,-y)` 预计算），矩形与禁线为红队的中心对称、车道 y 取反、纵向车道 x 相同。
 
 ## 6. GoToUnvisitedEatPointViaHiveAction
 
 **作用**：从机器人所在发射区域出发，**经 Hive 正下方**前往此前未到达过的吸球点。
 1. 「未访问取球点」由 `utility/EatPointTracker` 共享状态决定：在未访问的取球点中选距
-   机器人最近者（两个都已访问时退回取最近者）；红队用共享取球点，蓝队用其中心对称点；
+   机器人最近者（两个都已访问时退回取最近者）；取球点坐标由 `EatPointTracker.eatPoint(team, idx)`
+   直接读取（红蓝各有专属字段，互为中心对称）；
 2. 由 `ChassisGeometry.centerPoseFromShovelFrontTarget` 反推使铲尖到位、车头朝取球点的中心位姿；
 3. 途经点由 `HiveRoutePlanner.waypoints(..., throughHive=true)` 生成；
 4. 到达后 `onComplete()` 调用 `EatPointTracker.markVisited(pointIndex)`。
