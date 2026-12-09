@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.EatAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToNearestShootAreaViaHiveAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -26,18 +27,16 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 import org.firstinspires.ftc.teamcode.utility.Vector2D;
 
 /**
- * 蓝队自动阶段 —— <b>规定路线（AutoRoutine · y 轴镜像起点）</b>。
+ * 蓝队自动阶段 —— <b>规定路线（AutoRoutine · y 轴镜像起点 · 改开局：经 Hive 前往第一发射区发射）</b>。
  *
- * <p>与 {@link AutoBlueRoutine} 执行流程 / 目标点完全一致，唯一区别是
- * 起始位姿为 {@link HypParams#startPoseBlueMirrorY}（原起点关于 y 轴镜像，x 取反）。
- * 适用于从场地右上区域 (x=+41.3, y=+55) 出发的自动阶段。
+ * <p>与 {@link AutoBlueRoutine} 后半段流程一致，唯一区别是<b>开局策略</b>：
+ * 先经 Hive 底部前往第一发射区（ShootFirstAreaBlue）发射，之后按正常规定路线执行。
+ * 起始位姿为 {@link HypParams#startPoseBlueMirrorY}（原起点关于 y 轴镜像）。
  *
  * <pre>
- *   开局原地瞄准发射 × {@link #START_SHOTS}（waitForStart 期间可用 gamepad1.X 关闭）
- *     → 绕开 Hive 前往取球点 1 → 吃球
- *     → 绕开 Hive 前往第二发射区域固定点 → 原地瞄准发射
- *     → 绕开 Hive 前往取球点 2 → 吃球
- *     → 绕开 Hive 前往第二发射区域固定点 → 原地瞄准发射
+ *   经 Hive 前往第一发射区 → 原地瞄准发射 × {@link #START_SHOTS}（可用 gamepad1.X 关闭）
+ *     → 吃球 1 → 经 Hive 前往第二发射区域固定点 → 发射
+ *     → 吃球 2 → 经 Hive 前往第二发射区域固定点 → 发射
  *     → 前往固定停靠位姿
  * </pre>
  */
@@ -47,13 +46,15 @@ public class AutoBlueRoutineMirrorY extends LinearOpMode {
 
     /** 规定路线状态机 */
     private enum RoutineState {
-        /** 起点原地瞄准发射 */
-        START_SHOOT,
-        /** 前往取球点（复用：按 {@link #round} 选择第 1 / 2 个固定取球点） */
+        /** 经 Hive 前往第一发射区（开局第一个动作） */
+        TO_SHOOT_1,
+        /** 第一发射区原地瞄准发射 */
+        AIM_SHOOT_1,
+        /** 前往取球点（按 {@link #round} 选择） */
         TO_EAT,
-        /** 吃球（复用） */
+        /** 吃球 */
         EATING,
-        /** 瞄准发射（复用） */
+        /** 瞄准发射 */
         AIM,
         /** 前往第二发射区域固定点 */
         TO_SHOOT_2,
@@ -85,7 +86,7 @@ public class AutoBlueRoutineMirrorY extends LinearOpMode {
     /** 固定预瞄准球门（规定路线不做动态切换） */
     private final Pose2d fixedGoal = HypParams.BlueAudienceUp;
 
-    private RoutineState currentState = RoutineState.START_SHOOT;
+    private RoutineState currentState = RoutineState.TO_SHOOT_1;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
     /** 当前轮次：1 → 取球点 1 / 第一发射区域，2 → 取球点 2 / 第二发射区域 */
@@ -136,11 +137,28 @@ public class AutoBlueRoutineMirrorY extends LinearOpMode {
 
             if (!actionRunner.isBusy()) {
                 switch (currentState) {
-                    case START_SHOOT:
-                        if (startShoot && shotsFired < START_SHOTS) {
+                    case TO_SHOOT_1:
+                        if (startShoot) {
+                            // 经 Hive 底部前往距离最近的发射区域（起点在 y 轴镜像位，
+                            // ShootFirstAreaBlue 更近，GoToNearestShootAreaViaHiveAction 自动选它）
+                            actionRunner.add(new GoToNearestShootAreaViaHiveAction(
+                                    teamColor, fixedGoal, sweeper));
+                            currentState = RoutineState.AIM_SHOOT_1;
+                        } else {
+                            // 不开开局发射 → 直接进入吃球循环
+                            currentState = RoutineState.TO_EAT;
+                        }
+                        break;
+
+                    case AIM_SHOOT_1:
+                        sweeper.raiseShovelIfNotUp();
+                        if (shotsFired < START_SHOTS) {
                             actionRunner.add(new AutoAimAction(drive, turret));
                             shotsFired++;
+                            // 同一状态继续发射（startShoot 循环内逐发 aim）
                         } else {
+                            // 开局发射完成 → 进入原规定路线的吃球循环
+                            round = 1;
                             currentState = RoutineState.TO_EAT;
                         }
                         break;
