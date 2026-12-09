@@ -24,6 +24,14 @@ export const TRIGGER_ALPHA = 0.85;
 /** 图例里的名字（与 hover 提示同一措辞）。 */
 export const TRIGGER_LABEL = '补偿触发';
 
+/**
+ * 标定特化卡（`AimModelCalibrationSimple` 的最后一发摘要）三个数字的配色。
+ * 三个都取调色板里已有的颜色，只求一眼能把「仰角 / 速度 / 距离」分开。
+ */
+export const CALIB_PITCH_COLOR = '#a78bfa';
+export const CALIB_VTGT_COLOR = TARGET_COLOR;
+export const CALIB_RANGE_COLOR = '#34d399';
+
 /** Duty (motor power) and its decomposition, drawn in the drop duty zoom. */
 export const DUTY_COLOR_LIGHT = '#334155';
 export const DUTY_COLOR_DARK = '#e2e8f0';

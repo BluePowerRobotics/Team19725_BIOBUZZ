@@ -10,6 +10,17 @@
  *       时递增中位；不兼容重写时递增首位。
  *
  * 变更记录：
+ *   1.2.3（2026-12-09）标定模式三个数字放大：值由 `text-2xl` 升到 `text-4xl`、
+ *        标签与单位由 `text-xs` 升到 `text-sm`，值行 `leading-tight` 改
+ *        `leading-none` 把行高让给字号；顶栏 `ball= / RDY` 一并升到 `text-sm`。
+ *        单位另起一行：`text-4xl` 的等宽 `1320` 约 86 px，再拼 `tick/s` 会在窄卡
+ *        溢出。现场站在机器人旁看平板，小字读不出来。仅字号排版调整，检测逻辑
+ *        未动，递增末位。
+ *   1.2.2（2026-12-09）两张「目标/当前（1s 窗口）」卡各加一个「标定」开关，打开后
+ *        把曲线换成 `AimModelCalibrationSimple` 最后一发摘要的三个数（pitch= /
+ *        vTgt= / range=）。标定哪一侧，数字就落在对侧那张卡（用户定的映射），
+ *        同侧只给一句占位提示。解析走 telemetry 的 log 通道（新 calibration.ts），
+ *        曲线检测逻辑一行未动，递增末位。
  *   1.2.1（2026-12-09）仅打包与缓存相关改动，检测/图表逻辑一行未动。构建时刻由
  *        `MM-dd HH:MM` 改为 `YYYY-MM-DD HH:MM:SS`（见 vite.config.ts），同一分钟内
  *        连打两次也能区分；web 服务器侧另加响应缓存头（TeamCode 的
@@ -29,7 +40,7 @@
  */
 declare const __FLYWHEEL_BUILD__: string;
 
-export const FLYWHEEL_VERSION = '1.2.1';
+export const FLYWHEEL_VERSION = '1.2.3';
 
 /**
  * 构建时刻（由 vite 的 define 在打包时注入，见 vite.config.ts）。
