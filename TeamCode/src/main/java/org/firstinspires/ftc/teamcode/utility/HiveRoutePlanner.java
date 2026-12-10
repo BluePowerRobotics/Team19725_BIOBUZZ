@@ -9,6 +9,12 @@ import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
 import java.util.ArrayList;
 import java.util.List;
 
+import static java.lang.Math.abs;
+import static java.lang.Math.atan2;
+import static java.lang.Math.cos;
+import static java.lang.Math.hypot;
+import static java.lang.Math.sin;
+
 /**
  * Hive 穿越 / 绕行路线规划。
  *
@@ -172,38 +178,348 @@ public final class HiveRoutePlanner {
     }
 
     /**
+     * 绕角弧线半径（英寸）：底盘半对角 + 安全间隙 + 额外缓动余量。
+     * 该半径用于在 sharp corner 处向外 offset，使轨迹以障碍物顶点为圆心做圆弧过渡。
+     */
+    public static double cornerArcRadius(TeamColor team) {
+        return footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 4.0;
+    }
+
+    /**
+     * 选择绕开 Hive 的最短侧（左或右）。
+     *
+     * <p>沿 Hive 矩形两侧外侧车道绕行的路径长度近似：
+     * <pre>
+     *   左 = d(start → (leftApproach, outerY)) + 2·halfWidth + d((leftApproach, outerY) → (leftApproach, finalY))
+     *       + d((leftApproach, finalY) → final)
+     *   右 = 同理
+     * </pre>
+     * 返回使两者取最小值的 {@code side}（-1 或 +1）。
+     *
+     * <p><b>用途</b>：替代原 {@code startSide = sign(start.x)} 的硬选逻辑。
+     * 当起点已在 x 负侧（startSide=-1）且终点也在 x 负侧（finalSide=-1）时，
+     * 沿右侧绕行（side=+1）的路径可能更短。
+     */
+    public static int shortestAroundSide(TeamColor team, Pose2d start, Pose2d finalPose) {
+        double outerY = outerLaneY(team);
+        double finalY = finalPose.position.y;
+        double fx = finalPose.position.x;
+        double sx = start.position.x;
+        double sy = start.position.y;
+
+        double bestLen = Double.POSITIVE_INFINITY;
+        int bestSide = -1;
+        for (int side = -1; side <= 1; side += 2) {
+            double ax = approachX(team, side);
+            // 段1: start → (ax, outerY)
+            double seg1 = hypot(ax - sx, outerY - sy);
+            // 段2: 沿外车道水平到 approachX(finalSide)
+            int finalSide = fx >= 0 ? 1 : -1;
+            double seg2 = abs(approachX(team, finalSide) - ax);
+            // 段3: 外车道 → final y
+            double seg3 = abs(finalY - outerY);
+            // 段4: (ax_final, finalY) → final
+            double axFinal = approachX(team, finalSide);
+            double seg4 = hypot(fx - axFinal, finalY - finalY);
+            double len = seg1 + seg2 + seg3 + seg4;
+            if (len < bestLen) {
+                bestLen = len;
+                bestSide = side;
+            }
+        }
+        return bestSide;
+    }
+
+    /**
      * 生成中转途经点列表：按顺序依次为各中转点，最后一项为 {@code finalPose}。
      *
-     * <p>调用方可直接把返回列表逐点喂给 {@code TrajectoryActionBuilder.strafeToLinearHeading}。
+     * <p><b>改进（相对原版本）</b>：
+     * <ul>
+     *   <li>{@code throughHive=false} 时改用 {@link #shortestAroundSide} 自动选左 / 右绕行侧，
+     *       而非硬取 {@code sign(start.x)}；</li>
+     *   <li>对所有 sharp corner（角度变化 ≥ 30°）插入以障碍物顶点为圆心的绕角弧线 waypoints，
+     *       使机器人以圆弧而非直角切车道路径过渡；</li>
+     *   <li>throughHive=true 时同样对进出内 / 外车道的切换点加绕角弧线。</li>
+     * </ul>
      *
-     * @param team       队伍颜色
-     * @param start      起点位姿（仅用于判定起步的 x 侧）
-     * @param finalPose  终点位姿（含目标航向）
+     * @param team        队伍颜色
+     * @param start       起点位姿（仅用于判定起步的 x 侧 / 绕行侧选择）
+     * @param finalPose   终点位姿（含目标航向）
      * @param throughHive true=从 Hive 正下方通过；false=绕开 Hive
      * @return 途经点列表（末项为 {@code finalPose}，已去除相邻重复点）
      */
     public static List<Pose2d> waypoints(TeamColor team, Pose2d start, Pose2d finalPose, boolean throughHive) {
+        return waypoints(team, start, finalPose, throughHive, 0); // side=0 → 自动选
+    }
+
+    /**
+     * 显式指定绕行侧（仅 throughHive=false 时生效）的版本。
+     *
+     * <p>{@code side > 0} 强制用 +x 侧绕行，{@code side < 0} 强制用 -x 侧绕行，{@code side == 0} 自动选最短侧。
+     * 用于「原侧 blocked → 先试反侧」的重规划场景。
+     */
+    public static List<Pose2d> waypoints(TeamColor team, Pose2d start, Pose2d finalPose,
+                                          boolean throughHive, int forcedSide) {
         double hy = traverseY(team);
         double outerY = outerLaneY(team);
-        int startSide = start.position.x >= 0 ? 1 : -1;
-        int finalSide = finalPose.position.x >= 0 ? 1 : -1;
         double finalHeading = finalPose.heading.toDouble();
+
+        int startSide;
+        if (throughHive) {
+            startSide = start.position.x >= 0 ? 1 : -1;
+        } else if (forcedSide != 0) {
+            startSide = forcedSide > 0 ? 1 : -1;
+        } else {
+            startSide = shortestAroundSide(team, start, finalPose);
+        }
+        int finalSide = finalPose.position.x >= 0 ? 1 : -1;
 
         List<Pose2d> wps = new ArrayList<>();
         if (throughHive) {
-            // 进入内车道 → 穿过矩形中央（整机完全入内）→ 退出到另一侧内车道 → 转入终点的外侧车道 → 终点
             wps.add(new Pose2d(approachX(team, startSide), hy, TRANSIT_HEADING));
             wps.add(new Pose2d(0.0, hy, TRANSIT_HEADING));
             wps.add(new Pose2d(approachX(team, finalSide), hy, TRANSIT_HEADING));
             wps.add(new Pose2d(approachX(team, finalSide), finalPose.position.y, finalHeading));
         } else {
-            // 起步就到外侧车道 → 沿外侧车道绕过矩形 → 终点
             wps.add(new Pose2d(approachX(team, startSide), outerY, TRANSIT_HEADING));
             wps.add(new Pose2d(approachX(team, finalSide), outerY, TRANSIT_HEADING));
             wps.add(new Pose2d(approachX(team, finalSide), finalPose.position.y, finalHeading));
         }
         wps.add(finalPose);
-        return dedupConsecutive(wps);
+
+        wps = dedupConsecutive(wps);
+        return addCornerArcs(wps, cornerArcRadius(team));
+    }
+
+    /**
+     * 返回 {@link #shortestAroundSide} 的反侧（-bestSide）。
+     * 用于 blocked 时优先尝试另一侧外车道。
+     */
+    public static int otherAroundSide(TeamColor team, Pose2d start, Pose2d finalPose) {
+        return -shortestAroundSide(team, start, finalPose);
+    }
+
+    // ==================== 绕角弧线插值 ====================
+
+    /** 插入绕角弧线 waypoints。
+     *
+     * <p>遍历所有相邻三连点 (wp[i-1], wp[i], wp[i+1])，若 wp[i] 形成转角 ≥ 30° 的 sharp corner，
+     * 则在 wp[i] 之前和之后各替换为弧线插值点组，使轨迹以 wp[i] 为圆心、半径 {@code radius}
+     * 做圆弧过渡。圆弧方向由 "转角朝向" 决定——朝 Hive 矩形方向的转角才插入弧线。
+     */
+    public static List<Pose2d> addCornerArcs(List<Pose2d> wps, double radius) {
+        if (wps.size() < 3 || radius <= 0) return wps;
+        List<Pose2d> out = new ArrayList<>();
+        out.add(wps.get(0));
+
+        for (int i = 1; i < wps.size() - 1; i++) {
+            Pose2d a = wps.get(i - 1);
+            Pose2d c = wps.get(i);       // corner vertex
+            Pose2d b = wps.get(i + 1);
+
+            // corner 前的入射方向向量 (c - a)
+            double vAx = c.position.x - a.position.x;
+            double vAy = c.position.y - a.position.y;
+            double vAnorm = hypot(vAx, vAy);
+            // corner 后的出射方向向量 (b - c)
+            double vBx = b.position.x - c.position.x;
+            double vBy = b.position.y - c.position.y;
+            double vBnorm = hypot(vBx, vBy);
+
+            if (vAnorm < 1e-6 || vBnorm < 1e-6) {
+                out.add(c);
+                continue;
+            }
+
+            // 归一化
+            vAx /= vAnorm; vAy /= vAnorm;
+            vBx /= vBnorm; vBy /= vBnorm;
+
+            // 转角 cos(θ) = dot(vA, vB)
+            double dot = vAx * vBx + vAy * vBy;
+            // 只对转角 ≥ 30° 的 corner 插入弧线
+            if (dot > 0.866 /* cos30° */) {
+                out.add(c);
+                continue;
+            }
+
+            // 圆弧方向：cross(vA, vB) 的 z 分量决定左转 / 右转
+            double cross = vAx * vBy - vAy * vBx;
+            // arcSign 正 = 圆弧在 "转角外侧"（即远离障碍物的一侧）
+            // cross > 0 表示 vA → vB 左转（逆时针），外侧是 cross < 0 方向
+            int arcSign = (cross >= 0) ? -1 : 1;
+
+            // 在 corner 前后各 offset radius，生成 3 个插值点
+            // arcStart: c - vA * radius，航向 = a.heading（或 c 之前的 heading）
+            double sx = c.position.x - vAx * radius;
+            double sy = c.position.y - vAy * radius;
+            // arcEnd: c + vB * radius
+            double ex = c.position.x + vBx * radius;
+            double ey = c.position.y + vBy * radius;
+
+            // 在 arcStart 和 arcEnd 之间按圆弧均匀插值（以 c 为圆心，arcSign 决定方向）
+            int segments = 3; // 中间插入 1 个 + 首尾 = 3 个
+            // 计算起始、终止角度（相对 corner）
+            double startAngle = atan2(sy - c.position.y, sx - c.position.x);
+            double endAngle = atan2(ey - c.position.y, ex - c.position.x);
+            // 使 endAngle 在 startAngle 的 arcSign 方向上
+            double sweep = normalizeAngle(endAngle - startAngle);
+            if (arcSign * sweep < 0) {
+                sweep += arcSign * 2 * Math.PI;
+            }
+
+            for (int k = 1; k <= segments; k++) {
+                double t = (double) k / segments;
+                double ang = startAngle + arcSign * sweep * t;
+                double px = c.position.x + radius * cos(ang);
+                double py = c.position.y + radius * sin(ang);
+                // 航向：沿圆弧切线方向 = ang + arcSign * π/2
+                double heading = ang + arcSign * Math.PI / 2.0;
+                // 但让 heading 从 a.heading 过渡到 b.heading 更平滑——
+                // 用 linear interpolation 在 a 和 b 的 heading 之间插值
+                double hA = a.heading.toDouble();
+                double hB = b.heading.toDouble();
+                double hDelta = normalizeAngle(hB - hA);
+                heading = hA + hDelta * t;
+                out.add(new Pose2d(px, py, heading));
+            }
+        }
+
+        out.add(wps.get(wps.size() - 1));
+        return dedupConsecutive(out);
+    }
+
+    private static double normalizeAngle(double a) {
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
+    }
+
+    // ==================== 几何 Blocked 判定（用于自动切 throughHive） ====================
+
+    /**
+     * 判定「从当前位姿到终点、按 throughHive 规划的路径」是否 geometrically blocked。
+     *
+     * <p>判定规则：
+     * <ul>
+     *   <li>{@code throughHive == true} → 始终 false（Hive 底部路径无禁区冲突可能）；</li>
+     *   <li>{@code throughHive == false} → 规划外车道路径，沿路径等间距采样，逐点检查到
+     *       <b>Hive 禁线</b>（{@link HypParams#HiveForbiddenLineRedA/B} 或蓝队对称）的最近距离
+     *       是否 < {@code chassisHalfWidthIn + hiveAvoidClearanceIn}；若任意采样点违规则 blocked。</li>
+     * </ul>
+     *
+     * <p><b>物理含义</b>：如果外车道路径上存在某点，它到 Hive 禁线的距离小于机器半宽 + 安全间隙，
+     * 则机器人沿该路径行驶时会部分越过 FTC 规则禁止的禁线。通过自动切到 Hive 底部的路径绕过。
+     *
+     * @param teamColor 队伍颜色
+     * @param start     当前位姿
+     * @param finalPose 终点位姿
+     * @param throughHive 当前路径模式
+     * @param clearance 额外安全间隙（英寸）；若 ≤0 则用 {@link HypParams#hiveAvoidClearanceIn}
+     */
+    public static boolean isRouteBlocked(TeamColor teamColor, Pose2d start, Pose2d finalPose,
+                                         boolean throughHive, double clearance) {
+        if (throughHive) return false; // Hive 底部路径无禁区冲突
+
+        double safeGap = (clearance > 0) ? clearance : HypParams.hiveAvoidClearanceIn;
+        double threshold = HypParams.chassisHalfWidthIn + safeGap;
+
+        List<Pose2d> wps = waypoints(teamColor, start, finalPose, false);
+        return isPathTooCloseToForbiddenLine(teamColor, wps, threshold);
+    }
+
+    /** 无 clearance 参数的便捷版本（使用默认 hiveAvoidClearanceIn）。 */
+    public static boolean isRouteBlocked(TeamColor teamColor, Pose2d start, Pose2d finalPose) {
+        return isRouteBlocked(teamColor, start, finalPose, false, -1);
+    }
+
+    /**
+     * 沿给定 waypoints 逐段采样，判定是否有采样点到 Hive 禁线的距离 < threshold。
+     *
+     * @param teamColor 队伍颜色
+     * @param wps       路径 waypoints 序列
+     * @param threshold 判定阈值（英寸）；通常 = chassisHalfWidthIn + hiveAvoidClearanceIn
+     */
+    public static boolean isPathTooCloseToForbiddenLine(TeamColor teamColor, List<Pose2d> wps, double threshold) {
+        return dangerousSegmentLength(teamColor, wps, threshold) > 0;
+    }
+
+    /**
+     * 计算给定 waypoints 路径中，「处于禁区内 / 过近」的那段轨迹总长度（英寸）。
+     *
+     * <p>沿路径逐段采样，每个采样点若到 Hive 禁线的距离 {@code < threshold}，
+     * 则认为处于禁区内；相邻两个危险采样点计入它们之间的段长累加。
+     * 最后返回所有连续危险段长度之和。
+     *
+     * @return 危险段总长度（英寸）；若无危险段返回 0
+     */
+    public static double dangerousSegmentLength(TeamColor teamColor, List<Pose2d> wps, double threshold) {
+        if (wps == null || wps.size() < 2) return 0.0;
+        Vector2D lineA = teamColor == TeamColor.RED
+                ? HypParams.HiveForbiddenLineRedA : HypParams.HiveForbiddenLineBlueA;
+        Vector2D lineB = teamColor == TeamColor.RED
+                ? HypParams.HiveForbiddenLineRedB : HypParams.HiveForbiddenLineBlueB;
+
+        double sampleIntervalIn = 2.0; // 更细采样，保证长度估算准确
+        double totalDangerousLen = 0.0;
+        boolean prevDangerous = false;
+
+        for (int i = 0; i < wps.size() - 1; i++) {
+            Pose2d a = wps.get(i);
+            Pose2d b = wps.get(i + 1);
+            double segLen = hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+            int steps = Math.max(1, (int) Math.ceil(segLen / sampleIntervalIn));
+            for (int k = 0; k <= steps; k++) {
+                double t = (double) k / steps;
+                double px = a.position.x + (b.position.x - a.position.x) * t;
+                double py = a.position.y + (b.position.y - a.position.y) * t;
+                double d = pointSegmentDistance(px, py, lineA.getX(), lineA.getY(), lineB.getX(), lineB.getY());
+                boolean curDangerous = (d < threshold);
+                if (curDangerous) {
+                    // 累加 sampleIntervalIn 段（除了起始采样点）
+                    if (!prevDangerous) {
+                        // 第一个危险点，加半段
+                        totalDangerousLen += sampleIntervalIn * 0.5;
+                    } else {
+                        totalDangerousLen += sampleIntervalIn;
+                    }
+                }
+                prevDangerous = curDangerous;
+            }
+        }
+        return totalDangerousLen;
+    }
+
+    /**
+     * 便捷版本：从当前位姿 start 到 finalPose、沿 throughHive 规划的路径中，
+     * 剩余危险段长度（英寸）。
+     *
+     * <p>物理用途：机器人已在禁区内、blocked 判定触发时，若剩余轨迹处于禁区的长度
+     * 已经很短（< {@code rerouteMinDangerousLenIn}），则继续执行原轨迹；
+     * 若剩余长度还很长，才需要重建 throughHive=true 轨迹。
+     *
+     * @param threshold 危险判定阈值（英寸）；若 ≤0 则用 chassisHalfWidthIn + hiveAvoidClearanceIn
+     */
+    public static double remainingDangerousLength(TeamColor teamColor, Pose2d start, Pose2d finalPose,
+                                                   boolean throughHive, double threshold) {
+        if (throughHive) return 0.0;
+        double safeGap = (threshold > 0) ? threshold : HypParams.chassisHalfWidthIn + HypParams.hiveAvoidClearanceIn;
+        List<Pose2d> wps = waypoints(teamColor, start, finalPose, false);
+        return dangerousSegmentLength(teamColor, wps, safeGap);
+    }
+
+    /** 点到线段的欧氏距离（2D）。 */
+    public static double pointSegmentDistance(double px, double py,
+                                              double ax, double ay, double bx, double by) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-10) return hypot(px - ax, py - ay);
+        double t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+        t = Math.max(0.0, Math.min(1.0, t));
+        double cx = ax + t * dx;
+        double cy = ay + t * dy;
+        return hypot(px - cx, py - cy);
     }
 
     /** 去除相邻重复（位置相同）的途经点 */
