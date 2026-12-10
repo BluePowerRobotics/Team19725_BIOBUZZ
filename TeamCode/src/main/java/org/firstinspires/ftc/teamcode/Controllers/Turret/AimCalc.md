@@ -77,9 +77,13 @@ Turret.RelPosSmall = (-2.362,  4.567);  // 小球，y>0 = 车体左侧
 
 `Turret.AimMode`（默认 `BOTH`，`cycleAimMode()` 轮换；`setAimMode()` 直接设定）：
 
-- `BIG`：平转对准“大球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；小球只预载、扳机恒关；
-- `SMALL`：平转对准“小球 → 球门两端点连线”的角平分线，射程沿平分线到球门前沿；大球只预载、扳机恒关；
-- `BOTH`：两炮台分别对准球门左右端点，平转取劣角平分线；射程按“炮台实际指向到球门前沿”计算。
+- `BIG`：**大球实际炮口**对准“大球 → 球门两端点连线”的角平分线（下发角需减去大球的内收偏置），射程沿该平分线到球门前沿；小球只预载、扳机恒关；
+- `SMALL`：**小球实际炮口**对准“小球 → 球门两端点连线”的角平分线（下发角需加回小球偏置），射程沿该平分线到球门前沿；大球只预载、扳机恒关；
+- `BOTH`：两炮台按固定内收差角 `toeInDeg` 分别指向球门左/右端点方向，平转取两期望方向的劣角平分线 `T`；
+  实际炮口方向为 `T ± Δ/2`，射程按各自实际指向到球门前沿计算；实际射线未命中开口或在门前相交时本帧回退 `SMALL`。
+
+两炮台由同一平转电机驱动、机械固定相差 `Turret.toeInDeg`（deg，>0 = 内收）。单球模式中被屏蔽的一侧
+不再按自己的端点半分线预载，而是按“实际炮口方向”求射程后预载。
 
 > **自动程序锁定 SMALL 模式**：`AutoAimAction` 与 `AutoTurretAimShootWithChassisAction`（`AutoFullFeatured` / `AutoConservative` 两套）在进入自动发射阶段时，会先保存当前 aimMode，再强制 `setAimMode(AimMode.SMALL)`，结束（发射完成或超时）时恢复。因此自动阶段**全程只用小炮台瞄准与发射**，大炮台无预载扳机恒关，射表按小炮台位置 `shooterPosSmall` 解算。手动阶段（TeleOp）不受影响，aimMode 维持默认 `BOTH` 或操作手 `cycleAimMode()` 选定的值。
 
@@ -104,28 +108,53 @@ $$
 
 ### 3.2 BIG / SMALL 模式
 
+记 `off_big = +Δ/2`、`off_small = −Δ/2`（`Δ = toRadians(toeInDeg)`），则实际炮口方向
+`aim_s = T + off_s`，即大球偏左、小球偏右（内收）。**只有选中侧**要求瞄准端点半分线：
+
 1. 端点：`E± = (gx, gy ± 10)`；
-2. 对每个发射器分别求它到 `E+`、`E−` 的车体方位角，取**劣角平分线**作为该发射器的平转角
+2. 选中侧 `s`：求它到 `E+`、`E−` 的车体方位角，取**劣角平分线** `d_s`
    （`AimGeometry.bisectorYaw`；夹角超过 `maxShooterYawSpread` 或退化时回退为对准球门点的点解算）；
-3. 射程沿该平分线的场地朝向与球门前沿 `x = gx` 求交（`rangeAlongRayToX`，与 BOTH 同公式）；
-4. `bigSol / smallSol` 都算（另一侧供预载），`autoYawTarget = (BIG ? bigSol.yaw : smallSol.yaw)`，
-   `autoYawFeasible = |autoYawTarget| ≤ YawController.yawRange`。
+3. 射程沿 `d_s` 的场地朝向与球门前沿 `x = gx` 求交（`rangeAlongRayToX`），
+   解算 `sol_s = Shooter.solveAtRange(d_s, R_s)`；若第 2 步退化则 `sol_s = Shooter.solve(pose, goal, rel_s)`；
+4. 电机下发角按“实际炮口方向 = `d_s`”反推：
+$$
+T = d_s - off_s = \begin{cases} d_{big}-\Delta/2 & \text{BIG}\\ d_{small}+\Delta/2 & \text{SMALL}\end{cases}
+$$
+5. 非发射侧 `o`：**不参与瞄准**，只按实际炮口方向 `aim_o = T + off_o` 求射程
+   `rangeAlongRayToX(p_o, θ + aim_o, gx)`，并解算 `solveAtRange(aim_o, R_o)` 供预载；
+   射程为 NaN 时回退点解算 `Shooter.solve(pose, goal, rel_o)`；
+6. `autoYawTarget = T`，`autoYawFeasible = |T| ≤ YawController.yawRange`；
+   `bigSol / smallSol` 分别取两侧解算结果。
+
+> `Δ = 0` 时第 2–4 步与旧版 `solveBisectorAtGoal` 完全一致；第 5 步的预载方向由
+> “非发射侧自己的端点半分线”变为“选中侧方向”，属已确认的差异。
 
 ### 3.3 BOTH（共同）模式
 
 1. 端点：`endUp = (gx, gy + 10)`，`endDown = (gx, gy − 10)`；
 2. 观察点取两发射器安装点中点 `center`，分别求 `yawUp / yawDown`；
 3. **动态左右分配**：`wrap(yawUp − yawDown) > 0` → 上方端点为“左”；
-   左端点给小球、右端点给大球，得到 `yawSmall / yawBig`；
-4. **并拢检测**：若 `wrap(yawSmall − yawBig) < 0`（两连线向内交叉，无法同时命中），
-   本帧 effective 回退为 `SMALL`：改用端点半分线解算（与 SMALL 模式完全一致），平转取 `smallSol.yaw`；
-5. 否则：
-   - 平分线 \(\psi_{bis}=\operatorname{atan2}(\sin\psi_1+\sin\psi_2,\ \cos\psi_1+\cos\psi_2)\)，
-     仅当 `|wrap(ψ1 − ψ2)| ≤ maxShooterYawSpread` 时可用；
-   - 射程按 `rangeAlongRayToX(..., gx)` 分别求大/小发射器的沿射线距离；
-   - `autoYawFeasible = |ψ_bis| ≤ yawRange`；
-6. 若平分线为 NaN 或任一射程为 NaN（退化/背向/平行）：`autoYawFeasible = false`，
-   保持上一帧解算 `autoBigSolution / autoSmallSolution`，首帧无历史则用点解算兜底。
+   左端点给小球、右端点给大球，得到两炮口**期望方向** `yawSmall / yawBig`；
+4. 平分线 `T = atan2(sin ψ_B + sin ψ_S, cos ψ_B + cos ψ_S)`，
+   仅当 `|wrap(yawBig − yawSmall)| ≤ maxShooterYawSpread` 时可用；
+   `T` 为 NaN 时走“平转不可行”安全通路（保持上一帧解算、`autoYawFeasible = false`）；
+5. 两炮口**实际方向**：
+$$
+aim_{big} = T + \Delta/2,\qquad aim_{small} = T - \Delta/2
+$$
+6. 射程分别沿实际方向求交：`R_big = rangeAlongRayToX(p_big, θ+aim_big, gx)`，`R_small` 同理；
+   任一为 NaN（射线背向/平行）→ 走“平转不可行”安全通路；
+7. **双球可行判据**（`AimGeometry.dualBeamFeasible`，纯实际炮口几何）：
+   - 两条射线都到达 `x = gx`；
+   - 两条射线与 `x = gx` 的交点 `y` 均在 `gy ± 10` 内；
+   - 两条射线不在进入球门前相交：交点参数 `t_cross`（用第一条射线的参数表示）为 NaN
+     （平行或交点在任一射线反方向）视为不相交；`t_cross < R_a` 则判不可行；
+8. 不可行 → 本帧 `effectiveAimMode = SMALL`，改用 §3.2 的单球解算（不改变操作手选择）；
+   可行 → `autoYawTarget = T`，`bigSol/smallSol = solveAtRange(aim_s, R_s)`，
+   `autoYawFeasible = |T| ≤ yawRange`。
+
+> `Δ = 0` 时两实际方向仍为 `T`，射程与旧版相同；区别仅在于回退判据改为实际射线几何：
+> 两平行射线都能命中开口时**保持 BOTH**（旧版按 `wrap(yawSmall−yawBig) < 0` 回退）。
 
 ### 3.4 无有效定位
 
@@ -252,6 +281,7 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
 | `HypParams.NoShootArea` | 矩形 x∈[−24,24]、y∈[−72,72] | 不可发射区凸多边形；设 null 关闭 |
 | `Turret.fireHoldTime` | 0.15 s | 自动发射最短保持；按舵机动作时间调 |
 | `Turret.maxShooterYawSpread` | π/2 | 两炮台方位角允许最大夹角；超限判不可行 |
+| `Turret.toeInDeg` | 1.4 | 两炮口固定内收差角（deg，>0 内收）：大球 `T+Δ/2`、小球 `T−Δ/2`；装配镜像设负值 |
 
 ### 6.2 平转（`YawController`）
 
@@ -356,7 +386,8 @@ $s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `
   强制释放（`forceReleaseX`）仍可越过该限制。
 - **`getMaxPitch()/getMinPitch()` 是舵机位置极值**，不是物理最高/最低仰角；
   当前表为“pos 大 → 仰角小”，使用安全姿态时需按实际表方向理解。
-- **BOTH 并拢**（`wrap(yawSmall − yawBig) < 0`）时本帧按 SMALL 执行，不改变操作手选择。
+- **BOTH 回退判据是实际炮口几何**：两条实际射线都命中开口且不在进门前相交才保持 BOTH，否则本帧按 SMALL
+  执行（不改变操作手选择）。`toeInDeg = 0` 时两射线平行，只要都命中开口就不回退（与旧版并拢判据的差异）。
 - **平转不可行/模型非法**：保持上一目标或 `speed=0`，不会自动扣扳机。
   
 ## 9. 数据记录
