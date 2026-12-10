@@ -104,23 +104,27 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     // ---- 自瞄模型系数（Dashboard 可调，运行期覆盖 Shooter 模型，用于现场试参）----
 
+    // ---- 自瞄模型系数（Dashboard 可调，运行期覆盖 Shooter 模型，用于现场试参）----
+    // 默认值 = Shooter.BIG_PARAMS / SMALL_PARAMS 当前标定（大球 M1/M2、小球 M4/M5），
+    // 改 Shooter 静态块时同步这里的默认值；运行时仍以 Dashboard 上的值为准。
+
     /** 大球 M1：cot α = a·R + b 的斜率 a (1/in) */
-    public static double bigCotSlope;
+    public static double bigCotSlope = 0.010089;
     /** 大球 M1：截距 b（无量纲） */
-    public static double bigCotIntercept;
+    public static double bigCotIntercept = 0.059100;
     /** 大球 M2：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
-    public static double bigSpeedSlope;
+    public static double bigSpeedSlope = 128.299;
     /** 大球 M2：截距 n ((tick/s)²) */
-    public static double bigSpeedIntercept;
+    public static double bigSpeedIntercept = 2120782.0;
 
     /** 小球 M4：cot α = a·R + b 的斜率 a (1/in) */
-    public static double smallCotSlope;
+    public static double smallCotSlope = 0.008790;
     /** 小球 M4：截距 b（无量纲） */
-    public static double smallCotIntercept;
+    public static double smallCotIntercept = 0.173930;
     /** 小球 M5：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
-    public static double smallSpeedSlope;
+    public static double smallSpeedSlope = 176.092;
     /** 小球 M5：截距 n ((tick/s)²) */
-    public static double smallSpeedIntercept;
+    public static double smallSpeedIntercept = 1464731.0;
 
     /** 模型字段是否已从 Shooter 载入过（静态字段跨 OpMode 重启保留） */
     private static boolean modelSeeded = false;

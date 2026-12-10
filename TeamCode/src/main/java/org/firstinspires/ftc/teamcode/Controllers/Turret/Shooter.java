@@ -375,10 +375,10 @@ public class Shooter {
         // 大球 M1/M2（实机标定）：
         //   M1: cot α = 0.010089·R + 0.059100
         //   M2: s²   = 128.299·R² + 2120782
-        BIG_PARAMS.pitchCot.cotSlope = 0.010089;
+        BIG_PARAMS.pitchCot.cotSlope = 0.009089;
         BIG_PARAMS.pitchCot.cotIntercept = 0.059100;
         BIG_PARAMS.speedModel.speedSlope = 128.299;
-        BIG_PARAMS.speedModel.speedIntercept = 2120782.0;
+        BIG_PARAMS.speedModel.speedIntercept = 2119782.0;
 
         // 小球 M4/M5（实机标定）：
         //   M4: cot α = 0.008790·R + 0.173930
