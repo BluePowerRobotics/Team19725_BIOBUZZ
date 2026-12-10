@@ -53,6 +53,7 @@ public abstract class HiveRouteAction implements Action {
 
     private final TeamColor teamColor;
     private boolean throughHive;   // 允许在运行时被改道逻辑翻转
+    private final Pose2d startPose;   // 构造时起点，用于 traversedFraction 计算
     private final Pose2d finalPose;
     private Action trajectoryAction;   // 非 final —— 改道时重建
     /** 目标发射区域序号；0 表示本 Action 不是「前往发射区域」类 */
@@ -69,6 +70,13 @@ public abstract class HiveRouteAction implements Action {
     private boolean rerouted = false;
     /** 是否已尝试过反侧外车道且仍然 blocked（反侧也不行 → 才走 throughHive） */
     private boolean triedOppositeSide = false;
+
+    /** 几何 blocked 判定缓存：每 {@code blockedCheckIntervalMs} 毫秒才重算一次 waypoints（昂贵） */
+    public static long blockedCheckIntervalMs = 100;
+    private long lastBlockedCheckMs = 0;
+    private boolean lastComputeBlocked = false;
+    private double lastDangerousLen = 0;
+    private double lastTravFrac = 0;
 
     /**
      * 运行时 route 被堵塞判定谓词。若返回 {@code true} 且当前 {@code throughHive=false}，
@@ -88,17 +96,34 @@ public abstract class HiveRouteAction implements Action {
     public static volatile boolean useGeometryBlockedCheck = true;
 
     /**
-     * 触发 reroute 所需的「剩余危险段最小长度」阈值（英寸）。
+     * 触发 reroute 所需的「禁区内路径安全阈值」（英寸）。
      *
-     * <p>若 blocked 判定触发，但当前沿 throughHive=false 路径继续走到终点时，
-     * 仍处于禁区内的剩余段长度 {@code < rerouteMinDangerousLenIn} →
-     * 认为机器人已经在禁区内深处、继续改道损失太大，**不执行重规划**，
-     * 继续执行原轨迹直到出禁区为止。
+     * <p>几何判定：从当前位姿到终点的外车道路径中，处于禁区内（到 Hive 禁线距离
+     * {@code < chassisHalfWidthIn + hiveAvoidClearanceIn}）的段长度是否 {@code >} 本阈值。
      *
-     * <p>默认 6.0 in ≈ 15 cm（约 0.7 个底盘半长），短于这个距离机器难以
-     * 在运动学上有意义地改出禁区。可 Dashboard 实时调（类已 @Config）。
+     * <ul>
+     *   <li>{@code dangerousLen > threshold} → 认为规划路径在禁区内的穿越段过长，
+     *       触发重规划（先试反侧外车道，还不行才 throughHive）；</li>
+     *   <li>{@code dangerousLen <= threshold} → 认为禁区穿越段在安全阈值内，
+     *       继续执行原轨迹，**不触发重规划**。</li>
+     * </ul>
+     *
+     * <p>默认 6.0 in ≈ 15 cm（约 0.7 个底盘半长），短于这个距离机器可以通过
+     * 调整姿态而无需完全改道。Dashboard 可实时调（类已 @Config）。
      */
     public static double rerouteMinDangerousLenIn = 6.0;
+
+    /**
+     * 触发 reroute 所需的「已行驶路径占比」上限（0.0 ~ 1.0）。
+     *
+     * <p>若 blocked 判定通过（禁区穿越段长度 > {@link #rerouteMinDangerousLenIn}），
+     * 但当前已沿规划路径走过的比例 {@code >=} 本阈值 →
+     * 认为剩余距离太短，改道在运动学上不划算，**不触发重规划**。
+     *
+     * <p>默认 0.65（已走 65%）：剩余 35% 路径太短，不值得为了剩余这段禁区穿越而改道。
+     * Dashboard 可实时调（类已 @Config）。
+     */
+    public static double rerouteMaxTraversedFraction = 0.65;
 
     private boolean computeBlocked(Pose2d current) {
         if (blockedRoutePredicate != null && blockedRoutePredicate.test(current)) return true;
@@ -160,6 +185,7 @@ public abstract class HiveRouteAction implements Action {
 
         MecanumDrive drive = RobotPosition.getInstance().getDrive();
         Pose2d start = RobotPosition.getInstance().getPose2d();
+        this.startPose = start;
         List<Pose2d> waypoints = HiveRoutePlanner.waypoints(teamColor, start, finalPose, throughHive);
 
         if (targetAreaIndex != null) {
@@ -186,26 +212,46 @@ public abstract class HiveRouteAction implements Action {
         packet.put("HiveRoute final heading(deg)", Math.toDegrees(finalPose.heading.toDouble()));
 
         // === 运行时 route blocked → 自动改道 ===
-        // 策略：
-        //   1. blocked=true，但剩余危险段长度 < rerouteMinDangerousLenIn → 不改道，继续执行原轨迹
-        //      （机器已在禁区内深处，短距离内改道运动学上不可能）
-        //   2. 剩余危险段长度 ≥ 阈值 → 先试「另一侧外车道」throughHive=false
-        //   3. 反侧也 blocked → 才 throughHive=true
+        // 三重门槛（按用户指定优先级）：
+        //   ① traversedFraction >= rerouteMaxTraversedFraction → 已走太长，不改道
+        //   ② dangerousLen <= rerouteMinDangerousLenIn → 禁区穿越段短，不改道
+        //   ③ 先试反侧外车道；反侧也 blocked 才 throughHive=true
         if (!rerouted && !throughHive) {
             Pose2d current = RobotPosition.getInstance().getPose2d();
-            if (computeBlocked(current)) {
-                double dangerousLen = HiveRoutePlanner.remainingDangerousLength(
-                        teamColor, current, finalPose, false, -1);
+
+            // 缓存 blocked 判定结果，每 blockedCheckIntervalMs ms 才重算一次（waypoints 规划昂贵）
+            long now = System.currentTimeMillis();
+            if (now - lastBlockedCheckMs >= blockedCheckIntervalMs) {
+                lastBlockedCheckMs = now;
+                lastComputeBlocked = computeBlocked(current);
+                if (lastComputeBlocked) {
+                    lastTravFrac = HiveRoutePlanner.traversedFraction(
+                            teamColor, startPose, current, finalPose, false);
+                    lastDangerousLen = HiveRoutePlanner.remainingDangerousLength(
+                            teamColor, current, finalPose, false, -1);
+                }
+            }
+
+            if (lastComputeBlocked) {
+                double travFrac = lastTravFrac;
+                double dangerousLen = lastDangerousLen;
+                packet.put("HiveRoute travFrac", Math.round(travFrac * 100) / 100.0);
+                packet.put("HiveRoute rerouteMaxFrac", rerouteMaxTraversedFraction);
                 packet.put("HiveRoute dangerousLen(in)", Math.round(dangerousLen * 10) / 10.0);
                 packet.put("HiveRoute rerouteMin(in)", rerouteMinDangerousLenIn);
 
-                if (dangerousLen < rerouteMinDangerousLenIn) {
-                    // 剩余危险段很短 → 不改道，让机器继续走完
+                // 门槛 ①：已行驶占比 ≥ 阈值 → 剩余距离太短，改道不划算
+                if (travFrac >= rerouteMaxTraversedFraction) {
+                    packet.put("HiveRoute", "BLOCKED but continue (travFrac="
+                            + Math.round(travFrac * 100) + "%)");
+                    rerouted = true;
+                } else if (dangerousLen < rerouteMinDangerousLenIn) {
+                    // 门槛 ②：禁区穿越段长度 ≤ 安全阈值 → 不改道
                     packet.put("HiveRoute", "BLOCKED but continue (dangerousLen="
                             + Math.round(dangerousLen * 10) / 10.0 + " in)");
-                    rerouted = true; // 不再重复判定
+                    rerouted = true;
                 } else if (!triedOppositeSide) {
-                    // === 先尝试另一侧外车道 ===
+                    // 门槛 ③：先试反侧外车道
                     int oppSide = HiveRoutePlanner.otherAroundSide(teamColor, current, finalPose);
                     List<Pose2d> oppWps = HiveRoutePlanner.waypoints(teamColor, current, finalPose, false, oppSide);
                     double threshold = HypParams.chassisHalfWidthIn + HypParams.hiveAvoidClearanceIn;
@@ -217,7 +263,6 @@ public abstract class HiveRouteAction implements Action {
                         packet.put("HiveRoute", "BLOCKED → other side");
                         packet.put("HiveRoute reroute", "otherSide");
                     } else {
-                        // 反侧也 blocked → 才走 throughHive=true
                         triedOppositeSide = true;
                         switchToThroughHive(current, packet);
                     }

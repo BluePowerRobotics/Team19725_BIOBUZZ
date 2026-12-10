@@ -169,10 +169,12 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 |---|------|------|------|
 | 1 | **最短侧绕行自动选择** | `HiveRoutePlanner.shortestAroundSide(team, start, finalPose)` 分别估算左右两侧绕行总长度，选较短的一侧 | 起点在 x 负侧、终点也在 x 负侧时，不再硬选 startSide 所在侧，可能切到另一侧绕开 Hive 更短 |
 | 2 | **绕角弧线插值** | `HiveRoutePlanner.addCornerArcs(wps, radius)` 检测所有转角 ≥30° 的 sharp corner，插入 3 个以 corner 为圆心的圆弧 waypoints | 90° 车道切换处的转弯变成平滑外凸圆弧，轨迹曲率受限、无贴角风险 |
-| 3 | **运行时 blocked → 分级改道**（先反侧外车道 → 再 throughHive） | `HiveRouteAction.run()` 每帧用几何判定；blocked 时先用 `HiveRoutePlanner.remainingDangerousLength()` 估算「剩余危险段长度」。若 `dangerousLen < rerouteMinDangerousLenIn`（默认 6 in）→ 不改道（机器已在禁区深处）；否则先试另一侧外车道，反侧也 blocked 才 throughHive=true | 机器已在禁区内时不盲目改道；禁区还长时优先保持绕 Hive 外，两侧都不行才走底部 |
+| 3 | **运行时 blocked → 三重门槛分级改道**（优先级：已走占比 → 禁区长度 → 反侧外车道） | ① `traversedFraction ≥ rerouteMaxTraversedFraction`（默认 0.65）→ 已走太长，不改道；② `dangerousLen ≤ rerouteMinDangerousLenIn`（默认 6 in）→ 禁区穿越段短，不改道；③ 先试反侧外车道，反侧也 blocked 才 throughHive=true | 已走长 / 禁区短都不改道；剩余够长且禁区够长才优先保持绕 Hive 外，两侧都不行才走底部 |
 
-**绕角弧线参数**：`cornerArcRadius = 底盘半对角 + hiveAvoidClearanceIn + 4.0`（≈ 18.3 in）。
-圆弧方向由 cross(v_in, v_out) 决定——**始终插入在转角外侧（远离障碍物的方向）**。
+**绕角弧线参数**：
+- `cornerArcRadius = min(footprintDiagonalHalf + hiveAvoidClearanceIn + 2.0, |outerLaneY - forbiddenLineY| - 0.5)`
+- 上限约束：弧线半径不得超过外车道到 Hive 禁线的垂直距离（≈ 15.3 in），防止圆弧穿过禁线
+- 圆弧方向由 cross(v_in, v_out) 决定——**始终插入在转角外侧（远离障碍物的方向）**
 
 **几何 Blocked 判定**（无需传感器）：
 ```
@@ -208,8 +210,30 @@ blocked=true
 | 字段 | 默认 | 含义 |
 |------|------|------|
 | `useGeometryBlockedCheck` | `true` | 启用几何 blocked 判定 |
-| `rerouteMinDangerousLenIn` | `6.0` in | 触发改道所需的剩余危险段最小长度 |
+| `rerouteMinDangerousLenIn` | `6.0` in | 禁区内路径安全阈值：穿越段长度 ≤ 此值不改道 |
+| `rerouteMaxTraversedFraction` | `0.65` | 已行驶占比上限：traversed ≥ 此值不改道 |
+| `blockedCheckIntervalMs` | `100` ms | blocked 判定重规划间隔（每 N ms 才重算 waypoints，避免每帧规划） |
 | `blockedRoutePredicate` | `pose -> false` | 可选外部判定（与几何判定 OR 合并） |
+
+### GoToNearestShootAreaViaHiveAction 新增 areaIndex 构造
+
+原构造 `(team, goal, [sweeper])` 内部按当前位姿就近选 FIRST / SECOND 发射区（`currentShootAreaIndex`），
+不适用于调用方已按 HIVE 抬升侧等规则决定好目标发射区的场景。
+
+新增两个重载：
+```java
+// GoToNearestShootAreaAvoidHiveAction（静态方法）
+nearestShootAreaTargetPose(teamColor, int areaIndex, Pose2d goal)
+    // 指定 areaIndex（FIRST / SECOND）而非就近选择，计算 finalPose
+
+// GoToNearestShootAreaViaHiveAction（公开构造）
+(teamColor, Pose2d goal, int areaIndex)
+(teamColor, Pose2d goal, int areaIndex, Sweeper sweeper)
+    // 按调用方指定的 areaIndex 走 Hive 底部路线
+```
+
+4 个 `*HiveAlign` OpMode 的 TO_SHOOT_2 改道分支正是使用这些 areaIndex 构造，
+确保当 HIVE 抬升侧与原计划发射区不一致时，能精确抵达正确的目标发射区。
 
 ## 6. GoToUnvisitedEatPointViaHiveAction
 

@@ -179,10 +179,18 @@ public final class HiveRoutePlanner {
 
     /**
      * 绕角弧线半径（英寸）：底盘半对角 + 安全间隙 + 额外缓动余量。
-     * 该半径用于在 sharp corner 处向外 offset，使轨迹以障碍物顶点为圆心做圆弧过渡。
+     *
+     * <p>上限约束：不能超过外车道到 Hive 禁线的垂直距离，否则弧线会穿过禁线。
+     * 公式：min(footprintDiagonalHalf + clearance + slack, |outerLaneY - forbiddenLineY|)
+     *
+     * <p>默认 slack = 2.0 in（原 4.0 in 过大，与几何上限抵消后实际效果无异）。
      */
     public static double cornerArcRadius(TeamColor team) {
-        return footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 4.0;
+        double lineAbs = Math.abs(forbiddenLine(team)[0].getY());
+        double outerY = Math.abs(outerLaneY(team));
+        double laneToLineDist = outerY - lineAbs; // 外车道到禁线垂直距离，正值
+        double raw = footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 2.0;
+        return Math.min(raw, Math.max(3.0, laneToLineDist - 0.5)); // 再留 0.5 in 余量
     }
 
     /**
@@ -520,6 +528,63 @@ public final class HiveRoutePlanner {
         double cx = ax + t * dx;
         double cy = ay + t * dy;
         return hypot(px - cx, py - cy);
+    }
+
+    /** 给定 waypoints 列表，逐段累加得到路径总长度（英寸）。 */
+    public static double pathLength(List<Pose2d> wps) {
+        if (wps == null || wps.size() < 2) return 0.0;
+        double len = 0.0;
+        for (int i = 1; i < wps.size(); i++) {
+            Pose2d a = wps.get(i - 1);
+            Pose2d b = wps.get(i);
+            len += hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+        }
+        return len;
+    }
+
+    /**
+     * 沿规划路径（waypoints）从起点 start 走到 current 的长度估算。
+     *
+     * <p>遍历 waypoints，累加从 start 到首个 waypoint 的距离、相邻 waypoints 间距离、
+     * 从最后一个 waypoint（仍在 current 之前）到 current 的距离。
+     * 若 current 已经完全走完所有 waypoints，返回 totalPathLength。
+     */
+    public static double traversedLength(List<Pose2d> wps, Pose2d start, Pose2d current) {
+        if (wps == null || wps.isEmpty()) return 0.0;
+        double len = 0.0;
+        Pose2d prev = start;
+        for (Pose2d wp : wps) {
+            double segLen = hypot(wp.position.x - prev.position.x, wp.position.y - prev.position.y);
+            // 检查 current 是否在 prev→wp 段上
+            double dToSeg = pointSegmentDistance(
+                    current.position.x, current.position.y,
+                    prev.position.x, prev.position.y,
+                    wp.position.x, wp.position.y);
+            double segStart = hypot(current.position.x - prev.position.x, current.position.y - prev.position.y);
+            if (segStart <= segLen + 0.5 && dToSeg < 2.0) { // 放宽到 2 in 容错轨迹跟随误差
+                // current 在 prev→wp 段内：取 prev→current 这段长度
+                len += segStart;
+                return len;
+            }
+            len += segLen;
+            prev = wp;
+        }
+        // current 已走完所有 waypoints → 返回总长度
+        return len;
+    }
+
+    /**
+     * 已行驶路径占总路径长度的比例（0.0 ~ 1.0+）。
+     * 用于 HiveRouteAction 中判定：若已走过 ≥ rerouteMaxTraversedFraction（默认 0.65），
+     * 则不再触发重规划（剩余距离太短，改道反而更糟）。
+     */
+    public static double traversedFraction(TeamColor teamColor, Pose2d start, Pose2d current,
+                                           Pose2d finalPose, boolean throughHive) {
+        List<Pose2d> wps = waypoints(teamColor, start, finalPose, throughHive);
+        double total = pathLength(wps);
+        if (total < 1e-6) return 0.0;
+        double trav = traversedLength(wps, start, current);
+        return trav / total;
     }
 
     /** 去除相邻重复（位置相同）的途经点 */
