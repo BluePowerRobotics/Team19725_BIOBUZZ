@@ -492,16 +492,7 @@ public class Turret {
         return aimMode;
     }
 
-<<<<<<< HEAD
-    /** 直接设定瞄准模式（自动阶段锁定 SMALL / BIG 等） */
-    public void setAimMode(AimMode mode) {
-        this.aimMode = mode;
-    }
-
-    /** @return 本帧实际执行的瞄准模式（共同模式并拢回退时为 {@link AimMode#SMALL}） */
-=======
     /** @return 本帧实际执行的瞄准模式（共同模式实际炮口几何不可行时为 {@link AimMode#SMALL}） */
->>>>>>> 1f989d4915e3d9bed24dc5465659f1a8ef315026
     public AimMode getEffectiveAimMode() {
         return effectiveAimMode;
     }
