@@ -180,17 +180,23 @@ public final class HiveRoutePlanner {
     /**
      * 绕角弧线半径（英寸）：底盘半对角 + 安全间隙 + 额外缓动余量。
      *
-     * <p>上限约束：不能超过外车道到 Hive 禁线的垂直距离，否则弧线会穿过禁线。
-     * 公式：min(footprintDiagonalHalf + clearance + slack, |outerLaneY - forbiddenLineY|)
+     * <p>约束来源：
+     * <ul>
+     *   <li>{@code throughHive=false}（外车道绕行）：弧线不能穿过 Hive 禁线
+     *       → min(raw, |outerLaneY| - |forbiddenLineY| - 0.5)，再留 0.5 in 余量</li>
+     *   <li>{@code throughHive=true}（经 Hive 底部）：转角在 Hive 内部，
+     *       不受禁线约束 → 仅用底盘约束 raw</li>
+     * </ul>
      *
-     * <p>默认 slack = 2.0 in（原 4.0 in 过大，与几何上限抵消后实际效果无异）。
+     * <p>raw = footprintDiagonalHalf + hiveAvoidClearanceIn + 2.0（≈ 14.28 in）。
      */
-    public static double cornerArcRadius(TeamColor team) {
+    public static double cornerArcRadius(TeamColor team, boolean throughHive) {
+        double raw = footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 2.0;
+        if (throughHive) return raw; // Hive 内部转角不受禁线约束
         double lineAbs = Math.abs(forbiddenLine(team)[0].getY());
         double outerY = Math.abs(outerLaneY(team));
-        double laneToLineDist = outerY - lineAbs; // 外车道到禁线垂直距离，正值
-        double raw = footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 2.0;
-        return Math.min(raw, Math.max(3.0, laneToLineDist - 0.5)); // 再留 0.5 in 余量
+        double laneToLineDist = outerY - lineAbs;
+        return Math.min(raw, Math.max(3.0, laneToLineDist - 0.5));
     }
 
     /**
@@ -296,7 +302,7 @@ public final class HiveRoutePlanner {
         wps.add(finalPose);
 
         wps = dedupConsecutive(wps);
-        return addCornerArcs(wps, cornerArcRadius(team));
+        return addCornerArcs(wps, cornerArcRadius(team, throughHive));
     }
 
     /**

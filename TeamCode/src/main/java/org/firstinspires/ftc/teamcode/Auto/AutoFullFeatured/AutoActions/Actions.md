@@ -172,9 +172,11 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 | 3 | **运行时 blocked → 三重门槛分级改道**（优先级：已走占比 → 禁区长度 → 反侧外车道） | ① `traversedFraction ≥ rerouteMaxTraversedFraction`（默认 0.65）→ 已走太长，不改道；② `dangerousLen ≤ rerouteMinDangerousLenIn`（默认 6 in）→ 禁区穿越段短，不改道；③ 先试反侧外车道，反侧也 blocked 才 throughHive=true | 已走长 / 禁区短都不改道；剩余够长且禁区够长才优先保持绕 Hive 外，两侧都不行才走底部 |
 
 **绕角弧线参数**：
-- `cornerArcRadius = min(footprintDiagonalHalf + hiveAvoidClearanceIn + 2.0, |outerLaneY - forbiddenLineY| - 0.5)`
-- 上限约束：弧线半径不得超过外车道到 Hive 禁线的垂直距离（≈ 15.3 in），防止圆弧穿过禁线
-- 圆弧方向由 cross(v_in, v_out) 决定——**始终插入在转角外侧（远离障碍物的方向）**
+- `cornerArcRadius(team, throughHive)` 分模式：
+  - `throughHive=false`（外车道绕行）：`min(raw, |outerLaneY| - |forbiddenLineY| - 0.5)` ≈ **14.78 in**，确保弧线不穿禁线
+  - `throughHive=true`（经 Hive 底部）：**raw** ≈ 14.28 in，转角在 Hive 内部不受禁线约束，仅受底盘尺寸限制
+  - raw = footprintDiagonalHalf + hiveAvoidClearanceIn + 2.0 = 12.28 + 2.0 + 2.0
+  - 圆弧方向由 cross(v_in, v_out) 决定——**始终插入在转角外侧（远离障碍物的方向）**
 
 **几何 Blocked 判定**（无需传感器）：
 ```
