@@ -373,20 +373,20 @@ public class Shooter {
         SMALL_PARAMS.preSpeedMax = 1850;
 
         // 大球 M1/M2（实机标定）：
-        //   M1: cot α = 0.0115356·R + 0.0807449
-        //   M2: s²   = 152.6·R² + 2036617.3
-        BIG_PARAMS.pitchCot.cotSlope = 0.0115356;
-        BIG_PARAMS.pitchCot.cotIntercept = 0.0807449;
-        BIG_PARAMS.speedModel.speedSlope = 152.6;
-        BIG_PARAMS.speedModel.speedIntercept = 2036617.3;
+        //   M1: cot α = 0.010089·R + 0.059100
+        //   M2: s²   = 128.299·R² + 2120782
+        BIG_PARAMS.pitchCot.cotSlope = 0.009089;
+        BIG_PARAMS.pitchCot.cotIntercept = 0.059100;
+        BIG_PARAMS.speedModel.speedSlope = 128.299;
+        BIG_PARAMS.speedModel.speedIntercept = 2119782.0;
 
         // 小球 M4/M5（实机标定）：
-        //   M4: cot α = 0.0113636·R + 0.183288
-        //   M5: s²   = 336·R² + 1320752.7
-        SMALL_PARAMS.pitchCot.cotSlope = 0.0113636;
-        SMALL_PARAMS.pitchCot.cotIntercept = 0.183288;
-        SMALL_PARAMS.speedModel.speedSlope = 336.0;
-        SMALL_PARAMS.speedModel.speedIntercept = 1320752.7;
+        //   M4: cot α = 0.008790·R + 0.173930
+        //   M5: s²   = 176.092·R² + 1464731
+        SMALL_PARAMS.pitchCot.cotSlope = 0.008790;
+        SMALL_PARAMS.pitchCot.cotIntercept = 0.173930;
+        SMALL_PARAMS.speedModel.speedSlope = 176.092;
+        SMALL_PARAMS.speedModel.speedIntercept = 1464731.0;
 
         // M3（大球）/ M6（小球）：仰角 ↔ 俯仰舵机位置标定点。
         // 第一维为舵机位置（必须升序、与仰角一一对应），第二维为实测物理仰角 (deg)。
