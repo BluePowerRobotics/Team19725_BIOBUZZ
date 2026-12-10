@@ -17,8 +17,9 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 炮台整体控制器。
  *
  * <p><b>机械结构</b>：一个大球发射器、一个小球发射器，以及二者共用的平转机构。
- * 每个发射器含一个飞轮、一个俯仰舵机和一个扳机舵机；两发射器朝向始终平行，
- * 由同一个平转电机驱动，因此共享同一个平转角 yaw。
+ * 每个发射器含一个飞轮、一个俯仰舵机和一个扳机舵机；两发射器由同一个平转电机驱动，
+ * 机械上固定相差一个安装角 {@link #toeInDeg}（&gt;0 = 内收），因此两者实际朝向恒为
+ * {@code T ± Δ/2}，其中 {@code T} 为电机下发角（两炮口方向的角平分线）。
  *
  * <p><b>职责划分</b>：
  * <ul>
@@ -86,6 +87,15 @@ public class Turret {
      */
     public static double maxShooterYawSpread = Math.PI / 2;
 
+    /**
+     * 两炮口固定夹角（deg）。&gt;0 = 内收：大球实际方向 = 平转下发角 T + Δ/2（向左），
+     * 小球 = T − Δ/2（向右）；0 = 关闭差角。装配镜像时设为负值。
+     *
+     * <p>只改变两炮口的实际指向与射程口径，不改变 {@link YawController#yawRange} 的约束对象
+     * （硬限位约束的仍是下发角 T）。
+     */
+    public static double toeInDeg = 1.4;
+
     // ==================== 器件名 ====================
 
     private static final String BIG_MOTOR = "shooterBig";
@@ -118,13 +128,13 @@ public class Turret {
         BIG,
         /** 只让小球炮台对准"小球 → 球门两端点连线"的角平分线；大球只预载、扳机恒关 */
         SMALL,
-        /** 两炮台分别对准球门两端点，平转取劣角平分线；两侧均可发射（默认） */
+        /** 两炮台按固定内收差角分别指向球门两端点方向，平转取其劣角平分线；两侧均可发射（默认） */
         BOTH
     }
 
     /** 操作手选择的瞄准模式（每局重置为 {@link AimMode#BOTH}） */
     private AimMode aimMode = AimMode.BOTH;
-    /** 本帧实际执行的模式：共同模式两连线向内并拢时逐帧回退为 SMALL */
+    /** 本帧实际执行的模式：共同模式实际炮口几何不可行时逐帧回退为 SMALL */
     private AimMode effectiveAimMode = AimMode.BOTH;
 
     /** 最近一次解算的平转目标（劣角平分线，已折叠到 (-π, π]，弧度，未钳制） */
@@ -133,6 +143,9 @@ public class Turret {
     private boolean autoYawFeasible = true;
     /** 最近一次两发射器方位角的夹角（弧度，折算到 [0, π]），供遥测与退化判定 */
     private double autoYawSpread = 0;
+    /** 最近一帧两炮口实际车体方向（弧度）：T ± toeInDeg/2，供遥测 */
+    private double autoBigAim = 0;
+    private double autoSmallAim = 0;
     /** 最近一次预载是否开启 */
     private boolean autoPreloadEnabled = true;
     /** 最近一次车辆中心是否位于不可发射区 */
@@ -238,9 +251,10 @@ public class Turret {
      *       射程沿平分线到球门前沿；小球只预载；</li>
      *   <li>{@link AimMode#SMALL}：平转对准"小球→球门两端点连线"的角平分线，
      *       射程沿平分线到球门前沿；大球只预载；</li>
-     *   <li>{@link AimMode#BOTH}：两炮台分别对准球门两端点（动态左右分配），平转取劣角平分线，
-     *       射程为沿炮台指向到球门前沿直线 {@code x = goal.x} 的距离；两连线向内并拢
-     *       （{@code wrap(yawSmall − yawBig) < 0}）时本帧回退为 {@link AimMode#SMALL}。</li>
+     *   <li>{@link AimMode#BOTH}：两炮台按固定内收差角 {@link #toeInDeg} 分别指向球门两端点方向
+     *       （动态左右分配），平转取两期望方向的劣角平分线 T，实际炮口为 {@code T ± Δ/2}，
+     *       射程沿各自实际方向到球门前沿直线 {@code x = goal.x}；若任一实际射线未命中球门开口，
+     *       或两射线在进入球门前相交，则本帧回退为 {@link AimMode#SMALL}。</li>
      * </ul>
      * 被模式屏蔽的一侧（非发射方）继续按预载规则驱动机构，扳机恒关（含强制释放）。
      *
@@ -270,6 +284,32 @@ public class Turret {
      */
     public FireReady update(boolean allowFire, boolean preload,
                             boolean forceReleaseBig, boolean forceReleaseSmall) {
+        return updateAuto(allowFire, preload, forceReleaseBig, forceReleaseSmall, false);
+    }
+
+    /**
+     * 自动参数辅助（手动模式按住 Y 时调用）：按自动瞄准解算并下发平转/俯仰/转速，
+     * 转速取<b>发射解算值</b>（不按预载上限钳制），扳机恒关。
+     *
+     * <p>用于让操作手在手动瞄准下对照自动瞄准参数：调用方读取
+     * {@link Shooter#getTargetPitch()} / {@link Shooter#getTargetSpeed()} 并存为手动目标，
+     * 松开 Y 后由 {@link #updateManual} 继续按这些目标驱动（平转以实测角重新初始化，
+     * 因此停在当前自动指向）。本方法与 {@link #updateManual} 互斥调用。
+     *
+     * @return 两发射器当前是否具备发射条件（仅作遥测参考，本方法不会释放扳机）
+     */
+    public FireReady updateAutoAssist() {
+        return updateAuto(true, true, false, false, true);
+    }
+
+    /**
+     * {@link #update} 与 {@link #updateAutoAssist} 的共同实现。
+     *
+     * @param triggerInhibit true = 扳机恒关（但仍按 {@code allowFire} 采用发射解算速度/仰角）
+     */
+    private FireReady updateAuto(boolean allowFire, boolean preload,
+                                 boolean forceReleaseBig, boolean forceReleaseSmall,
+                                 boolean triggerInhibit) {
         aimSource = AimSource.AUTO;
         autoPreloadEnabled = preload;
         // 自动模式的扳机完全由 TriggerGate 管理：清掉手动边沿基准，
@@ -290,6 +330,8 @@ public class Turret {
             autoYawTarget = yawController.getTargetYaw();
             autoYawFeasible = false;
             autoYawSpread = 0;
+            autoBigAim = autoYawTarget + halfToeIn();
+            autoSmallAim = autoYawTarget - halfToeIn();
             autoInNoShootArea = false;
             effectiveAimMode = aimMode;
             bigGate.clear();
@@ -307,8 +349,9 @@ public class Turret {
         Vector2D shooterPosBig = AimGeometry.shooterGroundPos(pose, RelPosBig);
         Vector2D shooterPosSmall = AimGeometry.shooterGroundPos(pose, RelPosSmall);
 
+        double halfToe = halfToeIn();
         if (aimMode == AimMode.BOTH) {
-            // ---- 共同瞄准：两炮台分别对准球门两端点，平转取两方向的劣角平分线 ----
+            // ---- 共同瞄准：两炮口固定内收 Δ，平转取两期望端点方向的劣角平分线 ----
             // 左右端点按"机器人视角"动态分配：以炮台旋转中心近似点为观察点，
             // 车体 yaw 较大的一端为左（交给车体左侧的小球炮台），另一端交给大球炮台。
             double half = HypParams.GoalHalfWidthIn;
@@ -324,27 +367,27 @@ public class Turret {
             Vector2D endRight = upIsLeft ? endDown : endUp;
             double yawSmall = bodyYawToPoint(pose, shooterPosSmall, endLeft);
             double yawBig = bodyYawToPoint(pose, shooterPosBig, endRight);
+            autoYawSpread = Math.abs(Vector2D.normalizeAngle(yawBig - yawSmall));
 
-            if (Vector2D.normalizeAngle(yawSmall - yawBig) < 0) {
-                // 两连线向内并拢，无法保证两炮台都中：本帧自动按小球模式执行（不改变用户选择）
-                // 与 SMALL 模式一致：各自对准"本发射器 → 两端点"连线的角平分线
-                effective = AimMode.SMALL;
-                bigSol = solveBisectorAtGoal(shooterBig, pose, RelPosBig, endUp, endDown, goal);
-                smallSol = solveBisectorAtGoal(shooterSmall, pose, RelPosSmall, endUp, endDown, goal);
-                autoYawSpread = Math.abs(Vector2D.normalizeAngle(bigSol.yaw - smallSol.yaw));
-                autoYawTarget = smallSol.yaw;
-                autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
-            } else {
-                autoYawSpread = Math.abs(Vector2D.normalizeAngle(yawBig - yawSmall));
-                double target = bisectorYaw(yawBig, yawSmall);
-                // 射程：沿炮台实际指向与球门前沿直线 x = goal.x 的交点距离
-                double fieldHeading = pose.heading.toDouble() + target;
-                double rangeBig = Double.isFinite(target)
-                        ? AimGeometry.rangeAlongRayToX(shooterPosBig, fieldHeading, goal.position.x)
-                        : Double.NaN;
-                double rangeSmall = Double.isFinite(target)
-                        ? AimGeometry.rangeAlongRayToX(shooterPosSmall, fieldHeading, goal.position.x)
-                        : Double.NaN;
+            double target = bisectorYaw(yawBig, yawSmall);
+            double bigAim = target + halfToe;
+            double smallAim = target - halfToe;
+            double heading = pose.heading.toDouble();
+            double rangeBig = Double.isFinite(target)
+                    ? AimGeometry.rangeAlongRayToX(shooterPosBig, heading + bigAim,
+                    goal.position.x)
+                    : Double.NaN;
+            double rangeSmall = Double.isFinite(target)
+                    ? AimGeometry.rangeAlongRayToX(shooterPosSmall, heading + smallAim,
+                    goal.position.x)
+                    : Double.NaN;
+            boolean dualOk = Double.isFinite(target)
+                    && Double.isFinite(rangeBig) && Double.isFinite(rangeSmall)
+                    && AimGeometry.dualBeamFeasible(shooterPosBig, heading + bigAim,
+                    shooterPosSmall, heading + smallAim,
+                    goal.position.x, goal.position.y, half);
+
+            if (!dualOk) {
                 if (!Double.isFinite(target) || !Double.isFinite(rangeBig)
                         || !Double.isFinite(rangeSmall)) {
                     // 退化 / 射线背向球门面或近乎平行：走"平转不可行"安全通路，保持上一帧解算
@@ -356,28 +399,40 @@ public class Turret {
                     smallSol = (autoSmallSolution != null) ? autoSmallSolution
                             : shooterSmall.solve(pose, goal, RelPosSmall);
                 } else {
-                    autoYawTarget = target;
+                    // 实际炮口射线未命中球门开口，或在进入球门前相交：
+                    // 本帧回退为小球模式（不改变用户选择）
+                    effective = AimMode.SMALL;
+                    SingleAim r = aimSingle(AimMode.SMALL, pose, goal, endUp, endDown);
+                    bigSol = r.big;
+                    smallSol = r.small;
+                    autoYawSpread = r.spread;
+                    autoYawTarget = r.yawTarget;
                     autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
-                    bigSol = shooterBig.solveAtRange(yawBig, rangeBig);
-                    smallSol = shooterSmall.solveAtRange(yawSmall, rangeSmall);
                 }
+            } else {
+                autoYawTarget = target;
+                autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
+                bigSol = shooterBig.solveAtRange(bigAim, rangeBig);
+                smallSol = shooterSmall.solveAtRange(smallAim, rangeSmall);
             }
         } else {
-            // ---- 大球 / 小球模式：平转对准该发射器 → 球门两端点连线的角平分线，
-            //      射程取沿该平分线射线到球门开口平面 x = goal.x 的交点距离（与 BOTH 模式同口径）----
+            // ---- 大球 / 小球模式：平转对准该发射器 → 球门两端点连线的角平分线；
+            //      非发射侧按实际炮口方向（T + 自身偏移）求射程与预载 ----
             double half = HypParams.GoalHalfWidthIn;
             Vector2D endUp = new Vector2D(goal.position.x, goal.position.y + half);
             Vector2D endDown = new Vector2D(goal.position.x, goal.position.y - half);
-            bigSol = solveBisectorAtGoal(shooterBig, pose, RelPosBig, endUp, endDown, goal);
-            smallSol = solveBisectorAtGoal(shooterSmall, pose, RelPosSmall, endUp, endDown, goal);
-            autoYawSpread = Math.abs(Vector2D.normalizeAngle(bigSol.yaw - smallSol.yaw));
-            // 硬限位 ±yawRange 内任一指向的唯一可达表示 = 折叠到 (-π, π]；不叠加 2π 分支（该分支越界）。
-            autoYawTarget = (aimMode == AimMode.BIG) ? bigSol.yaw : smallSol.yaw;
+            SingleAim r = aimSingle(aimMode, pose, goal, endUp, endDown);
+            bigSol = r.big;
+            smallSol = r.small;
+            autoYawSpread = r.spread;
+            autoYawTarget = r.yawTarget;
             autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
         }
         effectiveAimMode = effective;
         autoBigSolution = bigSol;
         autoSmallSolution = smallSol;
+        autoBigAim = autoYawTarget + halfToe;
+        autoSmallAim = autoYawTarget - halfToe;
 
         boolean yawReady = yawController.update(autoYawTarget);
 
@@ -388,10 +443,13 @@ public class Turret {
         // 非发射方（模式屏蔽的一侧）永远按预载规则驱动：扳机恒关（含 GP2.RB 强制释放）
         boolean bigAllowed = effective != AimMode.SMALL;
         boolean smallAllowed = effective != AimMode.BIG;
+        // 参数辅助时扳机恒关，但 allowFire 仍为 true，以便机构采用发射解算值而非预载钳制值
+        boolean bigTriggerOn = bigAllowed && !triggerInhibit;
+        boolean smallTriggerOn = smallAllowed && !triggerInhibit;
         Target bigTarget = resolveTarget(shooterBig, bigSol,
-                bigAllowed && forceReleaseBig, bigAllowed && allowFire, preload);
+                bigTriggerOn && forceReleaseBig, bigTriggerOn && allowFire, preload);
         Target smallTarget = resolveTarget(shooterSmall, smallSol,
-                smallAllowed && forceReleaseSmall, smallAllowed && allowFire, preload);
+                smallTriggerOn && forceReleaseSmall, smallTriggerOn && allowFire, preload);
 
         // 先只下发机构目标，拿到本帧就绪结果；扳机在本帧末尾按"最终值"统一写一次
         boolean bigReady = shooterBig.updateMechanisms(bigTarget.speed, bigTarget.pitch);
@@ -407,9 +465,9 @@ public class Turret {
         // 窗口只吸收"转速/俯仰就绪"的抖动，续开仍要求指向有效（yawHoldOk），不吸收指向失效。
         boolean yawHoldOk = autoYawFeasible && yawReady;
         double nowSec = seconds();
-        bigGate.update(bigAllowed && forceReleaseBig, bigAllowed && allowFire,
+        bigGate.update(bigTriggerOn && forceReleaseBig, bigTriggerOn && allowFire,
                 autoYawFeasible, bigCanFire, yawHoldOk && bigSol.rangeValid, nowSec, fireHoldTime);
-        smallGate.update(smallAllowed && forceReleaseSmall, smallAllowed && allowFire,
+        smallGate.update(smallTriggerOn && forceReleaseSmall, smallTriggerOn && allowFire,
                 autoYawFeasible, smallCanFire, yawHoldOk && smallSol.rangeValid, nowSec, fireHoldTime);
 
         shooterBig.setTrigger(bigGate.isFired());
@@ -434,9 +492,37 @@ public class Turret {
         return aimMode;
     }
 
+<<<<<<< HEAD
+    /** 直接设定瞄准模式（自动阶段锁定 SMALL / BIG 等） */
+    public void setAimMode(AimMode mode) {
+        this.aimMode = mode;
+    }
+
     /** @return 本帧实际执行的瞄准模式（共同模式并拢回退时为 {@link AimMode#SMALL}） */
+=======
+    /** @return 本帧实际执行的瞄准模式（共同模式实际炮口几何不可行时为 {@link AimMode#SMALL}） */
+>>>>>>> 1f989d4915e3d9bed24dc5465659f1a8ef315026
     public AimMode getEffectiveAimMode() {
         return effectiveAimMode;
+    }
+
+    /**
+     * @return 最近一次自动解算是否可用于参数辅助（有定位、平转目标在限位内、两侧解算均存在）。
+     *         供手动模式"按住 Y 复制自动参数"判断是否刷新手动目标。
+     */
+    public boolean isAutoAimReady() {
+        return autoYawFeasible && autoBigSolution != null && autoSmallSolution != null;
+    }
+
+    /**
+     * 直接设置瞄准模式。供自动阶段临时锁定某一模式（进入前保存、结束时恢复）。
+     *
+     * @param mode 目标模式；null 忽略
+     */
+    public void setAimMode(AimMode mode) {
+        if (mode != null) {
+            aimMode = mode;
+        }
     }
 
     /** 循环切换瞄准模式：BOTH → BIG → SMALL → BOTH（自动瞄准时由操作手触发） */
@@ -745,27 +831,86 @@ public class Turret {
                 new Pose2d(point.getX(), point.getY(), 0));
     }
 
+    /** 单侧内收偏置（rad）：大球 +Δ/2、小球 −Δ/2；{@link #toeInDeg} &gt; 0 时为内收 */
+    private static double halfToeIn() {
+        return Math.toRadians(toeInDeg) * 0.5;
+    }
+
+    /** 单球模式（含 BOTH 回退）的解算结果 */
+    private static final class SingleAim {
+        /** 电机下发角 T（弧度，未钳制） */
+        final double yawTarget;
+        /** 两侧各自"到球门两端点"平分线的夹角（弧度），供遥测 */
+        final double spread;
+        final Shooter.ShotSolution big;
+        final Shooter.ShotSolution small;
+
+        SingleAim(double yawTarget, double spread,
+                  Shooter.ShotSolution big, Shooter.ShotSolution small) {
+            this.yawTarget = yawTarget;
+            this.spread = spread;
+            this.big = big;
+            this.small = small;
+        }
+    }
+
     /**
-     * 单个发射器"端点半分线"解算：平转角取该发射器到球门两端点方向的劣角平分线，
-     * 射程取沿该平分线射线与球门开口平面 {@code x = goal.x} 的交点距离。
+     * 单球模式解算：只保证选中侧炮口对准其"到球门两端点连线的角平分线"，
+     * 下发角按该侧固定偏移反推；非发射侧按实际炮口方向求射程与预载。
      *
-     * <p>平分线退化（两端方向相反或夹角超过 {@code maxShooterYawSpread}）或射线背向球门面时，
-     * 回退到对准球门点的点解算，保持旧的可达性判定，不额外扩大"平转不可行"范围。
+     * <p>选中侧平分线退化（两端方向相反或夹角超过 {@code maxShooterYawSpread}）或射线背向
+     * 球门面时，回退到对准球门点的点解算，保持旧的可达性判定。
      */
-    private Shooter.ShotSolution solveBisectorAtGoal(Shooter shooter, Pose2d pose, Vector2D rel,
-                                                     Vector2D endA, Vector2D endB, Pose2d goal) {
-        Vector2D from = AimGeometry.shooterGroundPos(pose, rel);
-        double yaw = bisectorYaw(bodyYawToPoint(pose, from, endA),
-                bodyYawToPoint(pose, from, endB));
-        if (!Double.isFinite(yaw)) {
-            return shooter.solve(pose, goal, rel);
+    private SingleAim aimSingle(AimMode mode, Pose2d pose, Pose2d goal,
+                                Vector2D endUp, Vector2D endDown) {
+        boolean bigSelected = mode == AimMode.BIG;
+        Shooter selected = bigSelected ? shooterBig : shooterSmall;
+        Shooter other = bigSelected ? shooterSmall : shooterBig;
+        Vector2D relSelected = bigSelected ? RelPosBig : RelPosSmall;
+        Vector2D relOther = bigSelected ? RelPosSmall : RelPosBig;
+        Vector2D fromSelected = AimGeometry.shooterGroundPos(pose, relSelected);
+        Vector2D fromOther = AimGeometry.shooterGroundPos(pose, relOther);
+
+        double halfToe = halfToeIn();
+        double offsetSelected = bigSelected ? halfToe : -halfToe;
+        double offsetOther = -offsetSelected;
+
+        double yawSelected = bisectorYaw(bodyYawToPoint(pose, fromSelected, endUp),
+                bodyYawToPoint(pose, fromSelected, endDown));
+        double yawOther = bisectorYaw(bodyYawToPoint(pose, fromOther, endUp),
+                bodyYawToPoint(pose, fromOther, endDown));
+
+        double heading = pose.heading.toDouble();
+        double rangeSelected = Double.isFinite(yawSelected)
+                ? AimGeometry.rangeAlongRayToX(fromSelected, heading + yawSelected,
+                goal.position.x)
+                : Double.NaN;
+
+        double yawTarget;
+        Shooter.ShotSolution selectedSolution;
+        if (!Double.isFinite(yawSelected) || !Double.isFinite(rangeSelected)) {
+            selectedSolution = selected.solve(pose, goal, relSelected);
+            yawTarget = selectedSolution.yaw - offsetSelected;
+        } else {
+            selectedSolution = selected.solveAtRange(yawSelected, rangeSelected);
+            yawTarget = yawSelected - offsetSelected;
         }
-        double fieldHeading = pose.heading.toDouble() + yaw;
-        double range = AimGeometry.rangeAlongRayToX(from, fieldHeading, goal.position.x);
-        if (!Double.isFinite(range)) {
-            return shooter.solve(pose, goal, rel);
-        }
-        return shooter.solveAtRange(yaw, range);
+
+        // 非发射侧只按实际炮口方向求射程并据此预载；不作为瞄准目标，退化时回退到点解算
+        double otherAim = yawTarget + offsetOther;
+        double rangeOther = AimGeometry.rangeAlongRayToX(fromOther, heading + otherAim,
+                goal.position.x);
+        Shooter.ShotSolution otherSolution = Double.isFinite(rangeOther)
+                ? other.solveAtRange(otherAim, rangeOther)
+                : other.solve(pose, goal, relOther);
+
+        double spread = Math.abs(Vector2D.normalizeAngle(
+                (Double.isFinite(yawSelected) ? yawSelected : selectedSolution.yaw)
+                        - (Double.isFinite(yawOther) ? yawOther : otherSolution.yaw)));
+
+        return bigSelected
+                ? new SingleAim(yawTarget, spread, selectedSolution, otherSolution)
+                : new SingleAim(yawTarget, spread, otherSolution, selectedSolution);
     }
 
     /** 单帧目标：该发射器本帧应使用的飞轮速度与俯仰（发射、预载、保持共用同一类型） */
@@ -882,6 +1027,9 @@ public class Turret {
             telemetry.addData("AutoYaw target (deg)", "%.1f", Math.toDegrees(autoYawTarget));
             telemetry.addData("AutoYaw feasible", autoYawFeasible);
             telemetry.addData("AutoYaw spread (deg)", "%.1f", Math.toDegrees(autoYawSpread));
+            telemetry.addData("Auto toe-in (deg)", "%.2f", toeInDeg);
+            telemetry.addData("Auto big aim (deg)", "%.1f", Math.toDegrees(autoBigAim));
+            telemetry.addData("Auto small aim (deg)", "%.1f", Math.toDegrees(autoSmallAim));
             telemetry.addData("AutoYaw on target", yawController.isOnTarget());
             telemetry.addData("Auto preload", autoPreloadEnabled);
             telemetry.addData("Auto in no-shoot area", autoInNoShootArea);

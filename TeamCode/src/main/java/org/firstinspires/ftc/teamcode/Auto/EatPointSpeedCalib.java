@@ -18,8 +18,11 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 铲尖入球速度标定程序。
  *
  * <p><b>用途</b>：铲子前端为弧形，取球时受球体阻力影响，速度为 0 时无法进入取球点。
- * 本程序自动标定「铲尖刚好完全进入取球点边框」时机器所保持的最小线速度，
- * 供自动阶段 OpMode 作为取球段轨迹的最小末速度参考。
+ * 本程序自动标定「铲尖刚好完全进入取球点边框」时机器所保持的最小线速度。
+ *
+ * <p><b>重要说明</b>：本标定程序是独立工具，**不修改任何其他代码**。
+ * 所有底盘动作的末速度保持 Road Runner 默认的 0。标定结果仅作为将来优化
+ * 取球段轨迹 profile 的参考值（例如给自动取球段设置一个保持速度下限）。
  *
  * <p><b>流程</b>（以红队 EatPoint1 = (24, -72) 为例）：
  * <ol>
@@ -207,7 +210,8 @@ public class EatPointSpeedCalib extends LinearOpMode {
                     if (recordedSpeed >= 0) {
                         telemetry.addData("ReachSpeed(in/s)", Math.round(recordedSpeed * 100) / 100.0);
                         telemetry.addData("ReachSpeed(cm/s)", Math.round(recordedSpeed * 2.54 * 100) / 100.0);
-                        telemetry.addLine("把这个值作为 auto 取球段的 min vel 下限");
+                        telemetry.addLine("⚠️ 仅作为参考值！当前所有底盘末速度保持 0，" +
+                                "未自动应用此结果到任何 OpMode");
                     } else {
                         telemetry.addLine("⚠️ 铲尖未到达取球点！");
                         telemetry.addLine("提高 calibSpeed 或检查 heading 对准");

@@ -70,23 +70,35 @@
 
 | 模式 | 平转目标 | 射程 | 可发射 | 另一侧 |
 | --- | --- | --- | --- | --- |
-| `BIG` | 大球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 大球（`TriggerGate` 正常） | 小球：预载（解算仰角 + `min(速度, preSpeedMax)`），扳机恒关（含 GP2.RB） |
-| `SMALL` | 小球 → 球门两端点连线的角平分线 | 沿该平分线到球门前沿的距离（与 BOTH 同公式） | 小球 | 大球：同上 |
-| `BOTH` | 两炮台分别对准球门两端点，取劣角平分线 | 沿炮台实际指向到球门前沿的距离（见 §3.3） | 两侧 | — |
+| `BIG` | 下发角 `T = d_B − Δ/2`，使**大球实际炮口**对准“大球 → 两端点连线”的角平分线 `d_B` | 沿 `d_B` 到球门前沿的距离 | 大球（`TriggerGate` 正常） | 小球：按实际炮口方向 `T − Δ/2` 求射程并预载，扳机恒关（含 GP2.RB） |
+| `SMALL` | 下发角 `T = d_S + Δ/2`，使**小球实际炮口**对准“小球 → 两端点连线”的角平分线 `d_S` | 沿 `d_S` 到球门前沿的距离 | 小球 | 大球：按实际炮口方向 `T + Δ/2` 求射程并预载 |
+| `BOTH` | 两炮口期望方向取劣角平分线 `T`，实际炮口 `T ± Δ/2` | 沿各自实际炮口方向到球门前沿的距离（见 §3.3） | 两侧（几何可行时） | — |
+
+**固定内收差角 `toeInDeg`**（当前 1.4°）：两炮台由同一电机驱动，机械固定相差 `Δ = toRadians(toeInDeg)`（>0 = 内收）：
+大球实际方向 `T + Δ/2`（向左）、小球 `T − Δ/2`（向右）；`0` 关闭差角，装配镜像时设负值。
+`YawController.yawRange` 约束的仍是**下发角 `T`**，不是炮口实际方向。
 
 **球门端点与左右分配**：球门前沿中点 = `RobotPosition.getGoalPose()`，球门宽 20 in（`HypParams.GoalHalfWidthIn = 10 in`），
 端点 `E± = (goal.x, goal.y ± 10)`。以炮台旋转中心近似点 `C = shooterGroundPos(pose, (RelPosBig+RelPosSmall)/2)`
 为观察点求两端点的车体 yaw，**yaw 较大者为"左"** → 交给车体左侧的小球炮台，另一端交给大球炮台。
 这样两连线不交叉；`yawBig` / `yawSmall` 再分别由各自炮台位置重算到所分配的端点。
 
-**共同模式自动回退**（逐帧，不改变操作手选择）：
+**共同模式自动回退**（逐帧，不改变操作手选择）：按**实际炮口射线**判定，两条射线都命中开口且不在进入球门前相交才保持 BOTH。
 
 ```java
-if (wrap(yawSmall - yawBig) < 0) {   // 两连线向内并拢，无法保证两炮台都中
-    effectiveAimMode = SMALL;        // 仅本帧；几何恢复后自动回到 BOTH
-    ...                              // 完全按 SMALL 语义：小球可发射，大球只预载
+boolean dualOk = finite(target) && finite(rangeBig) && finite(rangeSmall)
+        && AimGeometry.dualBeamFeasible(shooterPosBig,   θ + target + Δ/2,
+                                        shooterPosSmall, θ + target − Δ/2,
+                                        goal.x, goal.y, GoalHalfWidthIn);
+if (!dualOk) {
+    // target/射程退化 → 保持上一帧解算、autoYawFeasible = false
+    // 否则本帧 effectiveAimMode = SMALL：按 §3.2 单球语义（小球可发射，大球只预载）
 }
 ```
+
+判据细节（`AimGeometry.dualBeamFeasible`）：两条射线到 `x = goal.x` 的交点 `y` 都在 `goal.y ± 10` 内；
+两条射线的交点参数（第一条射线）若不有限（平行或交点在反方向）视为不相交，若 `< 该射线到前沿距离` 则不可行。
+`toeInDeg = 0` 时两射线平行，只要都命中开口就保持 BOTH（与旧版 `wrap(yawSmall−yawBig) < 0` 回退不同）。
 
 遥测 `Auto aim mode` = 操作手选择，`Auto aim mode effective` = 本帧实际执行模式。
 
@@ -133,11 +145,13 @@ $$
 
 ### 3.3 射程
 
-**BIG / SMALL** 模式：平转方向取“该发射器 → 两端点 `E±`”两条连线的劣角平分线，
-射程沿该平分线的场地朝向 `φ = θ + yawTarget` 与球门前沿直线 `x = x_g` 求交，公式与 BOTH 相同
-（平分线退化或射线背向球门面时回退为对准球门点的点解算）。
+**BIG / SMALL** 模式：只有选中侧要求对准“该发射器 → 两端点 `E±`”两条连线的劣角平分线 `d`，
+射程沿 `d` 的场地朝向与球门前沿直线 `x = x_g` 求交，再按 `T = d − off` 反推下发角
+（`off = +Δ/2`（大球）或 `−Δ/2`（小球），使选中侧实际炮口方向等于 `d`）；
+平分线退化或射线背向球门面时回退为对准球门点的点解算。**非发射侧不参与瞄准**，
+只按实际炮口方向 `T + off_other` 求射程后预载。
 
-**BOTH** 模式：沿炮台实际指向（场地朝向 `φ = θ + yawTarget`）与球门前沿直线 `x = x_g` 求交的距离
+**BOTH** 模式：沿各炮口**实际指向**（大球 `φ = θ + T + Δ/2`、小球 `φ = θ + T − Δ/2`）与球门前沿直线 `x = x_g` 求交的距离
 （[AimGeometry.rangeAlongRayToX](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utility/AimGeometry.java)）：
 
 $$
@@ -199,8 +213,9 @@ n = \operatorname{clamp}(n^*,\ 0,\ \text{speedMax})
 
 ### 3.6 共享平转角：两发射器的劣角平分线（仅 BOTH 模式）
 
-两个发射器安装位置不同（`RelPosBig ≠ RelPosSmall`），但只有一个平转电机。`BOTH` 模式下分别对准球门两端点，
-取**劣角平分线**（[Turret.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java#L293-L355)）：
+两个发射器安装位置不同（`RelPosBig ≠ RelPosSmall`），但只有一个平转电机。`BOTH` 模式下两炮口**期望方向**
+分别指向球门左右端点，取**劣角平分线**作为电机下发角 `T`，实际炮口各有 `±Δ/2` 的固定内收偏置
+（[Turret.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java#L293-L355)）：
 
 ```math
 yaw_{auto} = \operatorname{atan2}\!\big(\sin yaw_B + \sin yaw_S,\ \cos yaw_B + \cos yaw_S\big)
@@ -216,7 +231,10 @@ if (autoYawSpread > maxShooterYawSpread) {        // 默认 π/2
     autoYawTarget = yawController.getTargetYaw(); // 退化：保持上一帧目标
     autoYawFeasible = false;
 } else {
-    autoYawTarget = atan2(Σsin, Σcos);
+    autoYawTarget   = atan2(Σsin, Σcos);          // 电机下发角 T
+    bigAim          = autoYawTarget + Δ/2;        // 两炮口实际方向
+    smallAim        = autoYawTarget − Δ/2;
+    // 双球可行 = 两实际射线都命中开口且不在进门前相交；不可行时 effective = SMALL
     autoYawFeasible = |autoYawTarget| <= YawController.yawRange;
 }
 ```
@@ -647,7 +665,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 按键 | 功能 |
 | --- | --- |
 | **B** | 切换 **AUTO / MANUAL** |
-| **Y** | 切换预载（`preload`） |
+| **Y** | 自动瞄准：切换预载（`preload`）；手动瞄准（**按住**）：持续把发射参数复制为当前自动瞄准参数（平转/俯仰/转速），松开后保持，直到再次动摇杆或方向键 |
 | **LT / RT（按住）** | 手动选择炮台球门：红方 LT = AudienceDown / RT = AudienceUp，蓝方相反；仅在本帧 MT1 无有效（非 MIDDLE）读数时生效，并保持到下一次有效读数 |
 | **X** | 循环手动模式 `RELATIVE → ABSOLUTE → GOAL` |
 | **A（按住）** | **发射键**（自动 / 手动都是它，需已武装）：自动模式 = 允许发射（松开即取消，扳机立即关闭）；手动模式 = 同时释放两个扳机。**切模式后必须先松开 A 再按下**（见下） |
@@ -660,6 +678,13 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 十字键 左/右 | 小球目标转速 ±100 tick/s |
 
 自动模式调用 `turret.update(allowFire, preload, forceBig, forceSmall)`；手动模式调用 `turret.updateManual(...)`。自动模式的 `forceBig/forceSmall` 都来自 GP2.RB（再与瞄准模式取与：BIG 模式屏蔽小球、SMALL 模式屏蔽大球）；手动模式的扳机来自 GP2.A。
+
+**手动瞄准按住 Y 复制自动参数**：手动路径下按住 Y 时改调 `turret.updateAutoAssist()`（= `update(allowFire=true, preload=true, ..., 扳机抑制)`），
+炮台按自动瞄准解算实时驱动，俯仰/转速采用**发射解算值**（不按 `preSpeedMax` 钳制），扳机恒关；
+`TeleOpMainBase` 每帧把 `shooterBig/small.getTargetPitch()/getTargetSpeed()` 同步为手动目标。
+松开 Y 后不再同步：俯仰/转速原样保持，平转由 `updateManual` 以实测角重新初始化（停在当前自动指向），
+直到操作手再推摇杆或按方向键步进。解算无效（无定位 / 平转超限）时 `Turret.isAutoAimReady() = false`，保留原手动目标。
+按住 Y 期间 GP2.A 不发射、送球联动也不动作；松开后 A 恢复为手动发射。
 
 **扳机武装（A 键）**：`TeleOpMainBase.fireArmed` 在**启动时**与**每次 B 切模式后**清零，只有 A 松开过一次才重新置位。原因：手动路径的扳机不带就绪门控（`Turret.updateManual` 直接 `setTrigger`），若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打/卡球）。遥测 `Fire armed (A re-press)` 显示当前状态。
 
@@ -689,15 +714,18 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | `Yaw on target` | 到位判据（连续 3 帧） |
 | `Yaw seam error (deg)` | 折返抑制残差（未抑制为 0） |
 | `Yaw ticks` | 编码器读数 |
-| `Aim mode` / `Aim mode effective` | 操作手选择的瞄准模式 / 本帧实际执行模式（BOTH 并拢回退时为 SMALL）；TeleOp 遥测中前缀为 `Auto aim mode …` |
-| `AutoYaw target (deg)` | 平分后的自动平转目标 |
+| `Aim mode` / `Aim mode effective` | 操作手选择的瞄准模式 / 本帧实际执行模式（BOTH 实际炮口几何不可行时回退为 SMALL）；TeleOp 遥测中前缀为 `Auto aim mode …` |
+| `AutoYaw target (deg)` | 平分后的自动平转目标（电机下发角 `T`） |
 | `AutoYaw feasible` | 目标是否在 ±`yawRange` 内且夹角未退化 |
 | `AutoYaw spread (deg)` | 两发射器方位角夹角（超过 `maxShooterYawSpread` 即判不可行） |
+| `Auto toe-in (deg)` | 当前 `Turret.toeInDeg` |
+| `Auto big aim (deg)` / `Auto small aim (deg)` | 两炮口实际车体方向（`T ± Δ/2`）；两者之差应等于 `toeInDeg` |
 | `AutoYaw on target` | 平转是否到位 |
 | `Auto preload` | 预载开关 |
 | `Auto in no-shoot area` | 是否位于不可发射区 |
 | `Auto big/small fired` | 本帧是否**实际**释放扳机 |
 | `Auto big/small range / pitch / speed` | 解算射程、仰角、转速（**本帧解算值**，未经死区锁存） |
+| `Manual assist (Y)` | 手动模式是否正在按住 Y 复制自动参数（`COPY AUTO` / `idle`） |
 | `Manual yaw mode` / `Manual angle` / `Manual yaw target` | 手动模式、被维持量、本帧下发目标 |
 | `<设备名> ...` | 各发射器的飞轮目标/实测/误差、`Fire ready`、电流、母线电压 |
 
@@ -752,6 +780,19 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 - `TurretPrompt.md`：`Shooter` 由 PIDSVA 改为 `FlywheelCalculator`，补 `solve` / `setTrigger` / `getMinPitch` / `getMaxPitch` 与完整 `Params` 字段；补 `updateManual` 的语义。
 - `AutoAimPrompt.md`：补 `speedDeadband`、`pitchQuantStep` 的必要性、模型未标定的后果、α↔pos 插值表顺序契约。
 - `TurretTestPrompt.md`：`TurretManualTest` 的仰角改为 Dashboard 设置（与代码一致），补 右 trigger = intake。
+
+### 2026-12 炮台固定内收差角（双球远距离瞄准）
+
+| 类型 | 变更 | 实现 | 涉及文件 |
+| --- | --- | --- | --- |
+| 功能 | 新增 `Turret.toeInDeg`（deg，>0 内收）：两炮口分别固定 `T ± Δ/2`，`T` 仍为电机下发角 | `halfToeIn()`；BOTH 的 `bigAim/smallAim`；单球的偏移反推 | `Turret.java` |
+| 变更 | BOTH 回退判据由 `wrap(yawSmall−yawBig)<0` 改为**实际炮口几何** | `AimGeometry.rayHitYAtX` / `rayIntersectionT` / `dualBeamFeasible`：两射线命中开口且不在进门前相交 | `AimGeometry.java`、`Turret.java` |
+| 变更 | 单球模式只保证选中侧炮口对准端点半分线，非发射侧按实际方向求射程预载 | `aimSingle` / `SingleAim` 替换 `solveBisectorAtGoal` | `Turret.java` |
+| 遥测 | 新增 `Auto toe-in (deg)` / `Auto big aim (deg)` / `Auto small aim (deg)` | `setTelemetry` AUTO 段 | `Turret.java` |
+| 测试 | 新增 `AimGeometryTest`（12 例） | `:TeamCode:testDebugUnitTest` 通过 | `src/test/.../AimGeometryTest.java` |
+
+> `toeInDeg = 0` 时与旧逻辑的两处差异：①两平行射线都命中开口时保持 BOTH（旧版并拢即回退）；
+> ②单球模式非发射侧预载方向由“自己的端点半分线”变为“选中侧实际方向”。其余输出一致。
 
 ### 2026-11 缺陷修复（P0/P1）
 
