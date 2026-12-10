@@ -43,10 +43,11 @@ import java.util.List;
  * <p><b>副控（gamepad2）</b>
  * <ul>
  *   <li>B（按下） → 切换 <b>自动瞄准 / 手动瞄准</b>，默认自动瞄准</li>
- *   <li>Y（按下） → 切换预载开关（仅自动瞄准生效）</li>
+ *   <li>Y（自动瞄准，按下） → 切换预载开关；手动瞄准（按住） → 持续复制自动瞄准参数，
+ *       松开后保持（俯仰/转速/平转），直到再次动摇杆或方向键</li>
  *   <li>LT / RT（按住） → 手动选择球门：红方 LT = AudienceDown、RT = AudienceUp，
  *       蓝方相反；MT1 非 MIDDLE 读数优先，无有效读数时保持本选择</li>
- *   <li>自动瞄准：LB（按下） → 循环瞄准模式 共同 → 大球 → 小球（默认共同）；
+ *   <li>自动瞄准：十字键 左 / 右 / 上（按下） → 瞄准模式 小球 / 大球 / 共同（BOTH）；
  *       A（按住） → 允许发射，同时持续刹车并停住底盘；RB → 强制释放两个扳机</li>
  *   <li>X（按下） → 循环手动平转模式 RELATIVE → ABSOLUTE → GOAL（仅手动瞄准生效）</li>
  *   <li>手动瞄准：左摇杆 Y → 小球仰角<b>速率</b>，右摇杆 Y → 大球仰角<b>速率</b>（回中即停在当前角度）；
@@ -108,8 +109,15 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     private boolean autoAim = false;
     /** 预载开关，仅自动瞄准生效；Y 切换 */
     private boolean preloadEnabled = true;
-    /** 上一帧 GP2 LB 是否按住，用于识别按下边沿（自动瞄准时循环瞄准模式） */
-    private boolean prevLeftBumper = false;
+    /**
+     * 上一帧 GP2 十字键各方向是否按住，用于识别按下边沿（自动瞄准时直接选择瞄准模式）。
+     *
+     * <p>每帧无条件刷新（含手动瞄准期间），避免从手动模式按住方向键步进转速后切回自动时，
+     * 首帧被误判为一次新的按下而切换模式。
+     */
+    private boolean prevDpadLeft = false;
+    private boolean prevDpadRight = false;
+    private boolean prevDpadUp = false;
 
     // ==================== 复位键运行时状态 ====================
 
@@ -208,11 +216,11 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         telemetry.addData("P1: B", "Reset ball count");
         telemetry.addData("--- P2: 炮台 ---", "");
         telemetry.addData("B", "Toggle Auto / Manual Aim (auto by default)");
-        telemetry.addData("Y", "Toggle Preload (auto aim only)");
+        telemetry.addData("Y", "Auto: toggle preload | Manual: hold to copy auto aim params");
         telemetry.addData("P2: LT / RT", "Manual goal: Down / Up (RED), Up / Down (BLUE)");
         telemetry.addData("Auto: A", "Fire + Brake (hold)");
         telemetry.addData("Auto: RB", "Force release BOTH triggers");
-        telemetry.addData("Auto: LB", "Cycle aim mode: BOTH (default) / BIG / SMALL");
+        telemetry.addData("Auto: Dpad L/R/Up", "Aim mode SMALL / BIG / BOTH");
         telemetry.addData("Goal half width", "%.1f in", HypParams.GoalHalfWidthIn);
         telemetry.addData("Manual: Sticks", "LstickY small pitch rate | RstickY big pitch rate | LstickX yaw rate");
         telemetry.addData("Manual: X", "Cycle yaw mode REL / ABS / GOAL");
@@ -312,27 +320,45 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                     lastPitchTime = 0;
                 }
             }
-            // 自动瞄准时 GP2 LB 循环切换瞄准模式：BOTH → BIG → SMALL（默认 BOTH）
-            if (autoAim && gamepad2.left_bumper && !prevLeftBumper) {
-                turret.cycleAimMode();
+            // 自动瞄准时 GP2 十字键直接选择瞄准模式：左 → 小球，右 → 大球，上 → 共同（BOTH）
+            if (autoAim) {
+                if (gamepad2.dpad_left && !prevDpadLeft) {
+                    turret.setAimMode(Turret.AimMode.SMALL);
+                }
+                if (gamepad2.dpad_right && !prevDpadRight) {
+                    turret.setAimMode(Turret.AimMode.BIG);
+                }
+                if (gamepad2.dpad_up && !prevDpadUp) {
+                    turret.setAimMode(Turret.AimMode.BOTH);
+                }
             }
-            prevLeftBumper = gamepad2.left_bumper;
+            // 边沿基准每帧刷新：手动瞄准期间方向键用于转速步进，不能让按住状态跨模式触发切换
+            prevDpadLeft = gamepad2.dpad_left;
+            prevDpadRight = gamepad2.dpad_right;
+            prevDpadUp = gamepad2.dpad_up;
             // A 松开过一次才重新武装：启动时与每次切模式后都要求重按
             if (!gamepad2.a) {
                 fireArmed = true;
             }
             boolean fireKey = gamepad2.a && fireArmed;
 
-            if (gamepad2.yWasReleased()) {
+            if (autoAim && gamepad2.yWasReleased()) {
                 preloadEnabled = !preloadEnabled;
             }
             if (gamepad2.xWasReleased()) {
                 turret.cycleManualYawMode();
             }
 
+            // 手动瞄准按住 Y：持续复制自动瞄准的发射参数（平转/俯仰/转速），松开后保持，
+            // 直到操作手再次动摇杆或方向键（手动路径本身是"速率积分 + 步进"语义，不改动即保持）
+            boolean assistHeld = !autoAim && gamepad2.y;
+
             // 扳机键：自动瞄准用 RB 强制释放；手动瞄准用 A（已武装）同时释放两个扳机
             Turret.FireReady ready;
-            if (autoAim) {
+            if (assistHeld) {
+                ready = turret.updateAutoAssist();
+                syncManualTargetsFromTurret();
+            } else if (autoAim) {
                 // 自动瞄准：A 按住即允许发射（同时刹车，见 P1 底盘段）；
                 // RB 强制释放两个发射器（无视就绪与平转，也不受武装限制）
                 boolean forceRelease = gamepad2.right_bumper;
@@ -348,7 +374,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             // 供球优先级最高；发射停止后恢复一操控制（RB 吐出 > LB 吃球 > 停转）。
             boolean firing = autoAim
                     ? (turret.isBigFiring() || turret.isSmallFiring())
-                    : fireKey;
+                    : (!assistHeld && fireKey);
             if (firing) {
                 sweeper.setGiveBall();
             } else if (gamepad1.right_bumper) {
@@ -387,13 +413,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             Pose2d sharedGoal = RobotPosition.getInstance().getGoalPose();
             telemetry.addData("Aim goal side", RobotPosition.getInstance().isGoalDown()
                     ? "AUDIENCE_DOWN" : "AUDIENCE_UP");
-            telemetry.addData("Aim goal (shared)", "(%+.1f, %+.1f)",
-                    sharedGoal.position.x, sharedGoal.position.y);
             telemetry.addData("Fire ready big", ready.big);
             telemetry.addData("Fire ready small", ready.small);
-            telemetry.addData("Ball count", "%d / %d",
-                    RobotPosition.getInstance().getBallCount(), Sweeper.BallMax);
-
+            
             telemetry.addData("Pose X", "%.2f in", RobotPosition.getInstance().getX());
             telemetry.addData("Pose Y", "%.2f in", RobotPosition.getInstance().getY());
             telemetry.addData("Pose Theta", "%.2f deg", Math.toDegrees(RobotPosition.getInstance().getTheta()));
@@ -405,6 +427,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
             if (!autoAim) {
                 telemetry.addLine("--- manual targets ---");
+                telemetry.addData("Manual assist (Y)", assistHeld ? "COPY AUTO" : "idle");
                 telemetry.addData("Manual yaw mode", turret.getManualYawMode());
                 telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
                 telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
@@ -487,6 +510,24 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         // ---- 扳机：按住释放（A 同时释放大球与小球，需已武装）----
         return turret.updateManual(yawRate, pitchBig, pitchSmall,
                 targetSpeedBig, targetSpeedSmall, fireKey, fireKey);
+    }
+
+    /**
+     * 手动瞄准按住 Y 辅助期间，把自动解算已下发的发射参数同步为手动目标。
+     *
+     * <p>松开 Y 后手动路径继续使用这些目标（俯仰/转速原样保持；平转由
+     * {@link Turret#updateManual} 以实测角重新初始化，停住当前自动指向），
+     * 直到操作手再次推仰角/平转摇杆或按方向键步进转速。
+     * 解算无效（无定位 / 平转超限）时保留原手动目标，避免被安全分支的姿态覆盖。
+     */
+    private void syncManualTargetsFromTurret() {
+        if (!turret.isAutoAimReady()) {
+            return;
+        }
+        targetPitchBig = turret.shooterBig.getTargetPitch();
+        targetPitchSmall = turret.shooterSmall.getTargetPitch();
+        targetSpeedBig = turret.shooterBig.getTargetSpeed();
+        targetSpeedSmall = turret.shooterSmall.getTargetSpeed();
     }
 
     /**

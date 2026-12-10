@@ -284,6 +284,32 @@ public class Turret {
      */
     public FireReady update(boolean allowFire, boolean preload,
                             boolean forceReleaseBig, boolean forceReleaseSmall) {
+        return updateAuto(allowFire, preload, forceReleaseBig, forceReleaseSmall, false);
+    }
+
+    /**
+     * 自动参数辅助（手动模式按住 Y 时调用）：按自动瞄准解算并下发平转/俯仰/转速，
+     * 转速取<b>发射解算值</b>（不按预载上限钳制），扳机恒关。
+     *
+     * <p>用于让操作手在手动瞄准下对照自动瞄准参数：调用方读取
+     * {@link Shooter#getTargetPitch()} / {@link Shooter#getTargetSpeed()} 并存为手动目标，
+     * 松开 Y 后由 {@link #updateManual} 继续按这些目标驱动（平转以实测角重新初始化，
+     * 因此停在当前自动指向）。本方法与 {@link #updateManual} 互斥调用。
+     *
+     * @return 两发射器当前是否具备发射条件（仅作遥测参考，本方法不会释放扳机）
+     */
+    public FireReady updateAutoAssist() {
+        return updateAuto(true, true, false, false, true);
+    }
+
+    /**
+     * {@link #update} 与 {@link #updateAutoAssist} 的共同实现。
+     *
+     * @param triggerInhibit true = 扳机恒关（但仍按 {@code allowFire} 采用发射解算速度/仰角）
+     */
+    private FireReady updateAuto(boolean allowFire, boolean preload,
+                                 boolean forceReleaseBig, boolean forceReleaseSmall,
+                                 boolean triggerInhibit) {
         aimSource = AimSource.AUTO;
         autoPreloadEnabled = preload;
         // 自动模式的扳机完全由 TriggerGate 管理：清掉手动边沿基准，
@@ -417,10 +443,13 @@ public class Turret {
         // 非发射方（模式屏蔽的一侧）永远按预载规则驱动：扳机恒关（含 GP2.RB 强制释放）
         boolean bigAllowed = effective != AimMode.SMALL;
         boolean smallAllowed = effective != AimMode.BIG;
+        // 参数辅助时扳机恒关，但 allowFire 仍为 true，以便机构采用发射解算值而非预载钳制值
+        boolean bigTriggerOn = bigAllowed && !triggerInhibit;
+        boolean smallTriggerOn = smallAllowed && !triggerInhibit;
         Target bigTarget = resolveTarget(shooterBig, bigSol,
-                bigAllowed && forceReleaseBig, bigAllowed && allowFire, preload);
+                bigTriggerOn && forceReleaseBig, bigTriggerOn && allowFire, preload);
         Target smallTarget = resolveTarget(shooterSmall, smallSol,
-                smallAllowed && forceReleaseSmall, smallAllowed && allowFire, preload);
+                smallTriggerOn && forceReleaseSmall, smallTriggerOn && allowFire, preload);
 
         // 先只下发机构目标，拿到本帧就绪结果；扳机在本帧末尾按"最终值"统一写一次
         boolean bigReady = shooterBig.updateMechanisms(bigTarget.speed, bigTarget.pitch);
@@ -436,9 +465,9 @@ public class Turret {
         // 窗口只吸收"转速/俯仰就绪"的抖动，续开仍要求指向有效（yawHoldOk），不吸收指向失效。
         boolean yawHoldOk = autoYawFeasible && yawReady;
         double nowSec = seconds();
-        bigGate.update(bigAllowed && forceReleaseBig, bigAllowed && allowFire,
+        bigGate.update(bigTriggerOn && forceReleaseBig, bigTriggerOn && allowFire,
                 autoYawFeasible, bigCanFire, yawHoldOk && bigSol.rangeValid, nowSec, fireHoldTime);
-        smallGate.update(smallAllowed && forceReleaseSmall, smallAllowed && allowFire,
+        smallGate.update(smallTriggerOn && forceReleaseSmall, smallTriggerOn && allowFire,
                 autoYawFeasible, smallCanFire, yawHoldOk && smallSol.rangeValid, nowSec, fireHoldTime);
 
         shooterBig.setTrigger(bigGate.isFired());
@@ -466,6 +495,14 @@ public class Turret {
     /** @return 本帧实际执行的瞄准模式（共同模式实际炮口几何不可行时为 {@link AimMode#SMALL}） */
     public AimMode getEffectiveAimMode() {
         return effectiveAimMode;
+    }
+
+    /**
+     * @return 最近一次自动解算是否可用于参数辅助（有定位、平转目标在限位内、两侧解算均存在）。
+     *         供手动模式"按住 Y 复制自动参数"判断是否刷新手动目标。
+     */
+    public boolean isAutoAimReady() {
+        return autoYawFeasible && autoBigSolution != null && autoSmallSolution != null;
     }
 
     /**

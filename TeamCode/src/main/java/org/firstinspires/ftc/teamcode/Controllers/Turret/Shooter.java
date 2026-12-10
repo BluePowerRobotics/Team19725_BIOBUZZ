@@ -380,9 +380,9 @@ public class Shooter {
         BIG_PARAMS.speedModel.maxRange = 65.0;
         BIG_PARAMS.preSpeedMax = 1700;
 
-        SMALL_PARAMS.pitchCot.minRange = 32.0;
+        SMALL_PARAMS.pitchCot.minRange = 30.0;
         SMALL_PARAMS.pitchCot.maxRange = 63.0;
-        SMALL_PARAMS.speedModel.minRange = 32.0;
+        SMALL_PARAMS.speedModel.minRange = 30.0;
         SMALL_PARAMS.speedModel.maxRange = 63.0;
         SMALL_PARAMS.preSpeedMax = 1850;
 

@@ -665,7 +665,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 按键 | 功能 |
 | --- | --- |
 | **B** | 切换 **AUTO / MANUAL** |
-| **Y** | 切换预载（`preload`） |
+| **Y** | 自动瞄准：切换预载（`preload`）；手动瞄准（**按住**）：持续把发射参数复制为当前自动瞄准参数（平转/俯仰/转速），松开后保持，直到再次动摇杆或方向键 |
 | **LT / RT（按住）** | 手动选择炮台球门：红方 LT = AudienceDown / RT = AudienceUp，蓝方相反；仅在本帧 MT1 无有效（非 MIDDLE）读数时生效，并保持到下一次有效读数 |
 | **X** | 循环手动模式 `RELATIVE → ABSOLUTE → GOAL` |
 | **A（按住）** | **发射键**（自动 / 手动都是它，需已武装）：自动模式 = 允许发射（松开即取消，扳机立即关闭）；手动模式 = 同时释放两个扳机。**切模式后必须先松开 A 再按下**（见下） |
@@ -678,6 +678,13 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 十字键 左/右 | 小球目标转速 ±100 tick/s |
 
 自动模式调用 `turret.update(allowFire, preload, forceBig, forceSmall)`；手动模式调用 `turret.updateManual(...)`。自动模式的 `forceBig/forceSmall` 都来自 GP2.RB（再与瞄准模式取与：BIG 模式屏蔽小球、SMALL 模式屏蔽大球）；手动模式的扳机来自 GP2.A。
+
+**手动瞄准按住 Y 复制自动参数**：手动路径下按住 Y 时改调 `turret.updateAutoAssist()`（= `update(allowFire=true, preload=true, ..., 扳机抑制)`），
+炮台按自动瞄准解算实时驱动，俯仰/转速采用**发射解算值**（不按 `preSpeedMax` 钳制），扳机恒关；
+`TeleOpMainBase` 每帧把 `shooterBig/small.getTargetPitch()/getTargetSpeed()` 同步为手动目标。
+松开 Y 后不再同步：俯仰/转速原样保持，平转由 `updateManual` 以实测角重新初始化（停在当前自动指向），
+直到操作手再推摇杆或按方向键步进。解算无效（无定位 / 平转超限）时 `Turret.isAutoAimReady() = false`，保留原手动目标。
+按住 Y 期间 GP2.A 不发射、送球联动也不动作；松开后 A 恢复为手动发射。
 
 **扳机武装（A 键）**：`TeleOpMainBase.fireArmed` 在**启动时**与**每次 B 切模式后**清零，只有 A 松开过一次才重新置位。原因：手动路径的扳机不带就绪门控（`Turret.updateManual` 直接 `setTrigger`），若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打/卡球）。遥测 `Fire armed (A re-press)` 显示当前状态。
 
@@ -718,6 +725,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | `Auto in no-shoot area` | 是否位于不可发射区 |
 | `Auto big/small fired` | 本帧是否**实际**释放扳机 |
 | `Auto big/small range / pitch / speed` | 解算射程、仰角、转速（**本帧解算值**，未经死区锁存） |
+| `Manual assist (Y)` | 手动模式是否正在按住 Y 复制自动参数（`COPY AUTO` / `idle`） |
 | `Manual yaw mode` / `Manual angle` / `Manual yaw target` | 手动模式、被维持量、本帧下发目标 |
 | `<设备名> ...` | 各发射器的飞轮目标/实测/误差、`Fire ready`、电流、母线电压 |
 
