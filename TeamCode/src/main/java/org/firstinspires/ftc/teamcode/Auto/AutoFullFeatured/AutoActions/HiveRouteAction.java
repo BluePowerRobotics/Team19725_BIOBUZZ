@@ -96,9 +96,8 @@ public abstract class HiveRouteAction implements Action {
      * 继续执行原轨迹直到出禁区为止。
      *
      * <p>默认 6.0 in ≈ 15 cm（约 0.7 个底盘半长），短于这个距离机器难以
-     * 在运动学上有意义地改出禁区。可 Dashboard {@code @Config} 实时调。
+     * 在运动学上有意义地改出禁区。可 Dashboard 实时调（类已 @Config）。
      */
-    @Config
     public static double rerouteMinDangerousLenIn = 6.0;
 
     private boolean computeBlocked(Pose2d current) {
@@ -187,11 +186,25 @@ public abstract class HiveRouteAction implements Action {
         packet.put("HiveRoute final heading(deg)", Math.toDegrees(finalPose.heading.toDouble()));
 
         // === 运行时 route blocked → 自动改道 ===
-        // 策略：先试「另一侧外车道」throughHive=false；反侧也 blocked 才 throughHive=true
+        // 策略：
+        //   1. blocked=true，但剩余危险段长度 < rerouteMinDangerousLenIn → 不改道，继续执行原轨迹
+        //      （机器已在禁区内深处，短距离内改道运动学上不可能）
+        //   2. 剩余危险段长度 ≥ 阈值 → 先试「另一侧外车道」throughHive=false
+        //   3. 反侧也 blocked → 才 throughHive=true
         if (!rerouted && !throughHive) {
             Pose2d current = RobotPosition.getInstance().getPose2d();
             if (computeBlocked(current)) {
-                if (!triedOppositeSide) {
+                double dangerousLen = HiveRoutePlanner.remainingDangerousLength(
+                        teamColor, current, finalPose, false, -1);
+                packet.put("HiveRoute dangerousLen(in)", Math.round(dangerousLen * 10) / 10.0);
+                packet.put("HiveRoute rerouteMin(in)", rerouteMinDangerousLenIn);
+
+                if (dangerousLen < rerouteMinDangerousLenIn) {
+                    // 剩余危险段很短 → 不改道，让机器继续走完
+                    packet.put("HiveRoute", "BLOCKED but continue (dangerousLen="
+                            + Math.round(dangerousLen * 10) / 10.0 + " in)");
+                    rerouted = true; // 不再重复判定
+                } else if (!triedOppositeSide) {
                     // === 先尝试另一侧外车道 ===
                     int oppSide = HiveRoutePlanner.otherAroundSide(teamColor, current, finalPose);
                     List<Pose2d> oppWps = HiveRoutePlanner.waypoints(teamColor, current, finalPose, false, oppSide);

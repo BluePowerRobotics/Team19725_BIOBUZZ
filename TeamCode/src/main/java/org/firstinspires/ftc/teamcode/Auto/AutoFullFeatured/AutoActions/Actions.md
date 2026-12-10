@@ -169,7 +169,7 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 |---|------|------|------|
 | 1 | **最短侧绕行自动选择** | `HiveRoutePlanner.shortestAroundSide(team, start, finalPose)` 分别估算左右两侧绕行总长度，选较短的一侧 | 起点在 x 负侧、终点也在 x 负侧时，不再硬选 startSide 所在侧，可能切到另一侧绕开 Hive 更短 |
 | 2 | **绕角弧线插值** | `HiveRoutePlanner.addCornerArcs(wps, radius)` 检测所有转角 ≥30° 的 sharp corner，插入 3 个以 corner 为圆心的圆弧 waypoints | 90° 车道切换处的转弯变成平滑外凸圆弧，轨迹曲率受限、无贴角风险 |
-| 3 | **运行时 blocked → 分级改道**（先反侧外车道 → 再 throughHive） | `HiveRouteAction.run()` 每帧用几何判定：`HiveRoutePlanner.isRouteBlocked()` 检查外车道路径逐点到 Hive 禁线距离是否 < `chassisHalfWidthIn + hiveAvoidClearanceIn`；blocked 时 **先试另一侧外车道** `HiveRoutePlanner.otherAroundSide()` + `waypoints(..., forcedSide)`，反侧也 blocked 才 `throughHive=true` | 外车道路径擦过禁线时优先保持绕 Hive 外，两侧都不行才切 Hive 底部 |
+| 3 | **运行时 blocked → 分级改道**（先反侧外车道 → 再 throughHive） | `HiveRouteAction.run()` 每帧用几何判定；blocked 时先用 `HiveRoutePlanner.remainingDangerousLength()` 估算「剩余危险段长度」。若 `dangerousLen < rerouteMinDangerousLenIn`（默认 6 in）→ 不改道（机器已在禁区深处）；否则先试另一侧外车道，反侧也 blocked 才 throughHive=true | 机器已在禁区内时不盲目改道；禁区还长时优先保持绕 Hive 外，两侧都不行才走底部 |
 
 **绕角弧线参数**：`cornerArcRadius = 底盘半对角 + hiveAvoidClearanceIn + 4.0`（≈ 18.3 in）。
 圆弧方向由 cross(v_in, v_out) 决定——**始终插入在转角外侧（远离障碍物的方向）**。
@@ -185,22 +185,31 @@ blocked = 外车道路径 waypoints 上每 4 in 采样点 p
 **分级改道链路**（blocked=true 时）：
 ```
 blocked=true
- ├─ 先试反侧外车道：
+ ├─ 计算 dangerousLen = remainingDangerousLength(team, current, final, throughHive=false)
+ │   （沿剩余外车道路径逐点采样，统计到禁线距离 < threshold 的段长总和）
+ │
+ ├─ dangerousLen < rerouteMinDangerousLenIn (默认 6 in)？
+ │   YES → 不改道，让机器继续走完当前轨迹（机器已在禁区深处，短距离内改道无意义）
+ │
+ ├─ NO：先试反侧外车道：
  │     oppositeSide = otherAroundSide(team, current, final)
  │     oppWps = waypoints(team, current, final, throughHive=false, forcedSide=oppositeSide)
  │     oppBlocked = isPathTooCloseToForbiddenLine(team, oppWps, threshold)
  │     ├─ oppBlocked=false → rebuildTrajectory(oppWps)     ← 优先！保持绕 Hive 外
  │     └─ oppBlocked=true  → 走 throughHive=true ↓
+ │
  └─ switchToThroughHive(): waypoints(..., true) → rebuildTrajectory
 ```
 
 物理含义：若沿某侧外车道行驶时机器半宽 + 安全间隙不能被禁线满足 →
-先看反侧外车道是否可行（距离虽稍远但禁线距离够），可行就换反侧；两侧都不行才走 Hive 底部。
+先看剩余危险段还有多长。很短（< 6 in）说明机器已在禁区深处，盲目改道只会让它反复穿越禁线 → **继续执行原轨迹**。足够长 → 先试反侧外车道是否可行，可行就换；两侧都不行才走 Hive 底部。
 
-**启用 / 禁用**：
-- `HiveRouteAction.useGeometryBlockedCheck = true`（默认启用）
-- 要关闭几何判定：`useGeometryBlockedCheck = false`
-- 要叠加 sensor / teammate 判定：`blockedRoutePredicate = pose -> sensorReading() < THRESHOLD`（两者 OR 合并）
+**Dashboard 可调参数**（`HiveRouteAction` 类已 `@Config`）：
+| 字段 | 默认 | 含义 |
+|------|------|------|
+| `useGeometryBlockedCheck` | `true` | 启用几何 blocked 判定 |
+| `rerouteMinDangerousLenIn` | `6.0` in | 触发改道所需的剩余危险段最小长度 |
+| `blockedRoutePredicate` | `pose -> false` | 可选外部判定（与几何判定 OR 合并） |
 
 ## 6. GoToUnvisitedEatPointViaHiveAction
 
