@@ -439,11 +439,6 @@ public class Turret {
         return effectiveAimMode;
     }
 
-    /** 直接设定瞄准模式（自动程序 Action 在进入时设为 SMALL、结束时恢复） */
-    public void setAimMode(AimMode mode) {
-        this.aimMode = mode;
-    }
-
     /** 循环切换瞄准模式：BOTH → BIG → SMALL → BOTH（自动瞄准时由操作手触发） */
     public void cycleAimMode() {
         switch (aimMode) {

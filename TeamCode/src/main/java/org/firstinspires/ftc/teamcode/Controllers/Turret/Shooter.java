@@ -323,8 +323,22 @@ public class Shooter {
         public double triggerOffPos = 0.0;
 
         // ---- 就绪判据 ----
-        /** 俯仰舵机动作时间 (秒)：目标变更后经过该时间即视为到位（转速判据在 {@link FlywheelCalculator#isSettled()}） */
+        /** 俯仰舵机动作时间 (秒)：目标变更后经过该时间即视为到位（转速判据见 {@link #fireSettleFrac}） */
         public double pitchSettleTime = 0.25;
+
+        /**
+         * 释放扳机的转速到位误差带比例（放宽版）。
+         *
+         * <p>控制侧的到位判据用 {@link FlywheelParams#settleFrac}（0.02），但那个误差带同时
+         * 是<b>积分门限、电压冻结窗口、速度滤波拐点</b>的基准，放宽它会连带改变控制律。
+         * 这里单独开一个只影响「是否允许释放扳机」的误差带比例：
+         * {@code fireBand = max(fireSettleFrac·|ω*|, 2·quantStep)}，连续
+         * {@link FlywheelParams#settleFrames} 帧落在带内即认为转速到位。
+         *
+         * <p>默认 0.05（±5%），比控制侧 0.02 更宽松，用于应对发射瞬间飞轮掉速导致的
+         * 「迟迟不判到位、扳机不放」问题。设回 0.02 即退回与控制侧同带。
+         */
+        public double fireSettleFrac = 0.05;
 
         /**
          * 是否启用<b>飞轮掉速应对模式</b>（{@link FlywheelDropParams}）。
@@ -440,6 +454,8 @@ public class Shooter {
     private double lastPitchCommand = Double.NaN;
     /** 俯仰目标最近一次变更的时刻 (秒) */
     private double pitchCommandTime = 0;
+    /** 释放扳机判据的连续达标帧数（误差带用 {@link Params#fireSettleFrac}，帧数沿用飞轮 settleFrames） */
+    private int fireSettleCount = 0;
 
     /** 最近一次下发的占空比（供遥测） */
     private double power = 0;
@@ -532,6 +548,18 @@ public class Shooter {
         cachedVelocity = motor.getVelocity();
         cachedCurrent = motor.getCurrent(CurrentUnit.AMPS);
         cachedBusVoltage = scanBusVoltage();
+
+        // 释放扳机的转速就绪判据（放宽误差带）：只用 fireSettleFrac（比控制侧 settleFrac 松），
+        // 帧数沿用飞轮 settleFrames。与控制侧的积分门/电压冻结/滤波拐点解耦，不影响控制律。
+        double fireBand = Math.max(params.fireSettleFrac * Math.abs(targetSpeed), 2.0 * fw.quantStep);
+        if (targetSpeed > 0 && Math.abs(targetSpeed - cachedVelocity) <= fireBand) {
+            if (fireSettleCount < fw.settleFrames) {
+                fireSettleCount++;
+            }
+        } else {
+            fireSettleCount = 0;
+        }
+
         power = calculator.calculate(targetSpeed, cachedVelocity, cachedBusVoltage);
         motor.setPower(power);
 
@@ -678,17 +706,19 @@ public class Shooter {
         triggerServo.setPosition(params.triggerOffPos);
         motor.setPower(0);
         power = 0;
+        fireSettleCount = 0;
         calculator.reset(cachedVelocity);
     }
 
     // ==================== 读取 ====================
 
     /**
-     * @return 飞轮转速与俯仰机构是否均已到位。飞轮需进入稳态带（{@link FlywheelCalculator#isSettled()}）
-     *         且目标非零，俯仰舵机以动作时间近似判断。
+     * @return 飞轮转速与俯仰机构是否均已到位。飞轮需在放宽误差带
+     *         {@code max(Params#fireSettleFrac·|ω*|, 2·quantStep)} 内连续
+     *         {@link FlywheelParams#settleFrames} 帧且目标非零，俯仰舵机以动作时间近似判断。
      */
     public boolean isReady() {
-        boolean speedReady = targetSpeed > 0 && calculator.isSettled();
+        boolean speedReady = targetSpeed > 0 && fireSettleCount >= fw().settleFrames;
         boolean pitchReady = seconds() - pitchCommandTime >= params.pitchSettleTime;
         return speedReady && pitchReady;
     }
