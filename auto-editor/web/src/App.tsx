@@ -26,7 +26,6 @@ import Palette from './components/Palette/Palette';
 import Timeline from './components/Timeline/Timeline';
 import Inspector from './components/Inspector/Inspector';
 
-/** 顶栏模式按钮文案 */
 export default function App(): ReactElement {
   const { program, issues, durationMs, state, registry, setPaletteAction, setClickToAdd, addNode, undo, redo } =
     useEditor();

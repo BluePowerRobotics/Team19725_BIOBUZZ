@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   本地静态预览 web/dist（没有机器人时看效果用）。
   默认端口 5273，避免和 DSH Web GUI(3080) / dashboard(8000) / 机器人(8081) 冲突。

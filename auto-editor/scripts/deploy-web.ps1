@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   把 auto-editor/web/dist 拷到 TeamCode/src/main/assets/auto/
   这样机器人上的 8080/auto 就能直接打开界面。

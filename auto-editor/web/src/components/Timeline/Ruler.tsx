@@ -10,8 +10,12 @@ import { Fragment, type ReactElement } from 'react';
 import { AUTONOMOUS_DURATION_MS } from '../../model/ir';
 import { RULER_HEIGHT } from '../../model/timeline';
 
-/** 一个标签至少需要的横向像素，不够就隔一秒标一个 */
-const MIN_LABEL_PX = 34;
+/**
+ * 一个标签至少需要的横向像素，不够就隔一秒标一个。
+ * 标签最长形如「30s」（约 18px @9px 字号），留 22px 即可保证默认缩放
+ * （0.03 px/ms → 1000ms = 30px）仍是「0s/1s/…/30s」逐秒标注。
+ */
+const MIN_LABEL_PX = 22;
 
 /** 次刻度之间的最小像素间距 */
 const MIN_TICK_PX = 6;

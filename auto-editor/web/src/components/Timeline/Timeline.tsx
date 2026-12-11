@@ -471,9 +471,7 @@ export default function Timeline({ className }: TimelineProps): ReactElement {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     const p = contentPoint(e.clientX, e.clientY);
-    const hit = hitTest(layout, p);
     setDropHint({ lane, ms: clampMs(p.x / pxPerMs) });
-    void hit;
   };
 
   const handleDrop = (lane: Lane, e: ReactDragEvent<HTMLDivElement>): void => {

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   构建 AutoEditor 前端到 auto-editor/web/dist
   用法: pwsh -File auto-editor/scripts/build-web.ps1

@@ -208,7 +208,9 @@ pre {
 
 .editor-center {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 0.72fr);
+  /* 上排时间轴按内容高度（3 泳道 + 标尺 + 工具条 + 余量条 ≈ 320px），
+     下排场地吃满剩余空间——否则时间轴下方会留一大片空白。 */
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 1px;
   min-width: 0;
   min-height: 0;
@@ -636,4 +638,12 @@ pre {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* 时间轴按内容高度收缩，场地吃满剩余空间（避免时间轴下方大片空白 + 场地被压扁） */
+.editor-center > .panel-auto-h {
+  min-height: 0;
+}
+.tl-root--fit .tl-body {
+  min-height: 216px;
 }
