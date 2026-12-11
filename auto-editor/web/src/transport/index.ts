@@ -39,6 +39,7 @@ export {
   DEFAULT_WS_PORT,
 } from './wsTransport';
 export type { WsTransportOptions } from './wsTransport';
+export { WS_NAMESPACE, decodeServerFrame, encodeClientFrame } from './wsCodec';
 
 /**
  * 默认该用哪种传输。

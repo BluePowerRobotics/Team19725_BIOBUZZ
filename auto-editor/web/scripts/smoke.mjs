@@ -26,6 +26,7 @@ esbuild.buildSync({
     'src/model/fieldGeometry.ts',
     'src/model/timeline.ts',
     'src/transport/mockData.ts',
+    'src/transport/wsCodec.ts',
     'src/components/Field/FieldRenderer.ts',
   ],
   bundle: true,
@@ -39,6 +40,7 @@ esbuild.buildSync({
 const geo = await import(`../${OUT}/model/fieldGeometry.js`);
 const timeline = await import(`../${OUT}/model/timeline.js`);
 const mockData = await import(`../${OUT}/transport/mockData.js`);
+const codec = await import(`../${OUT}/transport/wsCodec.js`);
 const renderer = await import(`../${OUT}/components/Field/FieldRenderer.js`);
 
 let pass = 0;
@@ -257,6 +259,149 @@ check('sampleTrace 越界钳制到末点', close(beyond.x, trace[trace.length - 
 
 // 单调性：x/y 不应出现 NaN
 check('整个 trace 无 NaN', trace.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.heading)));
+
+// ---------------------------------------------------------------- 线上帧编解码
+console.log('\n[wsCodec]');
+
+check('WS_NAMESPACE === "auto-editor"', codec.WS_NAMESPACE === 'auto-editor', codec.WS_NAMESPACE);
+
+// --- 编码：必须是 SDK 的 {namespace,type,payload} 信封，payload 是字符串
+{
+  const wire = codec.encodeClientFrame({ type: 'program.load', name: 'main' });
+  check('encode 产出字符串', typeof wire === 'string');
+  let env = null;
+  try {
+    env = JSON.parse(wire);
+  } catch (err) {
+    check('encode 结果是合法 JSON', false, String(err));
+  }
+  if (env !== null) {
+    check('encode 后 namespace === "auto-editor"', env.namespace === 'auto-editor', env.namespace);
+    check('encode 后 type === "program.load"', env.type === 'program.load', env.type);
+    check('encode 后 payload 是字符串（不是对象）', typeof env.payload === 'string', typeof env.payload);
+    let body = null;
+    try {
+      body = JSON.parse(env.payload);
+    } catch (err) {
+      check('encode 的 payload 能 JSON.parse', false, String(err));
+    }
+    if (body !== null) {
+      check('encode 的 payload.name === "main"', body.name === 'main', body.name);
+      check('encode 的 payload 里没有 type（在信封上）', body.type === undefined, JSON.stringify(body));
+    }
+  }
+}
+
+// rid 必须保留在业务 JSON 里
+{
+  const wire = codec.encodeClientFrame({ type: 'registry.get', rid: 'r1' });
+  const env = JSON.parse(wire);
+  const body = JSON.parse(env.payload);
+  check('encode 保留 rid', body.rid === 'r1', JSON.stringify(body));
+  check('encode 无 rid 时不写 rid 字段', JSON.parse(JSON.parse(codec.encodeClientFrame({ type: 'hello' })).payload).rid === undefined);
+}
+
+// --- 解码：明文 payload 信封
+{
+  const m = codec.decodeServerFrame('{"namespace":"auto-editor","type":"telemetry","payload":"{\\"x\\":1,\\"type\\":\\"telemetry\\"}"}');
+  check('decode 明文信封不为 null', m !== null);
+  check('decode 明文信封拿到 x===1', m !== null && m.x === 1, m === null ? 'null' : JSON.stringify(m));
+  check('decode 明文信封 type==="telemetry"', m !== null && m.type === 'telemetry', m === null ? 'null' : m.type);
+}
+
+// 服务端真实帧（无 rid）：业务 JSON 本体
+{
+  const m = codec.decodeServerFrame(
+    '{"namespace":"auto-editor","type":"welcome","payload":"{\\"robot\\":\\"biobuzz\\",\\"version\\":\\"1\\",\\"proto\\":1,\\"hasProgram\\":false}"}',
+  );
+  check(
+    'decode welcome 拿到 robot/proto/hasProgram',
+    m !== null && m.robot === 'biobuzz' && m.proto === 1 && m.hasProgram === false,
+    m === null ? 'null' : JSON.stringify(m),
+  );
+}
+
+// --- 解码：Base64 payload 变体（SDK javadoc 声称的形态）
+{
+  const inner = JSON.stringify({ x: 42, y: -7, state: 'RUNNING', type: 'telemetry' });
+  const b64 = Buffer.from(inner, 'utf8').toString('base64');
+  const frame = JSON.stringify({ namespace: 'auto-editor', type: 'telemetry', payload: b64 });
+  const m = codec.decodeServerFrame(frame);
+  check('decode Base64 变体不为 null', m !== null, frame);
+  check('decode Base64 变体拿到 x===42', m !== null && m.x === 42, m === null ? 'null' : JSON.stringify(m));
+  check('decode Base64 变体拿到 state', m !== null && m.state === 'RUNNING', m === null ? 'null' : String(m.state));
+  check('decode Base64 变体 type 用信封上的', m !== null && m.type === 'telemetry');
+}
+
+// Base64 里带中文（UTF-8 多字节）也不能乱码
+{
+  const inner = JSON.stringify({ message: '程序不存在', type: 'error' });
+  const b64 = Buffer.from(inner, 'utf8').toString('base64');
+  const m = codec.decodeServerFrame(JSON.stringify({ namespace: 'auto-editor', type: 'error', payload: b64 }));
+  check('decode Base64 中文 payload', m !== null && m.message === '程序不存在', m === null ? 'null' : String(m.message));
+}
+
+// payload 直接是对象（不走字符串）也要吃
+{
+  const m = codec.decodeServerFrame('{"namespace":"auto-editor","type":"telemetry","payload":{"x":5}}');
+  check('decode payload 为对象', m !== null && m.x === 5 && m.type === 'telemetry', m === null ? 'null' : JSON.stringify(m));
+}
+
+// --- 解码：扁平帧（兼容 mock / 未来改协议）
+{
+  const m = codec.decodeServerFrame('{"type":"welcome","robot":"biobuzz","proto":1}');
+  check('decode 扁平帧不为 null', m !== null);
+  check('decode 扁平帧 robot==="biobuzz"', m !== null && m.robot === 'biobuzz', m === null ? 'null' : String(m.robot));
+  check('decode 扁平帧 proto===1', m !== null && m.proto === 1);
+}
+
+// --- 解码：服务端带 rid 的信封 {"rid":"7","payload":{}}
+{
+  const m = codec.decodeServerFrame('{"namespace":"auto-editor","type":"registry","payload":"{\\"rid\\":\\"7\\",\\"payload\\":{}}"}');
+  check('decode rid 信封不为 null', m !== null);
+  check('decode rid 信封 rid==="7"', m !== null && m.rid === '7', m === null ? 'null' : String(m.rid));
+  check('decode rid 信封 type 用信封上的', m !== null && m.type === 'registry', m === null ? 'null' : String(m.type));
+}
+
+// rid 信封里带真实业务字段
+{
+  const m = codec.decodeServerFrame(
+    '{"namespace":"auto-editor","type":"program.loaded","payload":"{\\"rid\\":\\"9\\",\\"payload\\":{\\"name\\":\\"main\\"}}"}',
+  );
+  check(
+    'decode rid 信封展开内层业务字段',
+    m !== null && m.rid === '9' && m.name === 'main' && m.type === 'program.loaded',
+    m === null ? 'null' : JSON.stringify(m),
+  );
+}
+
+// rid 信封里的内层 payload 是 Base64
+{
+  const inner = Buffer.from(JSON.stringify({ name: 'b64main' }), 'utf8').toString('base64');
+  const m = codec.decodeServerFrame(
+    JSON.stringify({ namespace: 'auto-editor', type: 'program.loaded', payload: JSON.stringify({ rid: '3', payload: inner }) }),
+  );
+  check('decode rid + Base64 内层', m !== null && m.rid === '3' && m.name === 'b64main', m === null ? 'null' : JSON.stringify(m));
+}
+
+// --- 垃圾输入：一律 null，绝不抛
+for (const junk of ['not json', '[]', 'null', '', '{}', '{"x":1}', '{"namespace":"auto-editor","type":"telemetry","payload":"%%%not-base64%%%"}']) {
+  let threw = false;
+  let out;
+  try {
+    out = codec.decodeServerFrame(junk);
+  } catch (err) {
+    threw = true;
+    check(`decode(${JSON.stringify(junk)}) 不抛`, false, String(err));
+  }
+  if (!threw) check(`decode(${JSON.stringify(junk)}) 返回 null`, out === null, out === null ? '' : JSON.stringify(out));
+}
+
+// 无 namespace 但带 payload 的帧（宽容处理）
+{
+  const m = codec.decodeServerFrame('{"type":"telemetry","payload":"{\\"x\\":9}"}');
+  check('decode 无 namespace 的 payload 信封', m !== null && m.x === 9 && m.type === 'telemetry', m === null ? 'null' : JSON.stringify(m));
+}
 
 // ---------------------------------------------------------------- 结果
 console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);

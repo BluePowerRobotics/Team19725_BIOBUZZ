@@ -11,7 +11,8 @@
  */
 
 import { Emitter, type MessageHandler, type StatusHandler, type Transport, type TransportStatus } from './Transport';
-import { asServerMessage, type ClientMessage, type ServerMessage } from './types';
+import { decodeServerFrame, encodeClientFrame } from './wsCodec';
+import type { ClientMessage, ServerMessage } from './types';
 
 /** 机器人端默认端口（CONTRACT §3） */
 export const DEFAULT_WS_PORT = 8081;
@@ -184,7 +185,7 @@ export class WsTransport implements Transport {
     const socket = this.socket;
     if (socket === null) return;
     try {
-      socket.send(JSON.stringify(msg));
+      socket.send(encodeClientFrame(msg));
     } catch (err) {
       console.warn('[ws] 发送失败', msg.type, err);
     }
@@ -195,16 +196,9 @@ export class WsTransport implements Transport {
       console.warn('[ws] 收到非文本帧，已忽略');
       return;
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(data);
-    } catch {
-      console.warn('[ws] 收到非 JSON 文本，已忽略');
-      return;
-    }
-    const msg = asServerMessage(parsed);
+    const msg = decodeServerFrame(data);
     if (msg === null) {
-      console.warn('[ws] 消息缺少 type，已忽略');
+      console.warn('[ws] 无法解析的帧，已忽略');
       return;
     }
     this.messages.emit(msg);
