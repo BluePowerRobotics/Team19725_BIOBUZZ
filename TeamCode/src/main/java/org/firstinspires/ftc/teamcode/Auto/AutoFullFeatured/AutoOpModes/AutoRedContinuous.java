@@ -130,11 +130,7 @@ public class AutoRedContinuous extends LinearOpMode {
         // 首个周期：单条轨迹完成取球+吃球+移动+瞄准发射
         // ===== 开局先发射 START_SHOTS 发（waitForStart 期间可用 gamepad1.X 关闭）=====
         if (startShoot) {
-            List<Action> startShotActions = new ArrayList<>();
-            for (int i = 0; i < START_SHOTS; i++) {
-                startShotActions.add(new AutoAimAction(drive, turret));
-            }
-            actionRunner.add(new SequentialAction(startShotActions));
+            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
         }
 
         actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turret, currentGoal()));
@@ -163,8 +159,7 @@ public class AutoRedContinuous extends LinearOpMode {
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(
-                        drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
             } else if (conflict == null) {
                 zoneEscapeActive = false;
             }

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import androidx.annotation.NonNull;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -162,14 +164,15 @@ public class ContinuousRouteAction implements Action {
                     EatPointTracker.markVisited(eatIndex);
                 }));
 
-        Action leg2 = buildLeg(drive, eatTarget,
-                HiveRoutePlanner.waypoints(teamColor, eatTarget, shootTarget, secondLegThroughHive));
+        Action leg2 = new ApproachPreloadAction(buildLeg(drive, eatTarget,
+                HiveRoutePlanner.waypoints(teamColor, eatTarget, shootTarget, secondLegThroughHive)),
+                turret, shootTarget);
 
         Action route = new SequentialAction(leg1, eat, leg2);
         if (includeAim) {
             // 到达发射区后先检查抬升侧：不在抬升侧则自动改去另一发射区域再瞄准发射
             route = new SequentialAction(route,
-                    new LiftedSideAimShootAction(teamColor, drive, turret, false, secondLegThroughHive));
+                    new LiftedSideAimShootAction(teamColor, drive, turret, sweeper, false, secondLegThroughHive));
         }
         return route;
     }

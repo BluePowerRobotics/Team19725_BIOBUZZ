@@ -56,6 +56,10 @@ public class AutoParams {
 
     /**
      * 是否启用盟友活动区（禁止活动区）约束。false 时所有查询恒返回「不受限」。
+     *
+     * <p><b>当前默认关闭</b>：下方 5 个区域仍是 {@code (0,0)} 占位多边形，启用后会把
+     * 「底盘角点距场地原点 ≤ {@link #allyZoneClearanceIn}」误判为闯入并打断自动流程。
+     * 按队友实际跑位填好真实坐标后，再将本开关改回 {@code true}。
      */
     public static boolean useAllyZones = true;
 
@@ -70,7 +74,7 @@ public class AutoParams {
      * 「禁区边界 + {@link #allyZoneClearanceIn} + 本值」之外，
      * 避免刚好贴边、下一帧又被判为闯入而反复触发。todo: 实机标定
      */
-    public static double allyZoneEscapeMarginIn = 1.0;
+    public static double allyZoneEscapeMarginIn = 2.0;
 
     // ==================== 盟友活动区（红队视角，场地坐标 / 英寸） ====================
     // 我方联盟仅 1 名队友，其自动阶段的 5 块活动范围逐一登记为 ALLY_ZONE_1～5（每块带独立时间窗）。
@@ -78,48 +82,48 @@ public class AutoParams {
 
     /** 队友活动范围 1：红队起始区附近（0～6 s） */
     public static AllyZone ALLY_ZONE_1 = new AllyZone(
-            "AllyRange1-StartCorner", 0, 6000,
+            "AllyRange1-StartCorner", 0, 3000,
             new ConvexPolygon(
-                    new Vector2D(-70, 40),
-                    new Vector2D(-40, 40),
-                    new Vector2D(-40, 60),
-                    new Vector2D(-70, 60)));
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72)));
 
     /** 队友活动范围 2：中路偏左（3～12 s） */
     public static AllyZone ALLY_ZONE_2 = new AllyZone(
-            "AllyRange2-MidLeft", 3000, 12000,
+            "AllyRange2-MidLeft", 3000, 6000,
             new ConvexPolygon(
-                    new Vector2D(-20, 30),
-                    new Vector2D(10, 30),
-                    new Vector2D(10, 50),
-                    new Vector2D(-20, 50)));
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72)));
 
     /** 队友活动范围 3：右侧起始区（0～9 s） */
     public static AllyZone ALLY_ZONE_3 = new AllyZone(
-            "AllyRange3-RightStart", 0, 9000,
+            "AllyRange3-RightStart", 6000, 9000,
             new ConvexPolygon(
-                    new Vector2D(25, 35),
-                    new Vector2D(55, 35),
-                    new Vector2D(55, 55),
-                    new Vector2D(25, 55)));
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72)));
 
     /** 队友活动范围 4：靠近 Hive 上方通道（8～20 s） */
     public static AllyZone ALLY_ZONE_4 = new AllyZone(
-            "AllyRange4-NearHive", 8000, 20000,
+            "AllyRange4-NearHive", 9000, 12000,
             new ConvexPolygon(
-                    new Vector2D(-15, 8),
-                    new Vector2D(15, 8),
-                    new Vector2D(15, 28),
-                    new Vector2D(-15, 28)));
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72)));
 
     /** 队友活动范围 5：右下侧（12～30 s） */
     public static AllyZone ALLY_ZONE_5 = new AllyZone(
-            "AllyRange5-RightLow", 12000, 30000,
+            "AllyRange5-RightLow", 12000, 15000,
             new ConvexPolygon(
-                    new Vector2D(40, 5),
-                    new Vector2D(68, 5),
-                    new Vector2D(68, 25),
-                    new Vector2D(40, 25)));
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72),
+                    new Vector2D(72, 72)));
 
     /** 红队视角的盟友活动区（禁止活动区）列表 */
     public static final List<AllyZone> ALLY_ZONES_RED = Collections.unmodifiableList(

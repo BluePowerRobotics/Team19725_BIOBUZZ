@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoRoutine;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -16,6 +18,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.HiveRout
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
+import org.firstinspires.ftc.teamcode.Parameter.AutoParams;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
@@ -76,6 +79,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
     private RoutineState currentState = RoutineState.TO_SHOOT_1;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
+    /** 是否正在执行禁区脱困（脱困期间不投递常规动作） */
+    private boolean zoneEscapeActive = false;
     private int round = 1;
 
     @Override
@@ -119,7 +124,20 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                 startParking();
             }
 
-            if (!actionRunner.isBusy()) {
+            // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
+            Pose2d guardPose = RobotPosition.getInstance().getPose2d();
+            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+                    ? null
+                    : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
+            if (conflict != null && !zoneEscapeActive) {
+                zoneEscapeActive = true;
+                actionRunner.clear();
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
+                        RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));
+            } else if (conflict == null) {
+                zoneEscapeActive = false;
+            }
+            if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (currentState) {
                     case TO_SHOOT_1:
                         if (startShoot) {
@@ -138,8 +156,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                     case AIM_SHOOT_1:
                         sweeper.raiseShovelIfNotUp();
                         if (shotsFired < START_SHOTS) {
-                            actionRunner.add(new AutoAimAction(drive, turret));
-                            shotsFired++;
+                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                            shotsFired = START_SHOTS;
                         } else {
                             round = 1;
                             currentState = RoutineState.TO_EAT;
@@ -160,7 +178,7 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
 
                     case AIM:
                         sweeper.raiseShovelIfNotUp();
-                        actionRunner.add(new AutoAimAction(drive, turret));
+                        actionRunner.add(new AutoAimAction(drive, turret, sweeper));
                         if (round == 1) {
                             round = 2;
                             currentState = RoutineState.TO_EAT;
@@ -193,7 +211,7 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                         if (plannedAreaIndex == correctAreaIndex) {
                             ConvexPolygon plannedArea = toFirst ? HypParams.ShootFirstAreaBlue : HypParams.ShootSecondAreaBlue;
                             Pose2d shootPose = fixedShootPose(plannedArea);
-                            actionRunner.add(new RoutineMoveAction(teamColor, shootPose, null));
+                            actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turret, shootPose));
                         } else {
                             actionRunner.add(new GoToNearestShootAreaViaHiveAction(
                                     teamColor, hiveAlignedGoal, correctAreaIndex, sweeper));
@@ -285,7 +303,7 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
 
     private void startParking() {
         actionRunner.clear();
-        actionRunner.add(new GoToStopPose(drive, stopPose));
+        actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }

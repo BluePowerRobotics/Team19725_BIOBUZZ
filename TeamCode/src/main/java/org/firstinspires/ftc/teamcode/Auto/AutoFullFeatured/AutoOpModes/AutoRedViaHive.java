@@ -172,8 +172,7 @@ public class AutoRedViaHive extends LinearOpMode {
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(
-                        drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
             } else if (conflict == null) {
                 zoneEscapeActive = false;
             }
@@ -183,8 +182,8 @@ public class AutoRedViaHive extends LinearOpMode {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            actionRunner.add(new AutoAimAction(drive, turret));
-                            shotsFired++;
+                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                            shotsFired = START_SHOTS;
                         } else {
                             currentState = AutoState.TO_EAT_POINT;
                         }
@@ -219,14 +218,13 @@ public class AutoRedViaHive extends LinearOpMode {
                             toFirst = true;
                         }
                         int targetArea = toFirst ? GoToShootAreaAction.FIRST : GoToShootAreaAction.SECOND;
-                        actionRunner.add(new GoToShootAreaAction(
-                                teamColor, targetArea, currentGoal(), true));
+                        actionRunner.add(new GoToShootAreaAction(teamColor, targetArea, currentGoal(), true, turret));
                         currentState = AutoState.AIM_SHOOT;
                         break;
 
                     case AIM_SHOOT:
                         sweeper.raiseShovelIfNotUp();  // 到达发射位置后升起铲子（已升起则不改变）
-                        actionRunner.add(new AutoAimAction(drive, turret));
+                        actionRunner.add(new AutoAimAction(drive, turret, sweeper));
                         currentState = AutoState.CYCLE_END;
                         break;
 

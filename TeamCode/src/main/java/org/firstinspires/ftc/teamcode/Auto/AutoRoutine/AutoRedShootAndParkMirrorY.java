@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStop
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
+import org.firstinspires.ftc.teamcode.Parameter.AutoParams;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
@@ -54,6 +55,8 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
     private State state = State.IDLE;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
+    /** 是否正在执行禁区脱困（脱困期间不投递常规动作） */
+    private boolean zoneEscapeActive = false;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -93,17 +96,30 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
             // 剩 3s → 调度停靠
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(drive, stopPose));
+                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
                 parkScheduled = true;
                 state = State.PARKING;
             }
 
-            if (!actionRunner.isBusy()) {
+            // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
+            Pose2d guardPose = RobotPosition.getInstance().getPose2d();
+            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+                    ? null
+                    : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
+            if (conflict != null && !zoneEscapeActive) {
+                zoneEscapeActive = true;
+                actionRunner.clear();
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
+                        RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));
+            } else if (conflict == null) {
+                zoneEscapeActive = false;
+            }
+            if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (state) {
                     case IDLE:
                         if (doShoot && shotsFired < START_SHOTS && matchMs >= SHOOT_DELAY_MS) {
-                            actionRunner.add(new AutoAimAction(drive, turret));
-                            shotsFired++;
+                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                            shotsFired = START_SHOTS;
                             state = State.SHOOTING;
                         }
                         break;

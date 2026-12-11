@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import androidx.annotation.NonNull;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -134,12 +136,13 @@ public class AutoCycleAction implements Action {
                 shootTarget = HiveRouteAction.otherShootAreaTargetPose(teamColor, goal);
         }
         final Pose2d finalShootTarget = shootTarget;
-        steps.add(new DeferredAction(() -> buildLegToShootArea(finalShootTarget)));
+        steps.add(new DeferredAction(() -> new ApproachPreloadAction(
+                buildLegToShootArea(finalShootTarget), turret, finalShootTarget)));
 
         if (includeAim) {
             MecanumDrive drive = RobotPosition.getInstance().getDrive();
             // 到达发射区后先检查抬升侧：不在抬升侧则自动改去另一发射区域再瞄准发射
-            steps.add(new LiftedSideAimShootAction(teamColor, drive, turret, false, true));
+            steps.add(new LiftedSideAimShootAction(teamColor, drive, turret, sweeper, false, true));
         }
 
         return new SequentialAction(steps);

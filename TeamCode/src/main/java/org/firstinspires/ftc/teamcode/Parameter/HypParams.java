@@ -298,7 +298,7 @@ public class HypParams {
      * 停靠时机器人有 <b>1/3 底盘</b> 进入停靠区域的重叠比例。
      * 1/3 底盘长度（= 2/3 半长）需位于区域内，用于由区域反推目标停靠中心位姿。
      */
-    public static final double PARK_ENTER_RATIO = 1.0 / 3.0;
+    public static double PARK_ENTER_RATIO = 1.0 / 3.0;
 
     /**
      * 自动阶段总时长（单位：毫秒）

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import androidx.annotation.NonNull;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -159,12 +161,13 @@ public class ContinuousRouteAction implements Action {
                     EatPointTracker.markVisited(eatIndex);
                 }));
 
-        Action leg2 = buildLeg(drive, eatTarget,
-                HiveRoutePlanner.waypoints(teamColor, eatTarget, shootTarget, secondLegThroughHive));
+        Action leg2 = new ApproachPreloadAction(buildLeg(drive, eatTarget,
+                HiveRoutePlanner.waypoints(teamColor, eatTarget, shootTarget, secondLegThroughHive)),
+                turret, shootTarget);
 
         Action route = new SequentialAction(leg1, eat, leg2);
         if (includeAim) {
-            route = new SequentialAction(route, new AutoAimAction(drive, turret));
+            route = new SequentialAction(route, new AutoAimAction(drive, turret, sweeper));
         }
         return route;
     }

@@ -172,8 +172,7 @@ public class AutoBlueChassisAimViaHive extends LinearOpMode {
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(
-                        drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
             } else if (conflict == null) {
                 zoneEscapeActive = false;
             }
@@ -183,8 +182,8 @@ public class AutoBlueChassisAimViaHive extends LinearOpMode {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            actionRunner.add(new AutoTurretAimShootWithChassisAction(drive, turret));
-                            shotsFired++;
+                            actionRunner.add(AutoTurretAimShootWithChassisAction.opening(drive, turret, sweeper));
+                            shotsFired = START_SHOTS;
                         } else {
                             currentState = AutoState.TO_EAT_POINT;
                         }
@@ -214,7 +213,7 @@ public class AutoBlueChassisAimViaHive extends LinearOpMode {
                     case AIM_SHOOT:
                         sweeper.raiseShovelIfNotUp();  // 到达发射位置后升起铲子（已升起则不改变）
                         // 到达发射区后先检查抬升侧：不在抬升侧则改去另一发射区域再瞄准发射
-                        actionRunner.add(new LiftedSideAimShootAction(teamColor, drive, turret, true, true));
+                        actionRunner.add(new LiftedSideAimShootAction(teamColor, drive, turret, sweeper, true, true));
                         currentState = AutoState.CYCLE_END;
                         break;
 

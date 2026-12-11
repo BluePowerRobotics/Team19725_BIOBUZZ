@@ -178,25 +178,28 @@ public final class HiveRoutePlanner {
     }
 
     /**
-     * 绕角弧线半径（英寸）：底盘半对角 + 安全间隙 + 额外缓动余量。
+     * 绕角弧线半径（英寸）：在安全前提下取<b>最小</b>半径（半径越小，弧长越短、路径越接近最短）。
      *
      * <p>约束来源：
      * <ul>
-     *   <li>{@code throughHive=false}（外车道绕行）：弧线不能穿过 Hive 禁线
-     *       → min(raw, |outerLaneY| - |forbiddenLineY| - 0.5)，再留 0.5 in 余量</li>
-     *   <li>{@code throughHive=true}（经 Hive 底部）：转角在 Hive 内部，
-     *       不受禁线约束 → 仅用底盘约束 raw</li>
+     *   <li>{@code throughHive=true}（经 Hive 底部）：转角在 Hive 内部，不受禁线约束
+     *       → 仅需底盘外接约束 {@code 对角半长 + 安全间隙}，再加折线近似补偿；</li>
+     *   <li>{@code throughHive=false}（外车道绕行）：弧线不得切进「矩形外扩 keepOut」带。
+     *       车道顶点到矩形角的距离为 {@code √2·keepOut}，弧线最近点必须 ≥ {@code keepOut}
+     *       → {@code R ≤ (√2−1)·keepOut}（约 6.0 in，远小于原 16.5 in 的过度切角）。</li>
      * </ul>
-     *
-     * <p>raw = footprintDiagonalHalf + hiveAvoidClearanceIn + 2.0（≈ 14.28 in）。
      */
     public static double cornerArcRadius(TeamColor team, boolean throughHive) {
-        double raw = footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn + 2.0;
-        if (throughHive) return raw; // Hive 内部转角不受禁线约束
+        double keepOut = footprintDiagonalHalf() + HypParams.hiveAvoidClearanceIn;
+        // 0.25 in 仅用于补偿折线近似圆弧的弦高（步进 ≤15°）
+        double raw = keepOut + 0.25;
+        if (throughHive) {
+            return raw;
+        }
         double lineAbs = Math.abs(forbiddenLine(team)[0].getY());
-        double outerY = Math.abs(outerLaneY(team));
-        double laneToLineDist = outerY - lineAbs;
-        return Math.min(raw, Math.max(3.0, laneToLineDist - 0.5));
+        double laneToLineDist = Math.abs(outerLaneY(team)) - lineAbs;
+        double cornerCutLimit = (Math.sqrt(2.0) - 1.0) * keepOut;
+        return Math.max(2.0, Math.min(raw, Math.min(cornerCutLimit, laneToLineDist - 0.5)));
     }
 
     /**
@@ -262,6 +265,49 @@ public final class HiveRoutePlanner {
      * @param throughHive true=从 Hive 正下方通过；false=绕开 Hive
      * @return 途经点列表（末项为 {@code finalPose}，已去除相邻重复点）
      */
+    /**
+     * 起点 → 终点的<b>直线</b>是否已满足当前模式的避让约束（满足即可直连，无需车道绕行）。
+     *
+     * <p>判定标准与车道布置一致：
+     * <ul>
+     *   <li>任意模式下：整机（按半宽外扩）距 Hive 禁线 ≥ {@link HypParams#hiveAvoidClearanceIn}；</li>
+     *   <li>{@code throughHive=true}：允许沿直线从 Hive 正下方穿过，满足禁线约束即可；</li>
+     *   <li>{@code throughHive=false}：直线与 Hive 矩形需全程保持
+     *       {@code 外接对角半长 + 安全间隙} 的距离（等效于车道留出的 keepOut 带）。</li>
+     * </ul>
+     *
+     * <p>用途：让「本来就能直线到达」的移动走最短直线，而不是无条件绕到外侧车道。
+     */
+    public static boolean isDirectPathClear(TeamColor team, Pose2d start, Pose2d finalPose,
+                                           boolean throughHive) {
+        double clearance = HypParams.hiveAvoidClearanceIn;
+        List<Pose2d> segment = new ArrayList<>();
+        segment.add(start);
+        segment.add(finalPose);
+        if (isPathTooCloseToForbiddenLine(team, segment, HypParams.chassisHalfWidthIn + clearance)) {
+            return false;
+        }
+        if (throughHive) {
+            return true;
+        }
+        // 绕行模式：整段与 Hive 矩形保持 keepOut 距离（按 1 in 采样，航向无关）
+        double keepOut = footprintDiagonalHalf() + clearance;
+        ConvexPolygon rect = hiveRect(team);
+        double dx = finalPose.position.x - start.position.x;
+        double dy = finalPose.position.y - start.position.y;
+        int samples = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy)));
+        for (int i = 0; i <= samples; i++) {
+            double t = (double) i / samples;
+            double x = start.position.x + dx * t;
+            double y = start.position.y + dy * t;
+            Vector2D offset = rect.NearestVectorFrom(x, y); // 点在矩形内部时返回零向量
+            if (Math.hypot(offset.getX(), offset.getY()) < keepOut) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static List<Pose2d> waypoints(TeamColor team, Pose2d start, Pose2d finalPose, boolean throughHive) {
         return waypoints(team, start, finalPose, throughHive, 0); // side=0 → 自动选
     }
@@ -277,6 +323,13 @@ public final class HiveRoutePlanner {
         double hy = traverseY(team);
         double outerY = outerLaneY(team);
         double finalHeading = finalPose.heading.toDouble();
+
+        // ===== 最短路径优先：直线已满足避让约束 → 直接直连（单段直线，最短距离）=====
+        if (isDirectPathClear(team, start, finalPose, throughHive)) {
+            List<Pose2d> direct = new ArrayList<>();
+            direct.add(finalPose);
+            return direct;
+        }
 
         int startSide;
         if (throughHive) {
@@ -372,7 +425,6 @@ public final class HiveRoutePlanner {
             double ey = c.position.y + vBy * radius;
 
             // 在 arcStart 和 arcEnd 之间按圆弧均匀插值（以 c 为圆心，arcSign 决定方向）
-            int segments = 3; // 中间插入 1 个 + 首尾 = 3 个
             // 计算起始、终止角度（相对 corner）
             double startAngle = atan2(sy - c.position.y, sx - c.position.x);
             double endAngle = atan2(ey - c.position.y, ex - c.position.x);
@@ -381,6 +433,9 @@ public final class HiveRoutePlanner {
             if (arcSign * sweep < 0) {
                 sweep += arcSign * 2 * Math.PI;
             }
+
+            // 自适应分段：每段转角 ≤ 15°，弦高误差 ≤ 0.01·R，避免折线切进安全间隙
+            int segments = Math.max(3, (int) Math.ceil(Math.abs(sweep) / (Math.PI / 12.0)));
 
             for (int k = 1; k <= segments; k++) {
                 double t = (double) k / segments;

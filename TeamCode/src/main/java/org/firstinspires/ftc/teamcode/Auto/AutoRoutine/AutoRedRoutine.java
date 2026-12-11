@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoRoutine;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -14,6 +16,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStop
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
+import org.firstinspires.ftc.teamcode.Parameter.AutoParams;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
@@ -89,6 +92,8 @@ public class AutoRedRoutine extends LinearOpMode {
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
+    /** 是否正在执行禁区脱困（脱困期间不投递常规动作） */
+    private boolean zoneEscapeActive = false;
     /** 当前轮次：1 → 取球点 1 / 第一发射区域，2 → 取球点 2 / 第二发射区域 */
     private int round = 1;
 
@@ -134,12 +139,25 @@ public class AutoRedRoutine extends LinearOpMode {
                 startParking();
             }
 
-            if (!actionRunner.isBusy()) {
+            // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
+            Pose2d guardPose = RobotPosition.getInstance().getPose2d();
+            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+                    ? null
+                    : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
+            if (conflict != null && !zoneEscapeActive) {
+                zoneEscapeActive = true;
+                actionRunner.clear();
+                actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
+                        RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));
+            } else if (conflict == null) {
+                zoneEscapeActive = false;
+            }
+            if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            actionRunner.add(new AutoAimAction(drive, turret));
-                            shotsFired++;
+                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                            shotsFired = START_SHOTS;
                         } else {
                             currentState = RoutineState.TO_EAT;
                         }
@@ -159,7 +177,7 @@ public class AutoRedRoutine extends LinearOpMode {
 
                     case AIM:
                         sweeper.raiseShovelIfNotUp();  // 到达发射位置后升起铲子（已升起则不改变）
-                        actionRunner.add(new AutoAimAction(drive, turret));
+                        actionRunner.add(new AutoAimAction(drive, turret, sweeper));
                         if (round == 1) {
                             round = 2;
                             currentState = RoutineState.TO_EAT;
@@ -185,7 +203,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         Pose2d shootPose = toFirst
                                 ? fixedShootPose(HypParams.ShootFirstAreaRed)
                                 : fixedShootPose(HypParams.ShootSecondAreaRed);
-                        actionRunner.add(new RoutineMoveAction(teamColor, shootPose, null));
+                        actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turret, shootPose));
                         currentState = RoutineState.AIM;
                         break;
 
@@ -269,7 +287,7 @@ public class AutoRedRoutine extends LinearOpMode {
     /** 清空动作队列并前往固定停靠位姿（只执行一次）。 */
     private void startParking() {
         actionRunner.clear();
-        actionRunner.add(new GoToStopPose(drive, stopPose));
+        actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }

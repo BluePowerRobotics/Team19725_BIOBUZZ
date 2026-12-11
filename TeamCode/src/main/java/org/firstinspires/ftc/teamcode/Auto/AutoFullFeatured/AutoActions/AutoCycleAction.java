@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions;
 
+import org.firstinspires.ftc.teamcode.utility.ApproachPreloadAction;
+
 import androidx.annotation.NonNull;
 
 import com.acmerobotics.dashboard.config.Config;
@@ -151,13 +153,13 @@ public class AutoCycleAction implements Action {
         }
 
         final int finalAreaIndex = effectiveAreaIndex;
-        steps.add(new DeferredAction(() -> new HiveRouteAction(teamColor, true, shootTarget,
-                finalAreaIndex, null) {
-        }));
+        steps.add(new DeferredAction(() -> new ApproachPreloadAction(
+                new HiveRouteAction(teamColor, true, shootTarget, finalAreaIndex, null) {
+                }, turret, shootTarget)));
 
         if (includeAim) {
             MecanumDrive drive = RobotPosition.getInstance().getDrive();
-            steps.add(new AutoAimAction(drive, turret));
+            steps.add(new AutoAimAction(drive, turret, sweeper));
         }
 
         return new SequentialAction(steps);

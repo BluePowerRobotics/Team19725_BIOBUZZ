@@ -76,6 +76,12 @@ public class Turret {
     public static double fireHoldTime = 0.15;
 
     /**
+     * 自动阶段由上层 Action 临时指定的扳机保持时长（秒）；{@code <= 0} 表示使用全局
+     * {@link #fireHoldTime}。实例字段而非静态，避免跨 OpMode 残留；{@link #stop()} 会清除。
+     */
+    private double fireHoldTimeOverride = -1;
+
+    /**
      * 两个发射器方位角的允许最大夹角（弧度）。
      *
      * <p>超过该值说明球门几乎位于两发射器连线的延长线上（约 180° 方位差）：
@@ -464,10 +470,12 @@ public class Turret {
         // 窗口只吸收"转速/俯仰就绪"的抖动，续开仍要求指向有效（yawHoldOk），不吸收指向失效。
         boolean yawHoldOk = autoYawFeasible && yawReady;
         double nowSec = seconds();
+        // 上层 Action 可临时指定保持时长（连发 3 s / 单发 1.5 s）；未指定时用全局配置
+        double holdSec = fireHoldTimeOverride > 0 ? fireHoldTimeOverride : fireHoldTime;
         bigGate.update(bigTriggerOn && forceReleaseBig, bigTriggerOn && allowFire,
-                autoYawFeasible, bigCanFire, yawHoldOk && bigSol.rangeValid, nowSec, fireHoldTime);
+                autoYawFeasible, bigCanFire, yawHoldOk && bigSol.rangeValid, nowSec, holdSec);
         smallGate.update(smallTriggerOn && forceReleaseSmall, smallTriggerOn && allowFire,
-                autoYawFeasible, smallCanFire, yawHoldOk && smallSol.rangeValid, nowSec, fireHoldTime);
+                autoYawFeasible, smallCanFire, yawHoldOk && smallSol.rangeValid, nowSec, holdSec);
 
         shooterBig.setTrigger(bigGate.isFired());
         shooterSmall.setTrigger(smallGate.isFired());
@@ -513,6 +521,14 @@ public class Turret {
         if (mode != null) {
             aimMode = mode;
         }
+    }
+
+    /**
+     * 临时指定扳机保持时长（秒）：自动阶段的连发 / 单发时序使用。
+     * {@code seconds <= 0} 表示恢复为全局 {@link #fireHoldTime}。
+     */
+    public void setFireHoldTimeOverride(double seconds) {
+        fireHoldTimeOverride = seconds > 0 ? seconds : -1;
     }
 
     /** 循环切换瞄准模式：BOTH → BIG → SMALL → BOTH（自动瞄准时由操作手触发） */
@@ -978,6 +994,7 @@ public class Turret {
         yawController.stop();
         shooterBig.stop();
         shooterSmall.stop();
+        fireHoldTimeOverride = -1;   // 清除自动阶段临时的扳机保持时长
 
         aimSource = AimSource.NONE;
         autoYawFeasible = false;
