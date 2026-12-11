@@ -446,8 +446,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
 1. **解释执行 OpMode 没上过真机**。它是按 `AutoFullFeatured/AutoRed.java` 的启动范式写的
    （`Chassis` 构造里已调 `RobotPositioninit`，OpMode 里不再重复调），但只验证到编译。
 2. **8080/8081 没做端到端联调**。服务端消息处理是照 CONTRACT 写的，前端 mock 全通，
-   真机握手未测。第一次联调大概率要修：`hello` 握手字段、Base64 payload 解码、
-   `program.save` 的落盘目录（`ProgramStore` 写 `context.getFilesDir()`）。
+   真机握手未测。线格式已按 SDK 实证对齐（见 9.6），但仍有两点未知：
+   ①`payload` 线上是否真的 Base64（javadoc 说会、字节码里没有转换）——前端已做双路兼容；
+   ②`program.save` 的落盘目录（`ProgramStore` 写 `context.getFilesDir()`）在 APK 上是否可写。
 3. **「打锚点」按钮是占位**（`disabled`）。FTC 纯里程计拿不到绝对真值，
    真要做需要 AprilTag + 视觉测距，属于另一个课题。
 4. **队友位姿是推定的**。没有跨队通信，队友位置取活动 zone 的质心近似，
@@ -471,3 +472,38 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
   （不是矩形）；`ParkZone1/2` 在 x∈[-47.5,-24.5], y∈[-72,-60]（不是场地四角）。
   仍在近似的三项（`ResetPoseBlue=(63,60.7,π/2)` 是特例不是中心对称、
   `jiveForbiddenLine` 与 `HiveRect` 的边不同源、`audienceGoals=(±19.5,-12.75)`）已在代码注释标注。
+### 9.6 线格式（线上帧到底长什么样）
+
+从 `RobotCore-11.0.0.aar` 里 `javap -v` 抠出来的事实，不是猜的：
+
+- 服务端 `FtcWebSocketMessage` 三个字段全是 `private String`：`namespace` / `type` / `payload`，
+  序列化走 `SimpleGson.getInstance()`（裸 `new Gson()`，**无任何自定义 adapter**）。
+- 因此**线上帧是一个 JSON 对象，`payload` 是字符串字段**：
+  `{"namespace":"auto-editor","type":"telemetry","payload":"{\"ms\":1234,...}"}`
+- javadoc 原文说 payload「transparently converted to and from Base64」，但字节码里
+  全 aar 只有 `CmdReceiveFrameChunk` 一个类提到 Base64 —— 说明**转换不在 Java 侧**。
+  结论：`payload` 可能被 JS 端 Base64 过，也可能没有。前端**两种都能解**。
+- `registerNamespaceHandler` 只把「帧上 namespace 匹配」的消息转给 handler，
+  所以**客户端出站必须自己带 namespace**，否则服务端根本收不到。
+
+前端落地在 `auto-editor/web/src/transport/wsCodec.ts`：
+
+- `encodeClientFrame(msg)` → `{"namespace":"auto-editor","type":"<type>","payload":"<业务JSON>"}`
+  （业务体里保留 `rid`，剔除 `type`——它在信封上）。
+- `decodeServerFrame(raw)` 五级递降：信封 → `payload` 字符串 parse（失败再 `atob` 后 parse）
+  → 服务端 `{rid,payload}` 二次信封 → 扁平帧 → 都解不出返回 `null`。
+  Base64 分支额外做了 UTF-8 还原（`atob` 只给 latin1 字节串，中文会乱码）。
+
+`web/scripts/smoke.mjs` 里有 35 条针对这些分支的断言（含 Base64 中文、双信封、垃圾输入不抛），
+现在共 74 条全过。**这修掉的是「真机上一帧都收不到」级别的 bug**：
+修复前前端发的是扁平 `{"type":"hello"}`，服务端按 namespace 路由，一条都进不来。
+
+### 9.7 下一步（按优先级）
+
+1. **真机联调**（最重要）。装 APK → 浏览器开 `http://<robot>:8080/auto/` →
+   F12 看 WS 帧。三个待验点：握手 `hello`→`welcome`、`program.save` 落盘、20Hz telemetry 是否丢帧。
+2. **`ExportJava` 反向闭环**：现在生成的是骨架（节点顺序 + action 调用），没做参数内联优化，
+   也还没验证生成代码能编过。目标：导出 → 放进 `AutoFullFeatured/` → `gradle compile` 直接过。
+3. **`AutoProgramOpMode` 上真机跑一遍**，用 `AutoRed` 当对照组，比对 30s 内完成圈数。
+4. 「从场上取点」接上 Field 坐标拾取（现在 Inspector 里预留了回调位）。
+5. Ally 泳道多边形手绘（现在只能改时间窗）。
