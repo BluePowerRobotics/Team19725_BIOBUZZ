@@ -387,3 +387,87 @@ Biobuzz/
 3. **前端时间轴的技术选型**：`react-grid-layout`/`react-draggable` 已有，但"可拖拽的横向时间轴 + 跨泳道连线 + 缩放"超出它们的能力范围，需要评估 `dnd-kit` 或自研 SVG/Canvas 层。**这是前端最大的技术未知。**
 4. **`AutoProgramOpMode` 与 `TeamColor` / `AutoStartOptions` 的交互**：现在每个 OpMode 都有自己的 `public static START_SHOTS` 等（`Actions.md` 维护约定 5 条要求新增 OpMode 必须带这三个 public static 并加入 init 遥测）。IR 的 `globals` 是否要同步写回这些 static？未定。
 5. **标定 trace 与程序版本的绑定粒度**：绑到程序名？绑到内容 hash？内容 hash 更严谨但每次微调参数都会让 trace 失配。
+
+---
+
+## 9. 第一版实现状态（2026-12-12）
+
+> 本节是**实际做完的东西**，与上面第 1~8 节的**设计意图**分开看。凡与设计不一致处，
+> 以本节为准；原因都写在这里。
+
+### 9.1 一行命令看效果（不需要机器人）
+
+```powershell
+# 1) 构建前端
+powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/build-web.ps1
+
+# 2) 本地起静态预览（默认 5273，避开 DSH 的 3080 / dashboard 的 8000）
+powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/serve-web.ps1 -Open
+```
+
+打开 `http://127.0.0.1:5273/auto/`。此时没有 8081，前端**自动降级到内置 mock**
+（状态条左下角显示 `MOCK`），时间轴、场地、状态机、回放、标定全部可交互。
+
+三个视图可以直接用 URL 参数进：`?mode=edit`（默认）/ `?mode=run` / `?mode=calib`。
+
+### 9.2 装到机器人
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-web.ps1
+# 会把 web/dist 拷到 TeamCode/src/main/assets/auto/，然后照常 gradle 装 APK
+```
+
+装好后：`http://<robot-ip>:8080/auto/`（静态页，端口 8080 是对的）+
+`ws://<robot-ip>:8081`（数据通道，SDK 原生 WebSocket，namespace `auto-editor`）。
+
+也可以本地预览但连真机：`http://127.0.0.1:5273/auto/?ws=192.168.43.1:8081`。
+
+### 9.3 已完成
+
+| 子系统 | 状态 | 证据 |
+|---|---|---|
+| Action Registry（14 个 action + 8 种参数类型） | ✅ 可编译可测 | `AutoEditorRegistryTest` 9 项全过 |
+| AutoProgram IR + 受限表达式求值 | ✅ | `Auto/AutoEditor/Expr.java`、前端 `model/expr.ts` |
+| 解释执行 OpMode | ✅ 编译通过，**未上真机** | `AutoProgramOpMode.java` |
+| 8081 WebSocket 服务端（16 类消息） | ✅ 编译通过，**未联调** | `Server/AutoEditorNamespaceHandler.java` |
+| 8080 静态资产挂载 | ✅（修过一个真 bug，见 9.5） | `Server/AutoEditorAttachment.java` |
+| 标准遥测发布 + 20Hz trace 录制 | ✅ | `utility/AutoTelemetryPublisher.java`、`TraceRecorder.java` |
+| 时间轴：拖拽/吸附/缩放/连线/undo | ✅ 全交互 | `components/Timeline/*` |
+| 调色板 + 参数编辑器（含 `=表达式`） | ✅ | `components/Palette`、`Inspector` |
+| 场地渲染（移植 dashboard `Field.js`） | ✅ 数学一行未改 | `components/Field/FieldRenderer.ts` |
+| 场地几何（吃 HypParams 真值） | ✅ | `components/Field/fieldGeometry.ts` |
+| 实时状态展示 + 状态机高亮 | ✅ | `components/Status/*` |
+| 时间轴回放（拖动算位姿） | ✅ | `TimelinePlayback.tsx` |
+| 位姿标定器（相对轨迹采样） | ✅ 打点/插入队列可用 | `components/Calib/CalibPanel.tsx` |
+| ftcformat §10 自动阶段规范 | ✅ 已并入 | `TeamCode/.../FTC_Format.md` |
+
+### 9.4 没做完（诚实清单）
+
+1. **解释执行 OpMode 没上过真机**。它是按 `AutoFullFeatured/AutoRed.java` 的启动范式写的
+   （`Chassis` 构造里已调 `RobotPositioninit`，OpMode 里不再重复调），但只验证到编译。
+2. **8080/8081 没做端到端联调**。服务端消息处理是照 CONTRACT 写的，前端 mock 全通，
+   真机握手未测。第一次联调大概率要修：`hello` 握手字段、Base64 payload 解码、
+   `program.save` 的落盘目录（`ProgramStore` 写 `context.getFilesDir()`）。
+3. **「打锚点」按钮是占位**（`disabled`）。FTC 纯里程计拿不到绝对真值，
+   真要做需要 AprilTag + 视觉测距，属于另一个课题。
+4. **队友位姿是推定的**。没有跨队通信，队友位置取活动 zone 的质心近似，
+   UI 上一律带「推定」标注。**不要**据此做精确防撞判断。
+5. **参数联动只做「一参数写成表达式」，没做约束求解**。够用，但不支持「A 改了 B 自动算」的反向传播。
+6. **Ally 泳道的多边形不能在界面上手绘**，只能改时间窗；`poly` 来自程序级镜像/示例数据。
+7. **「从场上取点」按钮是占位**，`Inspector` 里已有回调位，但没接 Field 的坐标拾取。
+8. 前端未做多选、节点复制粘贴、泳道高度拖拽。
+
+### 9.5 实现期发现并修掉的真问题
+
+- **`AutoEditorAttachment` 静态资产一个都没注册**：原遍历只在「目录且无子项」时返回，
+  但 `AssetManager.list(文件)` 也返回空数组，结果所有文件都被当成目录跳过。已按
+  `FtcDashboard.addAssetWebHandlers` 的真义修正：**带点的路径当文件直接 `manager.register`**。
+- **CONTRACT §1.1 的示例 `"guard": "shots >= 4"` 用 §1.2 的算术文法解析不了**：
+  文档自相矛盾。实现上把文法扩成严格超集（`|| && ! == != < <= > >=`），算术子集行为不变。
+- **`Controllers` 是三级包名**（`Controllers.Chassis.Chassis` / `Controllers.Sweeper.Sweeper` /
+  `Controllers.Turret.Turret`），任务是按二级包写的，编译时 25 个错误。
+- **场地几何：早先给的「近似值」与 `HypParams.java` 真值差很远**，已全部换成真值：
+  `GroundSweep` 是 (36,-48)→(-36,-48)（不是 y=-60）；`ShootFirst/SecondArea` 是 5 顶点凸多边形
+  （不是矩形）；`ParkZone1/2` 在 x∈[-47.5,-24.5], y∈[-72,-60]（不是场地四角）。
+  仍在近似的三项（`ResetPoseBlue=(63,60.7,π/2)` 是特例不是中心对称、
+  `jiveForbiddenLine` 与 `HiveRect` 的边不同源、`audienceGoals=(±19.5,-12.75)`）已在代码注释标注。
