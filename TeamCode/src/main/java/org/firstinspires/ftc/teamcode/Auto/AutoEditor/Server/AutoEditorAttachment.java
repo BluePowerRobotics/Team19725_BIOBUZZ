@@ -144,7 +144,13 @@ public final class AutoEditorAttachment {
         return assetsRegistered;
     }
 
-    /** 照抄 {@code FtcDashboard.addAssetWebHandlers}：递归遍历 assets 目录并逐个注册。 */
+    /**
+     * 照抄 {@code FtcDashboard.addAssetWebHandlers}：递归遍历 assets 目录并逐个注册。
+     *
+     * <p>关键点：{@code AssetManager.list()} 对<b>目录</b>返回子项、对<b>文件</b>返回空数组，
+     * 所以不能只靠"有没有子项"判断——文件名带点（{@code a/b/c.js}）才是文件，直接注册；
+     * 否则当目录继续递归。早期版本漏了注册那一支，导致所有文件都被跳过。</p>
+     */
     private static void addAssetWebHandlers(WebHandlerManager manager, AssetManager assetManager,
                                             String path) {
         try {
@@ -157,7 +163,13 @@ public final class AutoEditorAttachment {
                 if (file == null || file.isEmpty()) {
                     continue;
                 }
-                addAssetWebHandlers(manager, assetManager, path + "/" + file);
+                final String filePath = path + "/" + file;
+                if (file.indexOf('.') >= 0) {
+                    // 是文件：注册为 <HTTP_MOUNT>/<相对路径>
+                    manager.register("/" + filePath, newStaticAssetHandler(assetManager, filePath));
+                } else {
+                    addAssetWebHandlers(manager, assetManager, filePath);
+                }
             }
         } catch (IOException e) {
             // assets 里没有这个目录时会抛 —— 说明前端产物缺失，属于预期降级

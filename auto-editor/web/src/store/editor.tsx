@@ -142,6 +142,12 @@ export type EditorAction =
 
 // ============================================================ 初始状态
 
+/** 从 URL 的 `?mode=run|calib|edit` 取初始视图（便于直接分享某个视图的链接） */
+export function initialMode(): EditorMode {
+  if (typeof window === 'undefined') return 'edit';
+  const m = new URLSearchParams(window.location.search).get('mode');
+  return m === 'run' || m === 'calib' || m === 'edit' ? m : 'edit';
+}
 /** 初始程序：离线演示直接用 MOCK_PROGRAM（复刻 AutoRed） */
 export function initialState(): EditorState {
   return {
@@ -152,7 +158,7 @@ export function initialState(): EditorState {
     selectedEdge: null,
     paletteActionId: MOCK_REGISTRY.actions[0]?.id ?? null,
     clickToAdd: false,
-    mode: 'edit',
+    mode: initialMode(),
     pxPerMs: DEFAULT_PX_PER_MS,
     playheadMs: 0,
     scrubbing: false,
