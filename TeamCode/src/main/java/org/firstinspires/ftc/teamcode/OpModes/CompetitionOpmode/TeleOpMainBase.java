@@ -38,6 +38,7 @@ import java.util.List;
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
  *   <li>LB → 吃球；RB → 吐出</li>
+ *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -213,6 +214,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         telemetry.addData("A", "Hold: freeze + sample vision; release: reset to mean pose (fallback ResetPose)");
         telemetry.addData("Left Bumper", "Sweeper Eat");
         telemetry.addData("Right Bumper", "Sweeper Output");
+        telemetry.addData("Start", "Shovel up / down");
         telemetry.addData("P1: B", "Reset ball count");
         telemetry.addData("--- P2: 炮台 ---", "");
         telemetry.addData("B", "Toggle Auto / Manual Aim (auto by default)");
@@ -288,6 +290,15 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
             if (gamepad1.xWasReleased()) {
                 chassis.exchangeUseNoHeadMode();
+            }
+
+            // Start：切换铲子抬/放（当前为抬起则放下，否则抬起）；位置在 sweeper.update() 内下发
+            if (gamepad1.startWasPressed()) {
+                if (sweeper.isShovelUp()) {
+                    sweeper.setShovelDown();
+                } else {
+                    sweeper.setShovelUp();
+                }
             }
 
             if (gamepad1.aWasReleased()) {
