@@ -42,6 +42,9 @@ import {
 import type { Registry } from '../model/spec';
 import { DEFAULT_PX_PER_MS, MAX_PX_PER_MS, MIN_PX_PER_MS, layoutLanes, type TimelineLayout } from '../model/timeline';
 import { MOCK_PROGRAM, MOCK_REGISTRY } from '../transport';
+import type { TelemetryMsg, TraceSample } from '../transport';
+import type { CalibUiState } from '../components/Calib/CalibPanel';
+import { EMPTY_CALIB_STATE } from '../components/Calib/CalibPanel';
 
 // ============================================================ 类型
 
@@ -51,6 +54,18 @@ export type EditorMode = 'edit' | 'run' | 'calib';
 /** 历史栈上限 */
 export const HISTORY_LIMIT = 40;
 
+/**
+ * 选中的边（节点 id + 出边下标）。
+ *
+ * 边没有独立 id（IR 里它挂在节点的 `out` 数组上），所以选择态用「所属节点 + 下标」表示。
+ */
+export interface EdgeSelection {
+  /** 边的起点节点 id */
+  from: string;
+  /** 在该节点 `out` 里的下标 */
+  index: number;
+}
+
 /** 状态 */
 export interface EditorState {
   program: AutoProgram;
@@ -58,6 +73,12 @@ export interface EditorState {
   registry: Registry;
   selectedNodeId: string | null;
   selectedZoneId: number | null;
+  /** 选中的边（与 selectedNodeId 互斥） */
+  selectedEdge: EdgeSelection | null;
+  /** 调色板当前选中的 action id（双击时间轴空白处新建节点时用它） */
+  paletteActionId: string | null;
+  /** click-to-add 模式：点卡片选中 → 点泳道插入（触摸设备没有 HTML5 drag 时用） */
+  clickToAdd: boolean;
   mode: EditorMode;
   pxPerMs: number;
   /** 播放头位置（ms），运行 / 回放共用 */
@@ -76,6 +97,14 @@ export interface EditorState {
   future: AutoProgram[];
   /** 上一次历史合并键（拖拽合并用，不进持久化） */
   lastCoalesceKey?: string;
+
+  // ---- 运行态（实时遥测 / 录制 trace / 标定），**不进历史栈** ----
+  /** 最新一帧遥测（20Hz）；`null` = 还没收到 */
+  frame: TelemetryMsg | null;
+  /** 已录制的 trace 采样（回放用，来自 `trace.data`） */
+  trace: TraceSample[];
+  /** 标定器 UI 状态 */
+  calib: CalibUiState;
 }
 
 /** 动作 */
@@ -85,6 +114,9 @@ export type EditorAction =
   | { type: 'setRegistry'; registry: Registry }
   | { type: 'selectNode'; id: string | null }
   | { type: 'selectZone'; id: number | null }
+  | { type: 'selectEdge'; edge: EdgeSelection | null }
+  | { type: 'setPaletteAction'; actionId: string | null }
+  | { type: 'setClickToAdd'; enabled: boolean }
   | { type: 'updateNode'; id: string; patch: Partial<ProgramNode>; coalesceKey?: string }
   | { type: 'addNode'; node?: ProgramNode; action?: string; lane?: ProgramNode['lane']; startMs?: number }
   | { type: 'deleteNode'; id: string }
@@ -100,6 +132,10 @@ export type EditorAction =
   | { type: 'setPlayhead'; ms: number; scrubbing?: boolean }
   | { type: 'setLinkStatus'; status: EditorState['linkStatus']; transportKind?: 'mock' | 'ws' }
   | { type: 'markSaved'; name: string }
+  | { type: 'setFrame'; frame: TelemetryMsg | null }
+  | { type: 'setTrace'; samples: TraceSample[] }
+  | { type: 'setCalib'; patch: Partial<CalibUiState> }
+  | { type: 'insertCalibNode'; node: ProgramNode }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'reset' };
@@ -113,6 +149,9 @@ export function initialState(): EditorState {
     registry: MOCK_REGISTRY,
     selectedNodeId: null,
     selectedZoneId: null,
+    selectedEdge: null,
+    paletteActionId: MOCK_REGISTRY.actions[0]?.id ?? null,
+    clickToAdd: false,
     mode: 'edit',
     pxPerMs: DEFAULT_PX_PER_MS,
     playheadMs: 0,
@@ -123,6 +162,9 @@ export function initialState(): EditorState {
     transportKind: 'mock',
     past: [],
     future: [],
+    frame: null,
+    trace: [],
+    calib: EMPTY_CALIB_STATE,
   };
 }
 
@@ -157,6 +199,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         future: [],
         selectedNodeId: null,
         selectedZoneId: null,
+        selectedEdge: null,
         lastCoalesceKey: undefined,
       };
 
@@ -164,10 +207,24 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, registry: action.registry };
 
     case 'selectNode':
-      return { ...state, selectedNodeId: action.id, selectedZoneId: null };
+      return { ...state, selectedNodeId: action.id, selectedZoneId: null, selectedEdge: null };
 
     case 'selectZone':
-      return { ...state, selectedZoneId: action.id, selectedNodeId: null };
+      return { ...state, selectedZoneId: action.id, selectedNodeId: null, selectedEdge: null };
+
+    case 'selectEdge':
+      return {
+        ...state,
+        selectedEdge: action.edge,
+        selectedNodeId: action.edge === null ? state.selectedNodeId : null,
+        selectedZoneId: null,
+      };
+
+    case 'setPaletteAction':
+      return { ...state, paletteActionId: action.actionId };
+
+    case 'setClickToAdd':
+      return { ...state, clickToAdd: action.enabled };
 
     case 'updateNode': {
       const idx = state.program.nodes.findIndex((n) => n.id === action.id);
@@ -201,6 +258,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...pushHistory(state),
         program: { ...state.program, nodes: [...state.program.nodes, created] },
         selectedNodeId: id,
+        selectedZoneId: null,
+        selectedEdge: null,
         dirty: true,
       };
     }
@@ -219,6 +278,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...pushHistory(state),
         program: { ...state.program, nodes },
         selectedNodeId: state.selectedNodeId === action.id ? null : state.selectedNodeId,
+        selectedEdge: state.selectedEdge !== null && state.selectedEdge.from === action.id ? null : state.selectedEdge,
         dirty: true,
       };
     }
@@ -232,10 +292,16 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       // 同 kind 同 to 的去重，避免手抖双写
       const dup = target.out.some((e) => e.to === action.edge.to && e.kind === action.edge.kind);
       nodes[idx] = dup ? target : { ...target, out: [...target.out, action.edge] };
+      // 新建/命中的那条边直接成为选中项（下标在落定后的 out 上重新定位）
+      const hitIndex = dup
+        ? target.out.findIndex((e) => e.to === action.edge.to && e.kind === action.edge.kind)
+        : target.out.length;
       return {
         ...state,
         ...pushHistory(state),
         program: { ...state.program, nodes },
+        selectedNodeId: null,
+        selectedEdge: hitIndex >= 0 ? { from: action.from, index: hitIndex } : null,
         dirty: true,
       };
     }
@@ -264,10 +330,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const target = nodes[idx];
       if (action.index < 0 || action.index >= target.out.length) return state;
       nodes[idx] = { ...target, out: target.out.filter((_, i) => i !== action.index) };
+      const gone = state.selectedEdge;
       return {
         ...state,
         ...pushHistory(state),
         program: { ...state.program, nodes },
+        selectedEdge:
+          gone !== null && gone.from === action.from && gone.index === action.index ? null : gone,
         dirty: true,
       };
     }
@@ -351,6 +420,30 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'markSaved':
       return { ...state, dirty: false, savedName: action.name };
 
+    // ---- 运行态（不进历史栈） ----
+    case 'setFrame':
+      return { ...state, frame: action.frame };
+
+    case 'setTrace':
+      return { ...state, trace: action.samples };
+
+    case 'setCalib':
+      return { ...state, calib: { ...state.calib, ...action.patch } };
+
+    case 'insertCalibNode': {
+      // 标定产出的节点：走正常的历史栈，让用户能撤销
+      const node = action.node;
+      if (state.program.nodes.some((n) => n.id === node.id)) return state;
+      return {
+        ...state,
+        ...pushHistory(state),
+        program: { ...state.program, nodes: [...state.program.nodes, node] },
+        dirty: true,
+        selectedNodeId: node.id,
+        selectedEdge: null,
+      };
+    }
+
     case 'undo': {
       if (state.past.length === 0) return state;
       const past = state.past.slice();
@@ -415,6 +508,8 @@ export interface EditorContextValue {
   layout: TimelineLayout;
   durationMs: number;
   selectedNode: ProgramNode | undefined;
+  /** 选中的边（已解析出起点节点与边本体） */
+  selectedEdge: { from: ProgramNode; index: number; edge: Edge } | undefined;
   canUndo: boolean;
   canRedo: boolean;
   // ---- 便利动作 ----
@@ -423,6 +518,9 @@ export interface EditorContextValue {
   setRegistry(registry: Registry): void;
   selectNode(id: string | null): void;
   selectZone(id: number | null): void;
+  selectEdge(edge: EdgeSelection | null): void;
+  setPaletteAction(actionId: string | null): void;
+  setClickToAdd(enabled: boolean): void;
   updateNode(id: string, patch: Partial<ProgramNode>, coalesceKey?: string): void;
   addNode(node?: ProgramNode, action?: string, lane?: ProgramNode['lane'], startMs?: number): void;
   deleteNode(id: string): void;
@@ -436,6 +534,18 @@ export interface EditorContextValue {
   setMode(mode: EditorMode): void;
   setPlayhead(ms: number, scrubbing?: boolean): void;
   markSaved(name: string): void;
+  // ---- 运行态 ----
+  /** 最新遥测帧 */
+  frame: TelemetryMsg | null;
+  /** 已录制 trace */
+  trace: TraceSample[];
+  /** 标定器 UI 状态 */
+  calib: CalibUiState;
+  setFrame(frame: TelemetryMsg | null): void;
+  setTrace(samples: TraceSample[]): void;
+  setCalib(patch: Partial<CalibUiState>): void;
+  /** 插入标定产出的节点（进历史栈） */
+  insertCalibNode(node: ProgramNode): void;
   undo(): void;
   redo(): void;
   reset(): void;
@@ -454,6 +564,16 @@ export function EditorProvider({ children }: { children: ReactNode }): ReactElem
     [state.program, state.selectedNodeId],
   );
 
+  const selectedEdge = useMemo(() => {
+    const sel = state.selectedEdge;
+    if (sel === null) return undefined;
+    const from = nodeById(state.program, sel.from);
+    if (from === undefined) return undefined;
+    const edge = from.out[sel.index];
+    if (edge === undefined) return undefined;
+    return { from, index: sel.index, edge };
+  }, [state.program, state.selectedEdge]);
+
   const value: EditorContextValue = {
     state,
     dispatch,
@@ -463,8 +583,25 @@ export function EditorProvider({ children }: { children: ReactNode }): ReactElem
     layout,
     durationMs,
     selectedNode,
+    selectedEdge,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
+    // ---- 运行态 ----
+    frame: state.frame,
+    trace: state.trace,
+    calib: state.calib,
+    setFrame: useCallback((frame: TelemetryMsg | null) => {
+      dispatch({ type: 'setFrame', frame });
+    }, []),
+    setTrace: useCallback((samples: TraceSample[]) => {
+      dispatch({ type: 'setTrace', samples });
+    }, []),
+    setCalib: useCallback((patch: Partial<CalibUiState>) => {
+      dispatch({ type: 'setCalib', patch });
+    }, []),
+    insertCalibNode: useCallback((node: ProgramNode) => {
+      dispatch({ type: 'insertCalibNode', node });
+    }, []),
     setProgram: useCallback((program: AutoProgram) => {
       dispatch({ type: 'setProgram', program });
     }, []),
@@ -479,6 +616,15 @@ export function EditorProvider({ children }: { children: ReactNode }): ReactElem
     }, []),
     selectZone: useCallback((id: number | null) => {
       dispatch({ type: 'selectZone', id });
+    }, []),
+    selectEdge: useCallback((edge: EdgeSelection | null) => {
+      dispatch({ type: 'selectEdge', edge });
+    }, []),
+    setPaletteAction: useCallback((actionId: string | null) => {
+      dispatch({ type: 'setPaletteAction', actionId });
+    }, []),
+    setClickToAdd: useCallback((enabled: boolean) => {
+      dispatch({ type: 'setClickToAdd', enabled });
     }, []),
     updateNode: useCallback((id: string, patch: Partial<ProgramNode>, coalesceKey?: string) => {
       dispatch({ type: 'updateNode', id, patch, coalesceKey });
@@ -524,8 +670,7 @@ export function EditorProvider({ children }: { children: ReactNode }): ReactElem
     }, []),
     setPlayhead: useCallback((ms: number, scrubbing?: boolean) => {
       dispatch({ type: 'setPlayhead', ms, ...(scrubbing !== undefined ? { scrubbing } : {}) });
-    }, []),
-    markSaved: useCallback((name: string) => {
+    }, []),    markSaved: useCallback((name: string) => {
       dispatch({ type: 'markSaved', name });
     }, []),
     undo: useCallback(() => {

@@ -1,94 +1,41 @@
 /**
- * 应用外壳（**只有骨架**）。
+ * 应用外壳。
  *
- * 这个文件的责任边界：
- * - 顶栏（程序名 / 保存 / 运行 / 模式切换 / undo-redo）
+ * 责任边界：
+ * - 顶栏左半（品牌）+ 右半交给 `components/Toolbar.tsx`
  * - CSS Grid 五区布局（palette | timeline+field/calib | inspector，加顶栏与状态条）
- * - 给业务组件留**明确的挂载点**（见正文里那几个大写占位注释块）
+ * - 挂载各业务组件
  *
- * 业务组件由别人填，**不要**在这里写时间轴/字段图/检查器的实现逻辑。
- * 挂载点约定（注释块标记 → 别人的交付位置）：
+ * 挂载点约定：
  * - PALETTE   → src/components/Palette/Palette.tsx
  * - TIMELINE  → src/components/Timeline/Timeline.tsx
- * - FIELD     → src/components/Field/Field.tsx
+ * - FIELD     → src/components/Field/Field.tsx（经 RunMount.FieldMount）
  * - INSPECTOR → src/components/Inspector/Inspector.tsx
- * - STATUS    → src/components/Status/Status.tsx
- * - CALIB     → src/components/Calib/Calib.tsx
+ * - STATUS    → src/components/Status/Status.tsx（经 RunMount.StatusMount）
+ * - CALIB     → src/components/Calib/CalibPanel.tsx（经 RunMount.CalibMount）
  */
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { AUTONOMOUS_DURATION_MS, IR_VERSION } from './model/ir';
-import { useEditor, type EditorMode } from './store/editor';
+import { useEditor } from './store/editor';
 import { defaultTransportKind } from './transport';
+// 运行态 / 标定 / 场地 —— 自带传输桥与状态，App 只需挂几个 Mount
+import { CalibMount, FieldMount, RunStandalone, RuntimeProvider, StatusMount } from './components/RunMount';
+import Toolbar from './components/Toolbar';
+import Palette from './components/Palette/Palette';
+import Timeline from './components/Timeline/Timeline';
+import Inspector from './components/Inspector/Inspector';
 
 /** 顶栏模式按钮文案 */
-const MODES: { id: EditorMode; label: string; hint: string }[] = [
-  { id: 'edit', label: '编辑', hint: '拖节点、改参数、连边' },
-  { id: 'run', label: '运行', hint: '连机器人、看遥测、回放 trace' },
-  { id: 'calib', label: '标定', hint: '标队友位姿 / 采轨迹' },
-];
-
-/** 占位块：明确告诉别人这块归谁 */
-function Placeholder({
-  tag,
-  owner,
-  hint,
-}: {
-  tag: string;
-  owner: string;
-  hint?: string;
-}): ReactElement {
-  return (
-    <div className="placeholder">
-      <span className="placeholder-tag">{tag}</span>
-      <span className="faint mono" style={{ fontSize: 11 }}>
-        {owner}
-      </span>
-      {hint !== undefined ? <span className="placeholder-hint">{hint}</span> : null}
-    </div>
-  );
-}
-
 export default function App(): ReactElement {
-  const {
-    program,
-    issues,
-    durationMs,
-    canUndo,
-    canRedo,
-    state,
-    setMode,
-    setProgram,
-    undo,
-    redo,
-    markSaved,
-    reset,
-  } = useEditor();
+  const { program, issues, durationMs, state, registry, setPaletteAction, setClickToAdd, addNode, undo, redo } =
+    useEditor();
 
   const mode = state.mode;
   const errorCount = issues.filter((i) => i.level === 'error').length;
   const warnCount = issues.filter((i) => i.level === 'warning').length;
 
-  // 程序名用本地草稿 + 提交时机（避免每敲一个字符就压一次 undo 栈）
-  const [nameDraft, setNameDraft] = useState(program.name);
-  const lastName = useRef(program.name);
-  useEffect(() => {
-    if (program.name !== lastName.current) {
-      lastName.current = program.name;
-      setNameDraft(program.name);
-    }
-  }, [program.name]);
-
-  const commitName = (): void => {
-    const next = nameDraft.trim();
-    if (next === '' || next === program.name) {
-      setNameDraft(program.name);
-      return;
-    }
-    setProgram({ ...program, name: next });
-  };
-
-  // Ctrl/Cmd+Z / Shift+Z / Y
+  // Ctrl/Cmd+Z / Shift+Z / Y（输入框内不拦截）
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement | null;
@@ -115,7 +62,8 @@ export default function App(): ReactElement {
   }, [undo, redo]);
 
   return (
-    <div className="app-shell">
+    <RuntimeProvider>
+      <div className="app-shell">
       {/* ============================================ 顶栏 */}
       <header className="topbar">
         <div className="topbar-brand">
@@ -123,108 +71,7 @@ export default function App(): ReactElement {
           <span className="brand-text">Auto Editor</span>
         </div>
 
-        <div className="topbar-program">
-          <label className="sr-only" htmlFor="program-name">
-            程序名
-          </label>
-          <input
-            id="program-name"
-            value={nameDraft}
-            spellCheck={false}
-            onChange={(e) => {
-              setNameDraft(e.target.value);
-            }}
-            onBlur={commitName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              else if (e.key === 'Escape') {
-                setNameDraft(program.name);
-                e.currentTarget.blur();
-              }
-            }}
-          />
-          <span className={`badge ${program.teamColor === 'RED' ? 'badge--red' : 'badge--blue'}`}>
-            {program.teamColor}
-          </span>
-          {state.dirty ? <span className="badge badge--dirty">未保存</span> : null}
-          {state.savedName !== null ? (
-            <span className="faint mono" style={{ fontSize: 11 }}>
-              {state.savedName}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="topbar-spacer" />
-
-        <div className="topbar-group">
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon"
-            title="撤销 (Ctrl+Z)"
-            disabled={!canUndo}
-            onClick={undo}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon"
-            title="重做 (Ctrl+Shift+Z)"
-            disabled={!canRedo}
-            onClick={redo}
-          >
-            ↷
-          </button>
-        </div>
-
-        <span className="topbar-sep" />
-
-        {/* 模式切换 */}
-        <div className="segmented" role="tablist" aria-label="模式">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.id}
-              title={m.hint}
-              className={mode === m.id ? 'is-active' : ''}
-              onClick={() => {
-                setMode(m.id);
-              }}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        <span className="topbar-sep" />
-
-        <div className="topbar-group">
-          <button type="button" className="btn btn--ghost" title="载入内置示例程序" onClick={reset}>
-            重置
-          </button>
-          <button
-            type="button"
-            className="btn"
-            title="保存到程序列表"
-            onClick={() => {
-              markSaved(program.name);
-            }}
-          >
-            保存
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            title="勾选后再运行（需连接机器人）"
-            onClick={() => {
-              setMode('run');
-            }}
-          >
-            ▶ 运行
-          </button>
-        </div>
+        <Toolbar />
       </header>
 
       {/* ============================================ 主区 */}
@@ -238,8 +85,16 @@ export default function App(): ReactElement {
             </span>
           </div>
           <div className="panel-body panel-body--flush">
-            {/* PALETTE */}
-            <Placeholder tag="PALETTE" owner="src/components/Palette/Palette.tsx" hint="按分类列 action，支持拖到时间轴 / 双击追加。" />
+            <Palette
+              registry={registry}
+              selectedActionId={state.paletteActionId}
+              clickToAdd={state.clickToAdd}
+              onSelectAction={setPaletteAction}
+              onClickToAddChange={setClickToAdd}
+              onAppend={(actionId) => {
+                addNode(undefined, actionId, 'robot');
+              }}
+            />
           </div>
         </aside>
 
@@ -255,7 +110,7 @@ export default function App(): ReactElement {
             </div>
             <div className="panel-body panel-body--flush" style={{ position: 'relative' }}>
               {/* TIMELINE */}
-              <Placeholder tag="TIMELINE" owner="src/components/Timeline/Timeline.tsx" hint="三条泳道 robot/path/ally，拖块改时长，拖块间隙改开始时间。" />
+              <Timeline />
             </div>
           </section>
 
@@ -267,12 +122,16 @@ export default function App(): ReactElement {
               </span>
             </div>
             <div className="panel-body panel-body--flush" style={{ position: 'relative' }}>
-              {mode === 'calib' ? (
-                /* CALIB */
-                <Placeholder tag="CALIB" owner="src/components/Calib/Calib.tsx" hint="录队友位姿、导出 calib.export。" />
+              {/* FIELD / CALIB 挂载点：
+                  - edit → 只看场地（FieldMount）
+                  - run  → RunView 复合体（左状态 / 下回放 / 右场地）
+                  - calib→ 标定面板（CalibMount） */}
+              {mode === 'run' ? (
+                <RunStandalone className="run-view--nested" />
+              ) : mode === 'calib' ? (
+                <CalibMount />
               ) : (
-                /* FIELD */
-                <Placeholder tag="FIELD" owner="src/components/Field/Field.tsx" hint="144×144 英寸场地，画节点位姿、盟友禁区、机器人轨迹。" />
+                <FieldMount />
               )}
             </div>
           </section>
@@ -286,9 +145,8 @@ export default function App(): ReactElement {
               {errorCount > 0 ? `${errorCount} err` : warnCount > 0 ? `${warnCount} warn` : 'ok'}
             </span>
           </div>
-          <div className="panel-body">
-            {/* INSPECTOR */}
-            <Placeholder tag="INSPECTOR" owner="src/components/Inspector/Inspector.tsx" hint="选中节点：action、参数、时长、出边、校验消息。" />
+          <div className="panel-body panel-body--flush">
+            <Inspector />
           </div>
         </aside>
       </div>
@@ -304,6 +162,8 @@ export default function App(): ReactElement {
           />
           {state.linkStatus === 'online' ? '已连接' : state.linkStatus === 'connecting' ? '连接中' : '未连接'}
         </span>
+
+        <StatusMount />
 
         <span className="status-item">
           <span className={`badge ${defaultTransportKind() === 'mock' ? 'badge--mock' : 'badge--blue'}`}>
@@ -331,6 +191,7 @@ export default function App(): ReactElement {
 
         <span className="status-item faint mono">{__BUILD_STAMP__}</span>
       </footer>
-    </div>
+      </div>
+    </RuntimeProvider>
   );
 }
