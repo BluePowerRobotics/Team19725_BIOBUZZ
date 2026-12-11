@@ -204,6 +204,8 @@ public class AutoRedRoutineMirrorYHiveAlign extends LinearOpMode {
 
                     case PARKING:
                         sweeper.raiseShovelIfNotUp();
+                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
+                        turret.update(0.0, 31.25, 53.4, 0, 0, false, false);
                         if (!parkScheduled) {
                             startParking();
                         } else {

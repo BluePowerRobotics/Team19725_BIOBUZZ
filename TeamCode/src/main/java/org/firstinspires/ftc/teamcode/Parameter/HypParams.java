@@ -307,10 +307,10 @@ public class HypParams {
 
     /**
      * 球门位置（瞄准目标点，仅 x/y 有意义，heading 忽略）：
-     * Red_Audience_Up: (17.7, -12.75)
-     * Red_Audience_Down: (-17.7, -12.75)
-     * Blue_Audience_Up: (17.7, 12.75)
-     * Blue_Audience_Down: (-17.7, 12.75)
+     * Red_Audience_Up: (19.5, -12.75)
+     * Red_Audience_Down: (-19.5, -12.75)
+     * Blue_Audience_Up: (19.5, 12.75)
+     * Blue_Audience_Down: (-19.5, 12.75)
      */
     public static Pose2d RedAudienceUp = new Pose2d(19.5, -12.75, 0);
     public static Pose2d RedAudienceDown = new Pose2d(-19.5, -12.75, 0);

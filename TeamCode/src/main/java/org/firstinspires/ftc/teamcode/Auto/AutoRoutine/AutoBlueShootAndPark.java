@@ -116,6 +116,8 @@ public class AutoBlueShootAndPark extends LinearOpMode {
                         break;
 
                     case PARKING:
+                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
+                        turret.update(0.0, 31.25, 53.4, 0, 0, false, false);
                         state = State.STOP;
                         break;
 

@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.roadrunner.Vector2d;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
@@ -27,8 +28,13 @@ import java.util.List;
 /**
  * 比赛主程序（TeleOp）的公共骨架：底盘 + 吃球 + 炮台（自动瞄准 / 手动瞄准）。
  *
+ * <p>支持<b>双人模式</b>（GP1 底盘 + GP2 炮台，默认）与<b>单人模式</b>（GP1 一人操控全部）。
+ * 用 <b>GP1 十字键↓</b>（边沿触发）翻转 {@link #singleOperatorMode} 切换两种模式。
+ *
  * <p>颜色相关的差异（默认停车位姿、车头瞄准的球门）由子类通过
  * {@link #defaultStopPose()} 与 {@link #aimGoal(boolean)} 提供。
+ *
+ * <h3>双人模式</h3>
  *
  * <p><b>主控（gamepad1）</b>
  * <ul>
@@ -37,7 +43,7 @@ import java.util.List;
  *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
- *   <li>LB → 吃球；RB → 吐出</li>
+ *   <li>LB → 吃球；RB → 吐出；B → 重置球道计数</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -55,12 +61,26 @@ import java.util.List;
  *       左/右 → 小球转速步进；A → 同时释放大球与小球扳机</li>
  * </ul>
  *
+ * <h3>单人模式（GP1 承担全部）</h3>
+ * <ul>
+ *   <li>十字键 ↓ → 切换单人/双人（切换时强制自动瞄准并清空长按状态）</li>
+ *   <li>十字键 ↑ / ← / → → 自动瞄准模式 BOTH / SMALL / BIG（直接设定）</li>
+ *   <li>左摇杆 → 平移；右摇杆 X → 旋转；X → 切换无头模式</li>
+ *   <li>Y（按下） → 自动瞄准下翻转预载开关</li>
+ *   <li>A（按住） → 底盘静止 + 视觉采样，松开均值复位（与双人一致）</li>
+ *   <li>B（长按 ≥ {@link #singleOpBLongPressMs}） → 持续吐球，松手即停</li>
+ *   <li>Start → 重置球道计数</li>
+ *   <li>LT（按住） → 吸球 + 选择球门 + 车头瞄准球门；RT（按住） → 发射 + 选择球门</li>
+ *   <li>LB / RB（长按 ≥ {@link #singleOpHiveHoldMs}） → 车头锁定瞄准 HIVE 左 / 右侧</li>
+ * </ul>
+ *
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
  * 若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打）。启动时同理。
+ * 单人模式同构：RT 必须先松开过一次才允许发射。
  *
  * <p><b>送球联动</b>：任一发射器释放扳机时，吃球器自动 {@code setGiveBall()} 向炮台送球，
- * 期间忽略一操的吃球/吐出指令；发射停止后恢复一操控制
- * （RB 吐出 &gt; LB 吃球 &gt; 均未按则停转）。
+ * 期间忽略吃球/吐出指令；发射停止后恢复常规控制
+ * （双人：RB 吐出 &gt; LB 吃球 &gt; 停转；单人：B 长按吐球 &gt; LT 吸球 &gt; 停转）。
  */
 @Config
 public abstract class TeleOpMainBase extends LinearOpMode {
@@ -77,6 +97,21 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     public static double pitchRatePerSec = 0.8;
     /** 手动瞄准：仰角摇杆死区，|axis| 小于该值视为不动，避免松手后残余偏量导致缓慢漂移 */
     public static double pitchAxisDeadband = 0.08;
+
+    /**
+     * 单人模式 B 键（吐球）长按触发阈值（毫秒）。
+     *
+     * <p>单人模式下 B 键<b>按住超过该阈值</b>开始持续吐球，松手即停。
+     * 避免用户走路时不小心碰到 B 就出球。
+     */
+    public static long singleOpBLongPressMs = 500L;
+
+    /**
+     * 单人模式 LB / RB（瞄准 HIVE）触发阈值（毫秒）。
+     *
+     * <p>按住 LB / RB 超过该阈值后，车头锁定 HIVE 对应侧；松手恢复常规驾驶。
+     */
+    public static long singleOpHiveHoldMs = 300L;
 
     // ==================== 部件 ====================
 
@@ -136,6 +171,30 @@ public abstract class TeleOpMainBase extends LinearOpMode {
      */
     private boolean fireArmed = false;
 
+    // ==================== 单人模式运行时状态 ====================
+
+    /** true = 单人模式（GP1 一人操控全部），false = 双人模式（默认） */
+    private boolean singleOperatorMode = false;
+
+    // 长按 / 按住 计时用：记录"按下瞬间"的 getRuntime() 秒数；未按下时为 -1
+
+    /** 单人模式 B 吐球长按起始时间 (s)；-1 = 未按下 */
+    private double singleOpBPressedAt = -1;
+    /** 单人模式 B 是否已进入长按吐球态（到阈值后持续吐，直到松开） */
+    private boolean singleOpBLongFiring = false;
+
+    /** 单人模式 LB 瞄准 HIVE 左起始时间 (s)；-1 = 未按下 */
+    private double singleOpLBPressedAt = -1;
+    /** 单人模式 RB 瞄准 HIVE 右起始时间 (s)；-1 = 未按下 */
+    private double singleOpRBPressedAt = -1;
+    /** 单人模式 LB 是否已进入瞄准态 */
+    private boolean singleOpLBHolding = false;
+    /** 单人模式 RB 是否已进入瞄准态 */
+    private boolean singleOpRBHolding = false;
+
+    /** 单人模式切换边沿检测用 —— gamepad1.dpad_down 上一帧值 */
+    private boolean prevSingleOpDpadDown = false;
+
     protected TeleOpMainBase(TeamColor teamColor) {
         this.teamColor = teamColor;
     }
@@ -165,6 +224,40 @@ public abstract class TeleOpMainBase extends LinearOpMode {
      */
     protected Pose2d chassisAimGoal(boolean leftTrigger) {
         return aimGoal(leftTrigger);
+    }
+
+    /**
+     * 单人模式：HIVE 左侧或右侧瞄准点（仅取 x/y，heading 不参与底盘解算）。
+     *
+     * <p>HiveRectRed 在 y∈[-25,-1]，中线 y = -13；蓝方中心对称 y = 13。
+     * HIVE 左右端点 x = ±24。
+     *
+     * @param leftSide true = HIVE 左侧 (x = -24)，false = HIVE 右侧 (x = +24)
+     * @return 车头瞄准目标 Pose2d
+     */
+    protected Pose2d getHiveAimPose(boolean leftSide) {
+        double x = leftSide ? -24.0 : 24.0;
+        double y = (teamColor == TeamColor.RED) ? -13.0 : 13.0;
+        return new Pose2d(new Vector2d(x, y), 0);
+    }
+
+    /**
+     * 切换单人/双人模式时清空所有长按计时状态。
+     *
+     * <p>避免上一会话按下的 B / LB / RB 残留时间戳或锁定态被带入新会话。
+     */
+    private void clearSingleOpHoldStates() {
+        singleOpBPressedAt = -1;
+        singleOpBLongFiring = false;
+        singleOpLBPressedAt = -1;
+        singleOpLBHolding = false;
+        singleOpRBPressedAt = -1;
+        singleOpRBHolding = false;
+        // 十字键边沿基准归零：双人用 GP2、单人用 GP1，切换瞬间若残留上一设备的按住态
+        // 会吞掉新设备的第一帧边沿
+        prevDpadUp = false;
+        prevDpadLeft = false;
+        prevDpadRight = false;
     }
 
     /**
@@ -226,6 +319,13 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         telemetry.addData("Manual: X", "Cycle yaw mode REL / ABS / GOAL");
         telemetry.addData("Manual: Dpad", "U/D big speed | L/R small speed");
         telemetry.addData("Manual: A", "Release BOTH triggers (hold; re-press after mode switch)");
+        telemetry.addData("--- Single Operator (P1 Dpad-Down to toggle) ---", "");
+        telemetry.addData("Single: Dpad U/L/R", "Aim mode BOTH / SMALL / BIG");
+        telemetry.addData("Single: Y", "Auto: toggle preload");
+        telemetry.addData("Single: B (hold)", "Output balls (>= %.0f ms)", singleOpBLongPressMs);
+        telemetry.addData("Single: Start", "Reset ball count");
+        telemetry.addData("Single: LT / RT", "Eat + aim goal / Fire + select goal (hold)");
+        telemetry.addData("Single: LB / RB (hold)", "Chassis aim HIVE left / right (>= %.0f ms)", singleOpHiveHoldMs);
         telemetry.update();
         telemetry.setMsTransmissionInterval(250);
 
@@ -235,32 +335,41 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         onStartCalibration();
 
         while (opModeIsActive()) {
-            // ======== 球门选择：操作手手动指定（MT1 非 MIDDLE 读数优先级更高） ========
-            // 放在 update() 之前：update() 会用本帧 MT1 的非 MIDDLE 观测覆盖手动选择；
-            // 没有有效观测时保持上一帧读数或本次操作手输入。
-            if (gamepad2.left_trigger > 0.5) {
-                // 红方 LT → AudienceDown；蓝方 LT → AudienceUp
-                RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.RED);
-            } else if (gamepad2.right_trigger > 0.5) {
-                // 红方 RT → AudienceUp；蓝方 RT → AudienceDown
-                RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.BLUE);
+
+            // ================ 共用部分（单人 / 双人都要） ====================
+
+            // 单人模式切换：GP1 十字键↓边沿 → 翻转 singleOperatorMode
+            // 从双人切到单人时：
+            //   1) 清空所有长按计时状态，避免把旧按键残留带进新会话；
+            //   2) 强制 autoAim=true——单人模式没有 GP2 B 切换键，默认手动会让整套
+            //      自动瞄准 / 十字键 AIM 模式 / Y 预载 功能全部失效；
+            //   3) 重置扳机武装（避免切换瞬间残留的 RT 按压直接开扳机）。
+            if (gamepad1.dpad_down) {
+                if (!prevSingleOpDpadDown) {
+                    singleOperatorMode = !singleOperatorMode;
+                    clearSingleOpHoldStates();
+                    if (singleOperatorMode) {
+                        autoAim = true;
+                    }
+                    fireArmed = false;
+                }
+            } else {
+                prevSingleOpDpadDown = false;
             }
+            // 重新判断边沿（上面已经翻转了 prevSingleOpDpadDown，这里补正）
+            prevSingleOpDpadDown = gamepad1.dpad_down;
 
-            // ======== 球道计数方向：由 Sweeper 依据实际下发的电机指令自动设置 ========
-            // 不再按主控按键推断（发射期间送球联动会把电机改成 setGiveBall，
-            // 按键状态与实际指令会不一致）。RobotPosition.update() 早于本帧的
-            // sweeper.update()，因此本帧采样使用上一帧的指令方向，滞后 1 帧（20 ms）。
-
+            // 每帧刷新定位（单人/双人都依赖 RobotPosition）
             RobotPosition.getInstance().update();
 
-            // ======== 复位键（P1 A）：按住静止并采集视觉位姿，松开应用均值 ========
-            // stop 只登记请求，零速与刹车由随后的 chassis.update() 下发；
-            // 采样使用本帧 update() 后的最新 MT1 位姿，可用判据与全仓视觉一致。
+            // 单人/双人共用的 A 复位键（按住采集 + 松开均值复位）
+            // 单人模式下 A 仍然是"重新定位"——和双人功能完全一致。
             boolean resetHeld = gamepad1.a;
             if (resetHeld) {
                 if (!prevResetHeld) {
                     resetSamples.clear();   // 新一轮按住：丢弃上次残留
                 }
+                // 单人模式下按住 A 也会触发底盘 stop + 视觉采样，逻辑同双人
                 chassis.stop(true);
                 MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
                 if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
@@ -271,6 +380,36 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 }
             }
             prevResetHeld = resetHeld;
+
+            if (gamepad1.aWasReleased()) {
+                if (!resetSamples.isEmpty()) {
+                    RobotPosition.getInstance().ResetPoseTo(computeMeanPose(resetSamples));
+                } else if (!keepPoseWhenNoVisionOnReset()) {
+                    Pose2d resetPose = (teamColor == TeamColor.BLUE)
+                            ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed;
+                    RobotPosition.getInstance().ResetPoseTo(resetPose);
+                }
+                resetSamples.clear();
+            }
+
+            // Turret.FireReady 由单人/双人分支分别赋值，telemetry 共用
+            Turret.FireReady ready = new Turret.FireReady(false, false);
+            boolean assistHeld = false;   // 手动瞄准辅助复制（仅双人模式启用）
+
+            // ============ 单人 / 双人 分支 ============
+            if (!singleOperatorMode) {
+                // ====================== 双人模式 ======================
+
+                // ======== 球门选择：操作手手动指定（MT1 非 MIDDLE 读数优先级更高） ========
+                // 放在 update() 之后：update() 会用本帧 MT1 的非 MIDDLE 观测覆盖手动选择；
+                // 没有有效观测时保持上一帧读数或本次操作手输入。
+                if (gamepad2.left_trigger > 0.5) {
+                    // 红方 LT → AudienceDown；蓝方 LT → AudienceUp
+                    RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.RED);
+                } else if (gamepad2.right_trigger > 0.5) {
+                    // 红方 RT → AudienceUp；蓝方 RT → AudienceDown
+                    RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.BLUE);
+                }
 
             // ======== P1：底盘 ========
             // 自动瞄准按住 A 时持续刹车：stop 只登记请求，硬件统一下发在 chassis.update() 内；
@@ -288,20 +427,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
             if (gamepad1.xWasReleased()) {
                 chassis.exchangeUseNoHeadMode();
-            }
-
-            if (gamepad1.aWasReleased()) {
-                if (!resetSamples.isEmpty()) {
-                    // 有采集到的有效视觉位姿 → 用均值重设定位
-                    RobotPosition.getInstance().ResetPoseTo(computeMeanPose(resetSamples));
-                } else if (!keepPoseWhenNoVisionOnReset()) {
-                    // 无有效视觉 → 默认回退到本方 ResetPose
-                    Pose2d resetPose = (teamColor == TeamColor.BLUE)
-                            ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed;
-                    RobotPosition.getInstance().ResetPoseTo(resetPose);
-                }
-                // 子类要求保持定位时这里什么都不做：沿用当前融合定位
-                resetSamples.clear();
             }
 
             // ======== P1：吃球 ========
@@ -351,10 +476,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
             // 手动瞄准按住 Y：持续复制自动瞄准的发射参数（平转/俯仰/转速），松开后保持，
             // 直到操作手再次动摇杆或方向键（手动路径本身是"速率积分 + 步进"语义，不改动即保持）
-            boolean assistHeld = !autoAim && gamepad2.y;
+            assistHeld = !autoAim && gamepad2.y;
 
             // 扳机键：自动瞄准用 RB 强制释放；手动瞄准用 A（已武装）同时释放两个扳机
-            Turret.FireReady ready;
             if (assistHeld) {
                 ready = turret.updateAutoAssist();
                 syncManualTargetsFromTurret();
@@ -385,7 +509,142 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 sweeper.setStop();
             }
 
-            // ======== 更新 & 遥测 ========
+            // ======== 双人模式专属：B 键重置球计数 ========
+            // 单人模式下 B 改作吐球，球计数重置放到单人分支末尾用 Start 键
+            if (gamepad1.bWasPressed()) {
+                RobotPosition.getInstance().resetBallCount();
+            }
+
+            // ============================================================
+            // ====================== 单人模式 ======================
+            // ============================================================
+            } else {
+                // ---- 球门选择：LT / RT 按住 ----
+                if (gamepad1.left_trigger > 0.5) {
+                    RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.RED);
+                } else if (gamepad1.right_trigger > 0.5) {
+                    RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.BLUE);
+                }
+
+                // ---- 瞄准模式切换：十字键 上=BOTH 左=SMALL 右=BIG（边沿触发）----
+                // 用 prevDpad* 当边沿基准——这几个字段原是双人模式用的，共用过来避免每帧刷新
+                if (gamepad1.dpad_up && !prevDpadUp) {
+                    turret.setAimMode(Turret.AimMode.BOTH);
+                }
+                if (gamepad1.dpad_left && !prevDpadLeft) {
+                    turret.setAimMode(Turret.AimMode.SMALL);
+                }
+                if (gamepad1.dpad_right && !prevDpadRight) {
+                    turret.setAimMode(Turret.AimMode.BIG);
+                }
+                prevDpadUp = gamepad1.dpad_up;
+                prevDpadLeft = gamepad1.dpad_left;
+                prevDpadRight = gamepad1.dpad_right;
+
+                // ---- 长按计时帧推进：B 吐球 / LB·RB 瞄准 HIVE ----
+                double nowSec = getRuntime();
+
+                // B 长按吐球
+                if (gamepad1.b) {
+                    if (singleOpBPressedAt < 0) singleOpBPressedAt = nowSec;
+                    if (!singleOpBLongFiring
+                            && (nowSec - singleOpBPressedAt) * 1000.0 >= singleOpBLongPressMs) {
+                        singleOpBLongFiring = true;
+                    }
+                } else {
+                    singleOpBPressedAt = -1;
+                    singleOpBLongFiring = false;
+                }
+
+                // LB 瞄准 HIVE 左：按住到阈值后锁定，松开释放
+                if (gamepad1.left_bumper) {
+                    if (singleOpLBPressedAt < 0) singleOpLBPressedAt = nowSec;
+                    singleOpLBHolding = ((nowSec - singleOpLBPressedAt) * 1000.0 >= singleOpHiveHoldMs);
+                } else {
+                    singleOpLBPressedAt = -1;
+                    singleOpLBHolding = false;
+                }
+                // RB 瞄准 HIVE 右
+                if (gamepad1.right_bumper) {
+                    if (singleOpRBPressedAt < 0) singleOpRBPressedAt = nowSec;
+                    singleOpRBHolding = ((nowSec - singleOpRBPressedAt) * 1000.0 >= singleOpHiveHoldMs);
+                } else {
+                    singleOpRBPressedAt = -1;
+                    singleOpRBHolding = false;
+                }
+
+                // ---- 底盘控制 ----
+                // 优先级（从高到低）：A 复位 stop → LB/RB 瞄准 HIVE → LT/RT 瞄准球门 → 常规驾驶
+                // 注意：chassis.stop() 只登记停止请求，零速与刹车必须由本帧的 chassis.update() 下发，
+                // 因此 A 分支同样要调用 update（零速），不能跳过。
+                if (gamepad1.a) {
+                    chassis.update(0, 0, 0);
+                } else if (singleOpLBHolding) {
+                    chassis.update(gamepad1.left_stick_x, gamepad1.left_stick_y, getHiveAimPose(true));
+                } else if (singleOpRBHolding) {
+                    chassis.update(gamepad1.left_stick_x, gamepad1.left_stick_y, getHiveAimPose(false));
+                } else if (gamepad1.left_trigger > 0.5 && gamepad1.right_trigger <= 0.5) {
+                    // LT 按住 → 底盘也同时瞄准球门（LT 既是吸球又是瞄准球门）
+                    chassis.update(gamepad1.left_stick_x, gamepad1.left_stick_y, aimGoal(true));
+                } else if (gamepad1.right_trigger > 0.5 && gamepad1.left_trigger <= 0.5) {
+                    chassis.update(gamepad1.left_stick_x, gamepad1.left_stick_y, aimGoal(false));
+                } else {
+                    chassis.update(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x);
+                }
+
+                // X：切换无头模式（边沿）
+                if (gamepad1.xWasReleased()) {
+                    chassis.exchangeUseNoHeadMode();
+                }
+
+                // ---- 炮台控制 ----
+                // Y：自动瞄准下翻转预载开关（边沿）
+                // 手动瞄准下 Y 暂不提供——如后续需要可考虑长按或其他空闲键
+                if (gamepad1.yWasReleased() && autoAim) {
+                    preloadEnabled = !preloadEnabled;
+                }
+
+                // 扳机武装：同双人模式——RT 松开过一次才允许发射
+                if (gamepad1.right_trigger <= 0.5) {
+                    fireArmed = true;
+                }
+                boolean fireKey = gamepad1.right_trigger > 0.5 && fireArmed;
+
+                // 自动瞄准 / 手动瞄准共用同一套 Turret API
+                // 注意：单人模式目前未暴露 auto/manual 切换键——
+                // 默认 autoAim=true（自动瞄准），如需手动瞄准可考虑后续增加按键入口
+                // 预载开关已由 Y 键直接控制（仅在 autoAim=true 时生效）
+                if (autoAim) {
+                    boolean forceRelease = false;   // 单人模式暂无强制释放键
+                    ready = turret.update(fireKey, preloadEnabled, forceRelease, forceRelease);
+                } else {
+                    ready = updateManualTurret(fireKey);
+                }
+
+                // ---- 送球联动 + 吃球/吐球优先级 ----
+                boolean firing = autoAim
+                        ? (turret.isBigFiring() || turret.isSmallFiring())
+                        : fireKey;
+                if (firing) {
+                    sweeper.setGiveBall();
+                } else if (singleOpBLongFiring) {
+                    // B 长按吐球——高优先级（仅次于发射送球）
+                    sweeper.setOutput();
+                } else if (gamepad1.left_trigger > 0.5 && gamepad1.right_trigger <= 0.5) {
+                    // LT 按住吸球（且 RT 没按住发射）——次优先级
+                    sweeper.setEat();
+                } else {
+                    sweeper.setStop();
+                }
+
+                // ---- 球计数重置：Start 键边沿 ----
+                // 单人模式 B 改作吐球，用 Start 替代双人模式的 B 职责
+                if (gamepad1.startWasPressed()) {
+                    RobotPosition.getInstance().resetBallCount();
+                }
+            }   // ============ end if(!singleOperatorMode) / else ============
+
+            // ======== 帧推进（共用）=======
             // ActionRunner.update() 自带一次 Dashboard 场地图发送；TeleOp 平时没有 Action，
             // 每帧调用会与下方 packet 重复发送（后发覆盖先发，位姿历史轨迹也画不出来）。
             // 因此只在确有 Action 待执行/执行中时才推进它。
@@ -396,12 +655,8 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             // 满球停吸由 Sweeper 依据 getBallCount() 判定
             sweeper.update();
 
-            // 手动清空放在满球停吸判定之后，保持「计数 → 停吸 → 手动清空」的帧内顺序
-            if (gamepad1.bWasPressed()) {
-                RobotPosition.getInstance().resetBallCount();
-            }
-
-            telemetry.addData("Team", teamColor == TeamColor.BLUE ? "BLUE" : "RED");
+            // ======== Telemetry + packet（共用）=======
+            telemetry.addData("Operator mode", singleOperatorMode ? "SINGLE (P1 only)" : "DUAL (P1+P2)");
             telemetry.addData("useNoHeadMode", chassis.getUseNoHeadMode());
             telemetry.addData("Aim mode", autoAim ? "AUTO" : "MANUAL");
             if (autoAim) {

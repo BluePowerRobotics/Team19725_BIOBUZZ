@@ -611,7 +611,7 @@ TO_SHOOT_AREA  → 三层优先级：
                  （保守版均为**单段直达轨迹**，无三等分点检查——初始目标确定后行驶中不会改道）
 AIM_SHOOT      → LiftedSideAimShootAction（先查抬升侧；不在则改道另一发射区再瞄准发射 1 发）
 CYCLE_END      → cyclesDone++；未满 CYCLES 回 TO_EAT_POINT，满则转 PARKING
-PARKING        → ParkInZoneAction
+PARKING        → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
 STOP
 ```
 
@@ -720,12 +720,13 @@ STOP
 ```
 CYCLE   → AutoCycleAction / ContinuousRouteAction（队列空闲即投递下一周期）
 T-3s    → actionRunner.clear() + ParkInZoneAction
-PARKING → ParkInZoneAction
+PARKING → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
 STOP
 ```
 
 - `CYCLE` 状态下：动作队列空闲且未在脱困时，立即 `actionRunner.add(new 周期Action(...))`；
 - T-3s：`actionRunner.clear()` 中断正在执行的周期，投递 `ParkInZoneAction`，状态切到 `PARKING`；
+- `PARKING` 进入时先做**炮台回正**：yaw 回到车头方向（0 rad）、两炮至最低收纳仰角、飞轮停转、扳机释放；
 - `PARKING` 完成 → `STOP`。
 
 ### 构造与关键参数

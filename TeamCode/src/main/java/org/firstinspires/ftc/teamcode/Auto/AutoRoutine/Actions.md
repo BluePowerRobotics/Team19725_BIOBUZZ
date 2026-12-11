@@ -113,7 +113,7 @@ START_SHOOT ──(发完 START_SHOTS 或开局关闭)──> TO_EAT ──> EAT
 | `EATING` | `EatAction(sweeper)` | `TO_SHOOT_2` |
 | `TO_SHOOT_2` | 按 `AREA_CYCLE_MODE` / `SECOND_CYCLE_FIRST_AREA` 选第一或第二发射区域的固定点，`RoutineMoveAction(..., null)` | `AIM` |
 | `AIM` | `AutoAimAction`；`round==1` 时置 `round=2` 并回到取球流程，否则进入停靠 | `TO_EAT` / `PARKING` |
-| `PARKING` | 首次进入调用 `startParking()`（`clear()` 后投 `GoToStopPose`），已停靠则结束 | `STOP` |
+| `PARKING` | `raiseShovelIfNotUp()` + **炮台回正**（`turret.update(0 rad, pitchBig=31.25°, pitchSmall=53.4°, speed=0, trigger=false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）；首次进入 `startParking()`（投 `GoToStopPose`） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
 **位姿计算**（均为固定值，不做就近选点）：
@@ -273,7 +273,7 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 |------|------|---------|
 | `IDLE` | 待机；到达发射时间且还有球时投 `AutoAimAction`，`shotsFired++` | `SHOOTING` / 保持 |
 | `SHOOTING` | `AutoAimAction` 结束后立即回 `IDLE`（继续下一发） | `IDLE` |
-| `PARKING` | `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
+| `PARKING` | **炮台回正**（`turret.update(0.0, 31.25, 53.4, 0, 0, false, false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）+ `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
 **特点：** 全程**不移动底盘**（仅炮台原地旋转瞄准），极简路径规划，适合只需首发 + 保底停靠的场况。

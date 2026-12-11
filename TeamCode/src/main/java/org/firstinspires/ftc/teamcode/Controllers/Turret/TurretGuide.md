@@ -53,7 +53,7 @@
 > **球门来源**：`Turret` 自己不选门，每帧读 `RobotPosition.getGoalPose()`。该缓存由 `RobotPosition.update()` 按以下优先级刷新：
 >
 > 1. **本帧 MT1 非 MIDDLE 观测**（`AUDIENCE_UP` / `AUDIENCE_DOWN`）优先级最高，直接决定球门；
-> 2. 否则保持上一帧选择（最近一次非 MIDDLE 读数，或 TeleOp 中操作手通过 GP2.LT/RT 的手动设置）；
+> 2. 否则保持上一帧选择（最近一次非 MIDDLE 读数，或 TeleOp 中操作手手动设置：双人模式为 GP2.LT/RT，单人模式为 GP1.LT/RT）；
 > 3. 从未观测到抬升侧、操作手也未设置时默认 Up。
 >
 > - `AUDIENCE_UP` → 本颜色的 `*AudienceUp`；`AUDIENCE_DOWN` → `*AudienceDown`（抬升侧 = 打同侧）。
@@ -62,11 +62,17 @@
 > ⚠️ 自动阶段底盘用的 `AutoAimAction` / `AutoTurretAimShootWithChassisAction`（两套程序族各一份）内部仍按「抬升侧 = 同侧、`MIDDLE` 保持上次锁定」选择球门，与 `RobotPosition` 结论一致。**但自动阶段会强制锁定 SMALL 模式**（保存 aimMode → `setAimMode(SMALL)` → 结束时恢复），因此自动阶段只用小炮台发射，大炮台无预载扳机恒关。详见 §3.0 与 [AimCalc §2.3](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/AimCalc.md)。
 >
 > ⚠️ TeleOp 中 GP1.LT/RT 的车头瞄准**不读** `RobotPosition.getGoalPose()`：它按扳机与颜色直接选择车头球门（见 §10），只影响车头朝向，不改写炮台/共享球门。因此按住 GP1 扳机时车头与炮口可能暂时指向不同球门，这是有意保留的操作便利。
+>
+> ⚠️ **仅在双人模式下**成立。**单人模式**里 GP1 一人操控全部，LT/RT 同时承担两职责：既调用 `setManualGoalDown()` 选择炮台/共享球门，又让车头同步瞄准该球门（见 §10.3）。
 
 ### 3.0 瞄准模式（大球 / 小球 / 共同，默认共同）
 
-`Turret.AimMode` 决定平转对准哪条方向、哪一侧允许发射；操作手在**自动瞄准**下用 **GP2.LB** 循环
-`BOTH → BIG → SMALL → BOTH`，每局重置为 `BOTH`（见 [Turret.cycleAimMode](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java)）。
+`Turret.AimMode` 决定平转对准哪条方向、哪一侧允许发射。
+
+- **双人模式**：操作手在**自动瞄准**下用 **GP2.LB** 循环 `BOTH → BIG → SMALL → BOTH`（见 [Turret.cycleAimMode](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java)）。
+- **单人模式**：用 **GP1 十字键**直接设定 —— ↑ = `BOTH`、← = `SMALL`、→ = `BIG`（`turret.setAimMode(...)`，边沿触发）。
+
+每局重置为 `BOTH`。
 
 | 模式 | 平转目标 | 射程 | 可发射 | 另一侧 |
 | --- | --- | --- | --- | --- |
@@ -649,7 +655,10 @@ OpMode：`AimModelCalibration`（group `Tuning`，[文件](file:///F:/github/BIO
 
 OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/OpModes/CompetitionOpmode/TeleOpMainBase.java)
 
-### 主控 GP1（底盘）
+> 支持**双人模式**（GP1 底盘 + GP2 炮台，默认）与**单人模式**（GP1 一人操控全部）两套按键映射。
+> 用 **GP1 十字键↓** 边沿在两种模式间切换。单人模式下的按键映射见 §10.3。
+
+### 10.1 双人模式 · 主控 GP1（底盘）
 
 | 按键 | 功能 |
 | --- | --- |
@@ -659,8 +668,9 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | X | 无头模式切换（field-centric / robot-centric） |
 | A | 重置定位到 `ResetPose` |
 | LB / RB | 集球器 吃球 / 输出 |
+| B | 重置球道计数（`RobotPosition.resetBallCount()`） |
 
-### 副控 GP2（炮台）
+### 10.2 双人模式 · 副控 GP2（炮台）
 
 | 按键 | 功能 |
 | --- | --- |
@@ -692,7 +702,54 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 
 遥测 `Aim goal side` / `Aim goal (shared)` 显示炮台当前球门；按住 GP1 扳机时车头可能临时指向另一个门，属预期。
 
-### 操作要点
+### 10.3 单人模式 · 全部由 GP1 承担
+
+**进入 / 退出**：按 **GP1 十字键↓**（边沿触发）翻转 `TeleOpMainBase.singleOperatorMode`。
+
+切换时自动执行：
+- 清空所有长按计时状态（`clearSingleOpHoldStates()`），避免旧按键残留带入新会话；
+- **强制 `autoAim = true`**。单人模式没有 GP2.B 切换键，若沿用默认手动会让整套自动瞄准 / 十字键 AIM 模式 / Y 预载全部失效；
+- 重置扳机武装（`fireArmed = false`）。
+
+| GP1 按键 | 单人模式功能 |
+| --- | --- |
+| **十字键 ↓** | 切换单人 / 双人模式 |
+| **十字键 ↑** | 自动瞄准 AIM 模式 → `BOTH` |
+| **十字键 ←** | 自动瞄准 AIM 模式 → `SMALL` |
+| **十字键 →** | 自动瞄准 AIM 模式 → `BIG` |
+| 左摇杆 | 底盘水平平移 |
+| 右摇杆 X | 底盘旋转 |
+| **X** | 切换无头模式（`exchangeUseNoHeadMode()`） |
+| **Y** | 自动瞄准下翻转**预载开关**（`preloadEnabled`）；手动瞄准下暂不提供 |
+| **A（按住）** | 底盘 `stop` + 采集视觉位姿；松开用均值复位定位（与双人模式 A 完全一致，走共用逻辑） |
+| **B（长按 ≥500ms）** | 持续吐球（`sweeper.setOutput()`），松手即停；阈值 `singleOpBLongPressMs` |
+| **Start** | 重置球道计数（双人模式此职责在 B） |
+| **LT（按住）** | 吸球（`sweeper.setEat()`）+ 底盘同步瞄准球门 + 调用 `setManualGoalDown()` 选择球门 |
+| **RT（按住）** | 发射（需先武装 `fireArmed`）+ 调用 `setManualGoalDown()` 选择球门 |
+| **LB（长按 ≥300ms）** | 底盘锁定瞄准 **HIVE 左侧**，阈值 `singleOpHiveHoldMs` |
+| **RB（长按 ≥300ms）** | 底盘锁定瞄准 **HIVE 右侧**，阈值 `singleOpHiveHoldMs` |
+
+**HIVE 瞄准点**（`TeleOpMainBase.getHiveAimPose(leftSide)`）：取 HiveRect 的左右端点 —— x = ∓24，y = 红方 −13 / 蓝方 +13（红方 HiveRect 在 y∈[−25,−1]，蓝方中心对称为 y∈[1,25]）。仅解算车头朝向，左摇杆平移仍然有效。
+
+**底盘控制优先级**（单人模式，从高到低）：
+
+1. **A 按住** → 底盘静止（复位采样中）
+2. **LB / RB 长按锁定态** → 车头锁定瞄准 HIVE 对应侧
+3. **LT / RT 单独按住** → 车头同步瞄准球门（`aimGoal(true/false)`）
+4. **常规驾驶** → `chassis.update(left_stick_x, left_stick_y, right_stick_x)`
+
+**送球联动优先级**（单人模式，从高到低）：
+
+1. 发射中（`turret.isBigFiring() || turret.isSmallFiring()`，或手动路径 `fireKey`）→ `sweeper.setGiveBall()`
+2. **B 长按吐球** → `sweeper.setOutput()`
+3. **LT 按住吸球**（且 RT 未发射）→ `sweeper.setEat()`
+4. 以上都没有 → `sweeper.setStop()`
+
+**扳机武装**：与双人模式同构 —— RT 必须松开过一次（`gamepad1.right_trigger <= 0.5`）才允许发射，避免切模式瞬间残留按压直接开扳机。
+
+> 单人模式当前**不提供** auto / manual 瞄准切换键（Y 已改作预载），默认锁定自动瞄准；也**不提供**强制释放键（`forceRelease = false`）。如需补键可考虑长按其他空闲键。
+
+### 10.4 双人模式操作要点
 
 1. **待机/行进**：AUTO 模式、松开 A、**预载开**（Y）。炮台会预充转速、自动跟球门。
 2. **发射**：确认 `Fire ready big/small` 为真（或至少平转到位），**按住 A**；离开发射位立刻松开。
@@ -771,7 +828,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 6 | `Turret.measuredYaw()` 直接读电机编码器，绕过"硬件只在 update 内采样"的约定 | `YawController.getMeasuredYaw()` | **已修**：读数下沉到 `YawController`，并保留独立于 `getCurrentYaw()`（后者读缓存，首帧为 0，不能用于手动首帧初始化） |
 | 7 | `Vector2D.normalizeAngle` 用 while 循环逐次 ±2π，末尾还有一次 `fromPolar(...).getRadian()` 冗余往返 | `Vector2D.java:178-190` | 当前所有调用点输入有界，暂不触发；若把未限幅的积分量传进来，极小概率长时间空转 |
 | 8 | ~~`getMinPitch()` / `getMaxPitch()` 依赖档位表按 `pitchPos` 升序，无校验~~ | `Shooter.java`（`getMinPitch` / `getMaxPitch` / `clampPitch`） | **已修（2026-11）**：取全表最小/最大值，不再依赖顺序；`pitchPos` 统一钳进 `[pitchMin, pitchMax]`（机械行程 0~1），越界填错不再下发到舵机 |
-| 9 | TeleOp 球门有三条入口：MT1 非 MIDDLE 观测、GP2.LT/RT 手动设置、GP1.LT/RT 车头独立选门 | `RobotPosition.java`、`TeleOpMainBase.java` | 前两者写入同一个共享球门（MT1 本帧观测优先，否则保持含手动输入）；GP1 只在按住扳机时改车头目标，不写回共享球门，故车头/炮口可暂时指向不同门（有意设计） |
+| 9 | TeleOp 球门有三条入口：MT1 非 MIDDLE 观测、GP2.LT/RT 手动设置、GP1.LT/RT 车头独立选门 | `RobotPosition.java`、`TeleOpMainBase.java` | 前两者写入同一个共享球门（MT1 本帧观测优先，否则保持含手动输入）；**双人模式**下 GP1 只在按住扳机时改车头目标、不写回共享球门，故车头/炮口可暂时指向不同门（有意设计）；**单人模式**下 GP1.LT/RT 同时写共享球门并同步车头（见 §10.3） |
 
 ### 本次文档同步的改动
 
@@ -793,6 +850,28 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 
 > `toeInDeg = 0` 时与旧逻辑的两处差异：①两平行射线都命中开口时保持 BOTH（旧版并拢即回退）；
 > ②单球模式非发射侧预载方向由“自己的端点半分线”变为“选中侧实际方向”。其余输出一致。
+
+### 2026-12 单人操作模式
+
+| 类型 | 变更 | 实现 | 涉及文件 |
+| --- | --- | --- | --- |
+| 功能 | 新增**单人模式**：GP1 一人操控底盘 / 吃球 / 炮台 / 发射全部功能 | `TeleOpMainBase` 主循环改为「共用部分 + `if (singleOperatorMode)` 双人分支 / `else` 单人分支」；原双人逻辑一行未改 | `TeleOpMainBase.java` |
+| 功能 | **GP1 十字键↓** 边沿切换单人 / 双人 | `singleOperatorMode` 翻转 + `prevSingleOpDpadDown` 边沿 | `TeleOpMainBase.java` |
+| 功能 | 单人模式强制 `autoAim = true` | 单人无 auto/manual 切换键，默认手动会让自动瞄准 / AIM 模式 / 预载全失效 | `TeleOpMainBase.java` |
+| 功能 | 单人 AIM 模式直接设定：↑=`BOTH` ←=`SMALL` →=`BIG` | `turret.setAimMode(...)`（边沿） | `TeleOpMainBase.java` |
+| 功能 | 单人 `Y` 改为翻转预载开关 | `preloadEnabled = !preloadEnabled`（仅 `autoAim=true`） | `TeleOpMainBase.java` |
+| 功能 | 单人 `B` 长按 ≥ `singleOpBLongPressMs`(500ms) 吐球 | `singleOpBPressedAt` / `singleOpBLongFiring` 计时 + `sweeper.setOutput()` | `TeleOpMainBase.java` |
+| 功能 | 单人 `LB` / `RB` 长按 ≥ `singleOpHiveHoldMs`(300ms) 车头锁定 HIVE 左 / 右 | `getHiveAimPose(leftSide)`：x=∓24、y=红−13/蓝+13；`chassis.update(stickX, stickY, hivePose)` | `TeleOpMainBase.java` |
+| 功能 | 单人 `LT` 吸球 + 瞄准球门；`RT` 发射 + 选球门 | LT/RT 双职责：`setManualGoalDown()` + `aimGoal(...)` 车头瞄准 | `TeleOpMainBase.java` |
+| 功能 | 单人 `Start` 重置球道计数 | `gamepad1.startWasPressed()` → `RobotPosition.resetBallCount()`（双人模式此职责在 B） | `TeleOpMainBase.java` |
+| 新增 | 底盘控制 4 级优先级：A 暂停 → LB/RB HIVE 锁定 → LT/RT 球门瞄准 → 常规驾驶 | 单人分支依次判断 | `TeleOpMainBase.java` |
+| 新增 | 送球联动 4 级优先级：发射送球 → B 吐球 → LT 吸球 → 停 | 单人分支依次判断 | `TeleOpMainBase.java` |
+| 修复 | `Float` 扳机不能直接 `!` 取反（编译错误） | 统一改 `<= 0.5` / `> 0.5` 显式比较 | `TeleOpMainBase.java` |
+| 修复 | 共用位置重复声明 `Turret.FireReady ready` / `boolean assistHeld` | 提到分支外声明一次，两分支赋值 | `TeleOpMainBase.java` |
+| 文档 | §10 拆为 10.1~10.4，新增 §10.3 单人模式完整按键表；§3 / §13#9 补单人语义 | 本文件 | `TurretGuide.md` |
+| 文档 | `setManualGoalDown` 说明补单人模式入口 | 本文件 | `RobotPosition.md` |
+
+> 单人模式当前**未提供**：auto/manual 瞄准切换键（Y 已改作预载）、强制释放键（`forceRelease = false`）。如需补键可考虑长按其他空闲键。
 
 ### 2026-11 缺陷修复（P0/P1）
 

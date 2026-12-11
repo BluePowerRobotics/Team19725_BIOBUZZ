@@ -241,11 +241,15 @@ public class EatPointSpeedCalib extends LinearOpMode {
                                                 double dist, double shovelTipOffset) {
         double x = eatPoint.getX(), y = eatPoint.getY();
 
+        // 边框判定：取球点在场地边框（|x|/|y| = fieldHalfSizeIn = 72.0）上，
+        // 用 fieldHalfSizeIn - 1.0 做 1 in 容错（防止坐标浮点误差漏判）
+        double borderThreshold = HypParams.fieldHalfSizeIn - 1.0;
+
         // 边框法向（单位向量，从场内指向边框）
         double nx, ny;
-        if (Math.abs(y) >= 71) {        // 上下边框
+        if (Math.abs(y) >= borderThreshold) {        // 上下边框
             nx = 0; ny = Math.signum(y);
-        } else if (Math.abs(x) >= 71) { // 左右边框
+        } else if (Math.abs(x) >= borderThreshold) { // 左右边框
             nx = Math.signum(x); ny = 0;
         } else {
             nx = -1; ny = 0;

@@ -186,6 +186,8 @@ public class AutoBlueCycle extends LinearOpMode {
                         break;
                     case PARKING:
                         sweeper.raiseShovelIfNotUp();  // 两次循环结束后升起铲子（已升起则不改变）
+                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
+                        turret.update(0.0, 31.25, 53.4, 0, 0, false, false);
                         currentState = AutoState.STOP;
                         break;
                     default:
