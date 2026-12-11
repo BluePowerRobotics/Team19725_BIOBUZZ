@@ -129,6 +129,9 @@ public class AutoRedCycle extends LinearOpMode {
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
 
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new ParkInZoneAction(drive, teamColor, matchTime,
                         HypParams.AUTONOMOUS_DURATION_MS,
@@ -143,6 +146,9 @@ public class AutoRedCycle extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, pose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
             } else if (conflict == null) {

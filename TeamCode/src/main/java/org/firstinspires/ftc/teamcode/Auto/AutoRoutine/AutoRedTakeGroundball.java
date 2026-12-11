@@ -159,6 +159,9 @@ public class AutoRedTakeGroundball extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
                         RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));
@@ -317,6 +320,9 @@ public class AutoRedTakeGroundball extends LinearOpMode {
 
     /** 清空动作队列并前往固定停靠位姿（只执行一次）。 */
     private void startParking() {
+        turret.stop();
+        sweeper.setStop();
+        sweeper.update();
         actionRunner.clear();
         actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
         parkScheduled = true;

@@ -180,6 +180,9 @@ public class AutoRed extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, pose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, pose, matchMs)));
             } else if (conflict == null) {
@@ -300,6 +303,9 @@ public class AutoRed extends LinearOpMode {
 
     /** 清空动作队列并投递自适应停靠（只执行一次）。 */
     private void startParking(ElapsedTime matchTime) {
+        turret.stop();
+        sweeper.setStop();
+        sweeper.update();
         actionRunner.clear();
         actionRunner.add(new ParkInZoneAction(drive, teamColor, matchTime,
                 HypParams.AUTONOMOUS_DURATION_MS,

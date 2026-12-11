@@ -102,6 +102,9 @@ public class AutoRedShootAndPark extends LinearOpMode {
 
             // 剩 3s → 调度停靠
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
                 parkScheduled = true;
@@ -115,6 +118,9 @@ public class AutoRedShootAndPark extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
                         RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));

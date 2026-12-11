@@ -60,12 +60,19 @@ public class AutoAimAction implements Action {
     public static double singleShotGapSec = 0.35;
     /** 等待「飞轮达到速度 + 瞄准到位」的最长时间 (ms)，超时放弃本次发射 */
     public static long aimWaitTimeoutMs = 3000;
+    /** 开局发射的就绪等待上限 (ms)：冷启动飞轮升速更慢，单独放宽 */
+    public static long openingAimWaitTimeoutMs = 6000;
     /** 整体兜底超时 (ms) */
     public static long timeoutMs = 20000;
     /** 调试开关：false 时只瞄准不发射 */
     public static boolean allowFire = true;
     /** 预载：等待阶段飞轮按预载转速待命，缩短响应 */
     public static boolean preload = true;
+
+    /** 最近一次发射动作的结束状态（Fired / AimTimeout / FireTimeout / Timeout），供 Dashboard 观察 */
+    public static volatile String lastStatus = "";
+    /** 最近一次发射动作实际完成的扳机次数 */
+    public static volatile int lastShotsDone = 0;
 
     /** 本 Action 内部的发射时序阶段 */
     private enum Phase {
@@ -85,6 +92,7 @@ public class AutoAimAction implements Action {
     private final FireMode mode;
     private final int shotCount;
     private final double holdSec;
+    private final long aimWaitMs;
 
     private ElapsedTime totalTimer;
     private ElapsedTime phaseTimer;
@@ -103,17 +111,18 @@ public class AutoAimAction implements Action {
      */
     public static AutoAimAction opening(MecanumDrive drive, Turret turret, Sweeper sweeper) {
         if (openingBurstMode) {
-            return new AutoAimAction(drive, turret, sweeper, FireMode.BURST, burstHoldSec, 1);
+            return new AutoAimAction(drive, turret, sweeper, FireMode.BURST, burstHoldSec, 1,
+                    openingAimWaitTimeoutMs);
         }
         return new AutoAimAction(drive, turret, sweeper, FireMode.SINGLE,
-                singleShotHoldSec, Math.max(1, singleShotCount));
+                singleShotHoldSec, Math.max(1, singleShotCount), openingAimWaitTimeoutMs);
     }
 
     /** 单发模式：共 {@code shots} 次，每次扳机 {@link #singleShotHoldSec} 秒。 */
     public static AutoAimAction singleShots(MecanumDrive drive, Turret turret,
                                            Sweeper sweeper, int shots) {
         return new AutoAimAction(drive, turret, sweeper, FireMode.SINGLE,
-                singleShotHoldSec, Math.max(1, shots));
+                singleShotHoldSec, Math.max(1, shots), aimWaitTimeoutMs);
     }
 
     /**
@@ -133,17 +142,18 @@ public class AutoAimAction implements Action {
      * @param sweeper 集球器；非空时本 Action 在扳机释放期间强制 {@link Sweeper#setGiveBall()} 送球
      */
     public AutoAimAction(MecanumDrive drive, Turret turret, Sweeper sweeper) {
-        this(drive, turret, sweeper, FireMode.SINGLE, singleShotHoldSec, 1);
+        this(drive, turret, sweeper, FireMode.SINGLE, singleShotHoldSec, 1, aimWaitTimeoutMs);
     }
 
     private AutoAimAction(MecanumDrive drive, Turret turret, Sweeper sweeper,
-                          FireMode mode, double holdSec, int shotCount) {
+                          FireMode mode, double holdSec, int shotCount, long aimWaitMs) {
         this.drive = drive;
         this.turret = turret;
         this.sweeper = sweeper;
         this.mode = mode;
         this.holdSec = Math.max(0.05, holdSec);
         this.shotCount = mode == FireMode.BURST ? 1 : Math.max(1, shotCount);
+        this.aimWaitMs = Math.max(200, aimWaitMs);
     }
 
     @Override
@@ -188,7 +198,7 @@ public class AutoAimAction implements Action {
                 if (ready.big || ready.small) {
                     phase = Phase.WAIT_TRIGGER;
                     phaseTimer.reset();
-                } else if (phaseMs >= aimWaitTimeoutMs) {
+                } else if (phaseMs >= aimWaitMs) {
                     finish(packet, ready, "AimTimeout");
                     return false;
                 }
@@ -199,7 +209,7 @@ public class AutoAimAction implements Action {
                 if (firing) {
                     phase = Phase.HOLDING;
                     phaseTimer.reset();
-                } else if (phaseMs >= aimWaitTimeoutMs) {
+                } else if (phaseMs >= aimWaitMs) {
                     finish(packet, ready, "FireTimeout");
                     return false;
                 }
@@ -260,6 +270,8 @@ public class AutoAimAction implements Action {
             savedAimMode = null;
         }
         finished = true;
+        lastStatus = status;
+        lastShotsDone = shotsDone;
 
         packet.put("AutoAim", status);
         packet.put("AutoAim mode", mode.name());

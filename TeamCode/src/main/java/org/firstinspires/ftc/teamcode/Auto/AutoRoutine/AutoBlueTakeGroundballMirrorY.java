@@ -126,6 +126,9 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
+                turret.stop();
+                sweeper.setStop();
+                sweeper.update();
                 actionRunner.clear();
                 actionRunner.add(new GoToStopPose(teamColor, drive, AutoParams.nearestSafePose(teamColor, guardPose, matchMs),
                         RoutineRoutes.outerLaneVia(teamColor, guardPose, AutoParams.nearestSafePose(teamColor, guardPose, matchMs))));
@@ -278,6 +281,9 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
     }
 
     private void startParking() {
+        turret.stop();
+        sweeper.setStop();
+        sweeper.update();
         actionRunner.clear();
         actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
         parkScheduled = true;

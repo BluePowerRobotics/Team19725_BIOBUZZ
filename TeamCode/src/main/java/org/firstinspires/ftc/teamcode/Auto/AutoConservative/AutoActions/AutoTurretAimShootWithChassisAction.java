@@ -81,8 +81,6 @@ public class AutoTurretAimShootWithChassisAction implements Action {
     private int shotsDone = 0;
     private double lastError = 0;
     private double lastTime = 0;
-    private boolean lastBigFiring = false;
-    private boolean lastSmallFiring = false;
     private boolean finished = false;
 
     /**
@@ -94,10 +92,11 @@ public class AutoTurretAimShootWithChassisAction implements Action {
                                                              Sweeper sweeper) {
         if (AutoAimAction.openingBurstMode) {
             return new AutoTurretAimShootWithChassisAction(drive, turret, sweeper,
-                    true, AutoAimAction.burstHoldSec, 1);
+                    true, AutoAimAction.burstHoldSec, 1, AutoAimAction.openingAimWaitTimeoutMs);
         }
         return new AutoTurretAimShootWithChassisAction(drive, turret, sweeper,
-                false, AutoAimAction.singleShotHoldSec, Math.max(1, AutoAimAction.singleShotCount));
+                false, AutoAimAction.singleShotHoldSec, Math.max(1, AutoAimAction.singleShotCount),
+                AutoAimAction.openingAimWaitTimeoutMs);
     }
 
     /**
@@ -116,11 +115,13 @@ public class AutoTurretAimShootWithChassisAction implements Action {
      * @param sweeper 集球器；非空时本 Action 在扳机释放期间强制 {@link Sweeper#setGiveBall()} 送球
      */
     public AutoTurretAimShootWithChassisAction(MecanumDrive drive, Turret turret, Sweeper sweeper) {
-        this(drive, turret, sweeper, false, AutoAimAction.singleShotHoldSec, 1);
+        this(drive, turret, sweeper, false, AutoAimAction.singleShotHoldSec, 1,
+                AutoAimAction.aimWaitTimeoutMs);
     }
 
     private AutoTurretAimShootWithChassisAction(MecanumDrive drive, Turret turret, Sweeper sweeper,
-                                                boolean burst, double holdSec, int shotCount) {
+                                                boolean burst, double holdSec, int shotCount,
+                                                long aimWaitMs) {
         this.drive = drive;
         this.turret = turret;
         this.sweeper = sweeper;
@@ -128,7 +129,7 @@ public class AutoTurretAimShootWithChassisAction implements Action {
         this.holdSec = Math.max(0.05, holdSec);
         this.shotCountTotal = burst ? 1 : Math.max(1, shotCount);
         this.gapSec = Math.max(0.0, AutoAimAction.singleShotGapSec);
-        this.aimWaitTimeoutMs = Math.max(200, AutoAimAction.aimWaitTimeoutMs);
+        this.aimWaitTimeoutMs = Math.max(200, aimWaitMs);
     }
 
     @Override
@@ -172,7 +173,10 @@ public class AutoTurretAimShootWithChassisAction implements Action {
         lastError = error;
 
         double omega;
-        if (Math.abs(error) <= headingTol) {
+        if (phase != Phase.WAIT_READY && phase != Phase.WAIT_TRIGGER) {
+            // 扳机已打开（HOLDING/GAP）：冻结底盘，避免连发期间转向影响散布
+            omega = 0.0;
+        } else if (Math.abs(error) <= headingTol) {
             omega = 0.0;
         } else {
             omega = yawKp * error + yawKd * dError;
@@ -187,8 +191,6 @@ public class AutoTurretAimShootWithChassisAction implements Action {
         // 发射状态（仅用于送球联动与保持计时起点，结束由下方时序状态机决定）
         boolean bigFiring = turret.isBigFiring();
         boolean smallFiring = turret.isSmallFiring();
-        lastBigFiring = bigFiring;
-        lastSmallFiring = smallFiring;
 
         // ======== 送球联动：扳机释放期间强制供球（与手动阶段同一逻辑）========
         boolean firing = bigFiring || smallFiring;
