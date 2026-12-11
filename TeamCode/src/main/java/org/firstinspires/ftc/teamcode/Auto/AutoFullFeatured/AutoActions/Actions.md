@@ -30,12 +30,11 @@
    maxProfileAccel` 恢复为 `60 / -60 / 60`，防止沿用 TeleOp 的 80 设置。
    原理、标定与验证方法见
    [`RoadRunner/时间最优运动.md`](../../../RoadRunner/时间最优运动.md)。
-7. **多段组合**（`SequentialAction` / `ParallelAction`）：可把一个完整周期合成单个 Action 入队，
-   并用 `utility/DeferredAction` 包装移动段，使其仍在**执行时**才构造（避免用旧位姿规划）。
-   但需注意：`MecanumDrive.actionBuilder` 的 `beginEndVel = 0`，Road Runner 的 `profile()`
-   用同一个值同时作为**起点与终点速度**，因此**每一份 `build()` 出来的轨迹必然以 v=0 结束**——
-   任何 Action 组合器都无法消除两条独立轨迹之间的物理停车。
-   「周期组合」见第 13 / 14 节——两者都是「到点停车吃球」，区别只在投递粒度。
+7. **末速度说明**：`MecanumDrive.actionBuilder(start)` 默认 `beginEndVel=0`，
+   Road Runner profile 用同一值作起终点速度 → 未显式传参的轨迹以 v=0 结束（动作间有物理停车）。
+   **HiveRouteAction 显式传 `actionBuilder(start, PARAMS.maxWheelVel)`**，
+   末速度 = 最大移速，减少与后续 Action 衔接时的停车损失（见 HiveRouteAction.java L198-199 注释）。
+   EatPointSpeedCalib 的 CALIB_RUN 段传 `calibSpeed`，末速度 = 标定段速度。
 8. **铲子提前放下**：前往取球点的移动 Action（`GoToUnvisitedEatPoint*` / `GoToEatPointAction` /
    `GoToNearestEatPointAction` / `ContinuousRouteAction`）接收 `Sweeper`，每帧用
    「剩余直线距离 ÷ 线速度」估算 ETA，当 ETA ≤ `HiveRouteAction.shovelLeadMs`
@@ -696,7 +695,7 @@ TO_SHOOT_AREA  → 三层优先级：
                  3. 否则 → 投 GoToShootAreaAction(SECOND)（默认第二发射区域）
 AIM_SHOOT      → 瞄准发射 Action（1 发）
 CYCLE_END      → cyclesDone++；未满 CYCLES 回 TO_EAT_POINT，满则转 PARKING
-PARKING        → ParkInZoneAction
+PARKING        → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
 STOP
 ```
 
@@ -799,12 +798,13 @@ STOP
 ```
 CYCLE   → AutoCycleAction / ContinuousRouteAction（队列空闲即投递下一周期）
 T-3s    → actionRunner.clear() + ParkInZoneAction
-PARKING → ParkInZoneAction
+PARKING → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
 STOP
 ```
 
 - `CYCLE` 状态下：动作队列空闲且未在脱困时，立即 `actionRunner.add(new 周期Action(...))`；
 - T-3s：`actionRunner.clear()` 中断正在执行的周期，投递 `ParkInZoneAction`，状态切到 `PARKING`；
+- `PARKING` 进入时先做**炮台回正**：yaw 回到车头方向（0 rad）、两炮至最低收纳仰角、飞轮停转、扳机释放；
 - `PARKING` 完成 → `STOP`。
 
 ### 构造与关键参数
