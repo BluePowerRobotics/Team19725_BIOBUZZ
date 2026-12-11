@@ -3,19 +3,26 @@ package org.firstinspires.ftc.teamcode.utility;
 import android.content.Context;
 import android.content.res.AssetManager;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.WebHandlerManager;
 
 import org.firstinspires.ftc.ftccommon.external.WebHandlerRegistrar;
 import org.firstinspires.ftc.robotcore.internal.webserver.WebHandler;
+import org.firstinspires.ftc.robotserver.internal.webserver.MimeTypesUtil;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import fi.iki.elonen.NanoHTTPD;
+import fi.iki.elonen.NanoWSD;
 
 /**
  * 给内嵌 dashboard 的静态资源补上 HTTP 缓存头。
@@ -73,6 +80,11 @@ import fi.iki.elonen.NanoHTTPD;
  * <p>这个核对线程是<strong>有界且自动退出</strong>的：那一次同步遍历极快，观察窗口
  * （{@link #WATCH_PERIOD_MS} × {@link #WATCH_TICKS}，最长 4s）内必然收敛，收敛即结束，
  * 不留常驻线程。Service 重绑会再次触发本钩子、重新观察一轮，因此重绑后的状态同样会被纠正。
+ *
+ * <h2>顺带修掉「页面能打开、但显示未连接」</h2>
+ * FtcDashboard 的 WebSocket 服务器（8000）只在实例构造时 bind 一次，失败后没有任何重试，
+ * 页面表现就是「未连接 + 无法启停 OpMode」。本类在同一个钩子里探测 8000，未监听时
+ * 只重启那个 NanoWSD（不替换 FtcDashboard 实例），详见 {@link #restartDashboardWebSocketIfDown()}。
  */
 public final class DashboardCacheHeaders {
 
@@ -90,6 +102,15 @@ public final class DashboardCacheHeaders {
     private static final long WATCH_PERIOD_MS = 25L;
     /** 观察窗口：最多轮数（25ms × 160 = 4s，远超正常绑定耗时）。 */
     private static final int WATCH_TICKS = 160;
+
+    /** Dashboard 前端写死连接的 WebSocket 端口（FtcDashboard 内部的 NanoWSD）。 */
+    private static final int DASHBOARD_WS_PORT = 8000;
+    /** loopback 探测超时：未监听时本机会立刻拒绝，200ms 只兜住极端情况。 */
+    private static final int WS_PROBE_TIMEOUT_MS = 200;
+    /** 重启尝试次数：覆盖「上一个进程刚退出、端口还没完全释放」的短暂窗口。 */
+    private static final int WS_RESTART_ATTEMPTS = 3;
+    /** 两次重启尝试之间的间隔（毫秒）。 */
+    private static final long WS_RESTART_DELAY_MS = 200L;
 
     /**
      * URL → 包装处理器。用 {@link ConcurrentHashMap} 让后台线程与注册线程安全共享，
@@ -115,8 +136,43 @@ public final class DashboardCacheHeaders {
         if (context == null || manager == null) {
             return;
         }
+        // 先确保 FtcDashboard 已启动、且 /dash 已注册，再包装缓存头。
+        //
+        // 根因：/dash 只有 FtcDashboard.attachWebServer() 会注册，而它开头是
+        //   if (instance != null) { instance.internalAttachWebServer(...); }
+        // 若此刻 instance 仍为 null，它会静默跳过，/dash 就永远不会进
+        // RobotWebHandlerManager 的 handlerMap；请求于是落到 SDK 的静态资源兜底
+        // 处理器 ServeAsset，后者用路径 "dash"（没有扩展名）推不出 MIME，
+        // 返回 500 并在日志打印 "Mime type unknown: uri='/dash' path='dash'"。
+        //
+        // instance 本该由 FtcDashboard.start()（@OnCreate，在 Activity.onCreate 里调用）
+        // 创建；一旦该钩子因类扫描/权限等原因没被执行，registrar 阶段就会空转。
+        // start() 内部有 `if (instance == null)` 保护，attachWebServer() 重复注册只是覆盖，
+        // 两者都是幂等的，因此这里主动补一次，使 /dash 的注册不再依赖 @OnCreate 钩子。
         try {
-            List<String> paths = collectAssetPaths(context.getAssets());
+            FtcDashboard.start(context);
+            // 8000 起不来时页面能开但一直显示"未连接"，这里顺手自愈（只重启 NanoWSD，不换实例）。
+            restartDashboardWebSocketIfDown();
+            FtcDashboard.attachWebServer(context, manager);
+        } catch (Throwable t) {
+            RobotLog.ww(TAG, "提前启动 dashboard 失败: %s", t.toString());
+        }
+        try {
+            AssetManager assets = context.getAssets();
+            List<String> paths = collectAssetPaths(assets);
+            // 兜底：attachWebServer 内部还有一处静默 return ——
+            //   Activity activity = AppUtil.getInstance().getActivity();
+            //   if (activity == null) return;
+            // 命中时 /dash 和它引用的所有资源都不会注册。这里直接按 assets/dash
+            // 把仍然缺的 URL 补上，页面不再依赖 FtcDashboard 的内部状态。
+            int added = registerMissingAssetHandlers(assets, manager, paths);
+            if (added > 0) {
+                RobotLog.ii(TAG, "补充注册 %d 个 dashboard 资源处理器", added);
+            }
+            if (manager.getRegistered("/dash") == null) {
+                // 注册失败时页面必然打不开，留一条明确的日志，避免只能看到兜底处理器的 MIME 报错。
+                RobotLog.ee(TAG, "/dash 仍未注册，dashboard 页面将不可用");
+            }
             // 先立即尝试一遍：若本次恰好排在 FtcDashboard 之后，这一步就把处理器包好了。
             wrapAll(paths, manager);
             // 无论上面是否全部成功，都再观察一小会儿。原因见 watchUntilWrapped 的注释：
@@ -126,6 +182,168 @@ public final class DashboardCacheHeaders {
         } catch (RuntimeException e) {
             // 缓存头只是体验问题，绝不能因为它让整个机器人初始化失败。
             RobotLog.ee(TAG, e, "设置 dashboard 缓存头失败，回落到 SDK 默认（无缓存头）行为");
+        }
+    }
+
+    /**
+     * 给还没有处理器的 URL 注册一个「直接读 assets/dash」的静态处理器。
+     *
+     * <p>只补缺口，不覆盖任何已注册的处理器：FtcDashboard 正常装上时本方法什么都不做，
+     * 缓存头仍由 {@link CachingAssetHandler} 包装原处理器完成。
+     *
+     * @return 本次新增的处理器个数
+     */
+    private static int registerMissingAssetHandlers(AssetManager assets, WebHandlerManager manager,
+                                                    List<String> paths) {
+        int added = 0;
+        for (String url : paths) {
+            if (manager.getRegistered(url) != null) {
+                continue;
+            }
+            String assetPath = assetPathFor(url);
+            try {
+                // 只给真实存在的资产注册：assets/dash 不存在时保持 SDK 原有回落行为。
+                assets.open(assetPath).close();
+            } catch (IOException e) {
+                continue;
+            }
+            manager.register(url, new StaticAssetHandler(assets, assetPath,
+                    mimeTypeFor(assetPath), cacheControlFor(url)));
+            added++;
+        }
+        return added;
+    }
+
+    /** {@code /dash}、{@code /dash/} 指向 index.html，其余 URL 去掉前导斜杠即资产路径。 */
+    private static String assetPathFor(String url) {
+        if ("/dash".equals(url) || "/dash/".equals(url)) {
+            return "dash/index.html";
+        }
+        return url.startsWith("/") ? url.substring(1) : url;
+    }
+
+    /**
+     * MIME 判定沿用 SDK 自己的表，保证与 FtcDashboard 原处理器逐字节一致；
+     * SDK 表里没有的扩展名（如 Vite 可能产出的 .webp）单独兜底。
+     */
+    private static String mimeTypeFor(String assetPath) {
+        String mimeType = MimeTypesUtil.determineMimeType(assetPath);
+        if (mimeType != null) {
+            return mimeType;
+        }
+        return assetPath.endsWith(".webp") ? "image/webp" : "application/octet-stream";
+    }
+
+    /**
+     * 探测 8000 端口，未监听就把 Dashboard 内置的 WebSocket 服务器重新拉起来。
+     *
+     * <h3>为什么需要</h3>
+     * FtcDashboard 0.5.1 只在构造函数里 bind 一次：
+     * <pre>
+     *   try {
+     *       server.start();
+     *   } catch (IOException e) {
+     *       RobotLog.logStackTrace(e);   // 只打栈，不重试、也不记录失败状态
+     *   }
+     * </pre>
+     * 端口若被上一次运行残留的 socket / 其它进程占住，这次 bind 就永久失败：8080 的页面
+     * 照常能打开，但前端连 8000 永远失败，界面表现为"未连接"，且无法 Init/Start OpMode，
+     * DS 上通常没有任何报错。
+     *
+     * <h3>为什么不调用 {@code FtcDashboard.stop()} + {@code start()}</h3>
+     * <ul>
+     *   <li>{@code stop()} 有 {@code FtcRobotControllerWatchdogService.isLaunchActivity} 守卫，
+     *       以硬件挂载方式启动时会直接 return，根本重启不了；</li>
+     *   <li>它还会走 {@code disable()}，把 SharedPreferences 里的 {@code autoEnable} 改成
+     *       {@code false}，下次开机 dashboard 直接是关闭状态；</li>
+     *   <li>整个实例被替换后，已经构造好的 {@code MultipleTelemetry} 等对象仍指向旧实例，
+     *       遥测会静默丢失。</li>
+     * </ul>
+     *
+     * <p>因此这里只反射取出私有的 {@code server} 字段（NanoWSD）单独重试 bind ——
+     * 实例、事件循环、遥测引用、autoEnable 全都不动。NanoHTTPD 2.3.1 的 {@code start()}
+     * 每次都会新建 ServerSocket 再 bind，可以对同一个对象重复调用；调用前先
+     * {@code stop()} 清掉上一次 bind 失败留下的空壳 socket 与监听线程。
+     */
+    private static void restartDashboardWebSocketIfDown() {
+        if (isDashboardWebSocketListening()) {
+            return;
+        }
+        RobotLog.ww(TAG, "127.0.0.1:%d 未监听，尝试重启 Dashboard 内置 WebSocket 服务器",
+                DASHBOARD_WS_PORT);
+        for (int attempt = 1; attempt <= WS_RESTART_ATTEMPTS; attempt++) {
+            if (restartDashboardWebSocketServer() && isDashboardWebSocketListening()) {
+                RobotLog.ii(TAG, "Dashboard WebSocket 服务器已恢复监听 %d 端口（第 %d 次尝试）",
+                        DASHBOARD_WS_PORT, attempt);
+                return;
+            }
+            try {
+                Thread.sleep(WS_RESTART_DELAY_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        RobotLog.ee(TAG, "Dashboard WebSocket 服务器仍无法监听 %d 端口，页面将显示未连接",
+                DASHBOARD_WS_PORT);
+        // OpMode 结束后这条也会留在 DS 上，避免"页面能开但控制不了"没有任何提示。
+        RobotLog.addGlobalWarningMessage(
+                "Dashboard :" + DASHBOARD_WS_PORT + " not listening; restart the RC if needed.");
+    }
+
+    /**
+     * 探测 {@code 127.0.0.1:8000} 是否可连接。
+     *
+     * <p>用 IPv4 字面量而不是 {@link java.net.InetAddress#getLoopbackAddress()}：
+     * NanoWSD 绑的是通配地址，Android 上 loopback 可能解析成 {@code ::1}，会误判成"未监听"。
+     */
+    private static boolean isDashboardWebSocketListening() {
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress("127.0.0.1", DASHBOARD_WS_PORT),
+                    WS_PROBE_TIMEOUT_MS);
+            return true;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // 探测用的短连接，关不掉不影响结论
+            }
+        }
+    }
+
+    /**
+     * 反射取出 {@link FtcDashboard} 内部的 NanoWSD，重新 {@code stop()} + {@code start()}。
+     *
+     * @return 是否成功完成一次重新 bind（能否真正监听还需再探测）
+     */
+    private static boolean restartDashboardWebSocketServer() {
+        FtcDashboard dashboard = FtcDashboard.getInstance();
+        if (dashboard == null) {
+            // 实例都没建起来（如 @OnCreate 阶段就异常），这里无事可做。
+            return false;
+        }
+        try {
+            Field serverField = FtcDashboard.class.getDeclaredField("server");
+            serverField.setAccessible(true);
+            NanoWSD server = (NanoWSD) serverField.get(dashboard);
+            if (server == null) {
+                return false;
+            }
+            // 走到这里说明 8000 没在监听，服务器必然没在服务，停掉它不会打断任何现有连接。
+            server.stop();
+            server.start();
+            return true;
+        } catch (NoSuchFieldException e) {
+            // dashboard AAR 升级后字段可能改名：只记录，不影响机器人其它功能。
+            RobotLog.ee(TAG, e, "Dashboard 版本不匹配：找不到 NanoWSD 字段 server，无法恢复 %d 端口",
+                    DASHBOARD_WS_PORT);
+            return false;
+        } catch (IllegalAccessException | IOException | RuntimeException e) {
+            RobotLog.ww(TAG, "%d 端口重新监听失败: %s", DASHBOARD_WS_PORT, e.toString());
+            return false;
         }
     }
 
@@ -147,6 +365,10 @@ public final class DashboardCacheHeaders {
         }
         if (current instanceof CachingAssetHandler) {
             // 已经是我们这份，且已包好原处理器，无需重复注册。
+            return true;
+        }
+        if (current instanceof StaticAssetHandler) {
+            // 兜底处理器自己就会发缓存头，再包一层会出现重复的 Cache-Control。
             return true;
         }
         // current 就是 SDK 的原处理器（或注册方后来换掉的同类处理器），包装它。
@@ -306,6 +528,50 @@ public final class DashboardCacheHeaders {
             }
         }
         return true;
+    }
+
+    /**
+     * 不依赖 FtcDashboard 的静态处理器：直接从 APK 的 assets 读文件并返回。
+     *
+     * <p>只在 FtcDashboard 没把该 URL 注册上时使用，保证即使它的
+     * {@code internalAttachWebServer} 静默返回，dashboard 页面也能正常打开。
+     */
+    private static final class StaticAssetHandler implements WebHandler {
+
+        private final AssetManager assets;
+        private final String assetPath;
+        private final String mimeType;
+        private final String cacheControl;
+
+        StaticAssetHandler(AssetManager assets, String assetPath, String mimeType, String cacheControl) {
+            this.assets = assets;
+            this.assetPath = assetPath;
+            this.mimeType = mimeType;
+            this.cacheControl = cacheControl;
+        }
+
+        @Override
+        public NanoHTTPD.Response getResponse(NanoHTTPD.IHTTPSession session) {
+            if (session.getMethod() != NanoHTTPD.Method.GET) {
+                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.NOT_FOUND,
+                        NanoHTTPD.MIME_PLAINTEXT, "");
+            }
+            InputStream inputStream;
+            try {
+                inputStream = assets.open(assetPath);
+            } catch (IOException e) {
+                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.NOT_FOUND,
+                        NanoHTTPD.MIME_PLAINTEXT, "");
+            }
+            NanoHTTPD.Response response = NanoHTTPD.newChunkedResponse(
+                    NanoHTTPD.Response.Status.OK, mimeType, inputStream);
+            response.addHeader("Cache-Control", cacheControl);
+            if (!CACHE_CONTROL_IMMUTABLE.equals(cacheControl)) {
+                response.addHeader("Pragma", "no-cache");
+                response.addHeader("Expires", "0");
+            }
+            return response;
+        }
     }
 
     /**

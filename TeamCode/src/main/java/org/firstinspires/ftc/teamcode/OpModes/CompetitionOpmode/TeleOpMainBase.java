@@ -9,6 +9,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.Vector2d;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -84,6 +85,8 @@ import java.util.List;
  */
 @Config
 public abstract class TeleOpMainBase extends LinearOpMode {
+
+    private static final String TAG = "TeleOpMainBase";
 
     // ==================== 超参数（Dashboard 可调） ====================
 
@@ -331,10 +334,35 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
         waitForStart();
 
+        // ==================== 启动门控：清除残留的 interrupt 标记 ====================
+        // FTC SDK 11 的 LinearOpMode 把「OpModeThread 被 interrupt」当成两件事：
+        //   isStarted()       = this.isStarted  || Thread.currentThread().isInterrupted()
+        //   isStopRequested() = this.stopRequested || Thread.currentThread().isInterrupted()
+        // （见 LinearOpMode#isStarted / #isStopRequested）。线程只要带着中断标记：
+        //   waitForStart() 里的 runningNotifier.wait() 立刻抛 InterruptedException → 直接 return；
+        //   紧接着 opModeIsActive() 立刻为 false；
+        // → 主循环一帧都不执行就走到收尾段，runOpMode() 正常返回，SDK 再调 requestOpModeStop()。
+        // 这正是「INIT 正常、按下开始键后立刻停止、Driver Station 没有任何异常文本」的唯一成因。
+        // 真正的停止请求由 SDK 私有字段 stopRequested 表达（按 ■ / 换 OpMode 时置位，
+        // internalStart() 会清 0），清中断标记不会掩盖它，因此这里显式清除。
+        if (Thread.currentThread().isInterrupted()) {
+            // 连 isStarted 都可能被这个标记污染，所以只能直接查 Thread 标记本身。
+            // 此刻 SDK 的 stopRequested 仍是 false（internalStart() 刚清过），
+            // 说明这不是真的停止请求，清除标记后主循环才能正常跑起来。
+            Thread.interrupted();
+            RobotLog.ww(TAG,
+                    "启动时 OpModeThread 带有 interrupt 标记，已清除（否则会一帧不跑直接退出）");
+            RobotLog.addGlobalWarningMessage(
+                    "TeleOp start: OpModeThread was interrupted; flag cleared.");
+        }
+
         // 子类可在此做一次启动校准（视觉均值 / 炮台零位），默认空
         onStartCalibration();
 
+        int frameCount = 0;
+
         while (opModeIsActive()) {
+            frameCount++;
 
             // ================ 共用部分（单人 / 双人都要） ====================
 
@@ -706,6 +734,18 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         sweeper.setStop();
         sweeper.update();
         turret.stop();
+
+        // ==================== 退出诊断 ====================
+        // 「一帧都没跑就停」是最难排查的一类故障（DS 上没有任何红字），这里把成因直接
+        // 写到全局警告里：RobotLog.addGlobalWarningMessage 的内容会显示在 Driver Station 上，
+        // 而且不受 OpMode 已经结束的影响。
+        if (frameCount == 0) {
+            String reason = isStopRequested()
+                    ? (Thread.currentThread().isInterrupted() ? "thread interrupted" : "stop requested")
+                    : "unknown";
+            RobotLog.addGlobalWarningMessage(
+                    "TeleOp ran 0 frames (%s, runtime=%.2fs)", reason, getRuntime());
+        }
     }
 
     /**
