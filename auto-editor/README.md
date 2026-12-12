@@ -567,7 +567,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
 （`.editor-center--focus`）、隐藏时间轴 `section`，并补 `.panel[hidden]{display:none!important}`
 （否则 `.panel` 的 `display:flex` 会盖掉 `[hidden]` 的 `display:none`）。
 
-### 9.9 下一步（按优先级）
+### 9.9 与上游 yycsb 的同步（2026-12-12 傍晚）
+
+本分支从 `origin/yycsb@0c98c69` 切出。期间上游又推了 6 个提交（`天与咒缚` 及其
+revert / merge / reapply，`小球标定`，`AutoPlan.md` + 5 张路线图，`Shooter.java` 微调，
+`AutoGeometryTest`），已全部合入（merge commit，无冲突）。
+
+合并后发现**两个上游自带的问题**，都不是这次改动引入的：
+
+1. **`AutoGeometryTest.java` 编译不过**。它引用 `AutoGeometry` / `AutoConfig` / `AutoActions`
+   三个类，而这三个类随 `96469d6 Revert "天与咒缚"` 一起被删了，测试文件却留在了树里。
+   后果是整个 `:TeamCode:testDebugUnitTest` 任务编译失败 —— 连我们的
+   `AutoEditorRegistryTest` 都跑不起来。已把该文件改名为 `.disabled`（不改内容，
+   等上游把类补回来时改名即可恢复），并在提交信息里写明原因。
+2. **`HiveRoutePlannerTest` 有 2 个断言失败**（`viaHive_red_hasWaypointFullyInsideRect_andNoLineContact`
+   中转点 `(24.18, -20.64)` 落在禁线内；`viaHive_blue_isCentralSymmetric_ofRed`）。
+   同样与本次改动无关（该 planner 与其测试合并前后一字未改），属于上游遗留，
+   留给负责避障路由的人处理。全量 146 tests 里只有这 2 个失败，其余全过。
+
+### 9.10 下一步（按优先级）
 
 1. **真机联调**（最重要）。装 APK → 浏览器开 `http://<robot>:8080/auto/` →
    F12 看 WS 帧。三个待验点：握手 `hello`→`welcome`、`program.save` 落盘、20Hz telemetry 是否丢帧。
