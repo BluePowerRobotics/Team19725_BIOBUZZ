@@ -22,7 +22,8 @@ import java.util.List;
  * <pre>
  *   起点 → (approachX(起点侧), outerY) → [(approachX(终点侧), outerY)] → (approachX(终点侧), 终点y) → 终点
  * </pre>
- * 其中 {@code approachX ≈ ±38.55}、{@code outerY ≈ ±39.55}，均满足
+ * 其中 {@code approachX = ±(矩形半宽 24 + 对角半长 + hiveAvoidClearanceIn)}、
+ * {@code outerY = ±(矩形外边界 25 + 对角半长 + hiveAvoidClearanceIn)}，均满足
  * 「Hive 矩形外扩 对角半长 + 安全间隙」的约束，因此全程不进入禁区、不触碰 Hive 禁线。
  *
  * <p>穿 Hive 路线（{@link #underHiveVia}）为「Hive 正下方走廊」：
@@ -30,7 +31,8 @@ import java.util.List;
  *   起点 → (approachX(起点侧), traverseY) → (0, traverseY) → (approachX(终点侧), traverseY)
  *        → (approachX(终点侧), 终点y) → 终点
  * </pre>
- * {@code traverseY ≈ ±12.5} 位于禁线与矩形内侧边界之间。
+ * {@code traverseY} 位于禁线与矩形内侧边界之间，且由
+ * {@link HiveRoutePlanner#traverseY} 夹到「整机轮廓距禁线 ≥ hiveAvoidClearanceIn」的安全区间。
  *
  * <p>{@link #directVia()} 表示<b>明确直连、不设任何途经点</b>。
  */
@@ -41,7 +43,10 @@ public final class RoutineRoutes {
     public static double hiveHalfWidthX = 24.0;
     /** Hive 矩形靠场外一侧边界的 |y|（Dashboard 可改） */
     public static double hiveOuterAbsY = 25.0;
-    /** Hive 正下方走廊的 |y|：禁线 |y|=24 与矩形内侧 |y|=1 的中点（Dashboard 可改） */
+    /**
+     * Hive 正下方走廊的 |y| 上限（Dashboard 可改）：禁线 |y|=24 与矩形内侧 |y|=1 的中点。
+     * 实际使用时还会与 {@link HiveRoutePlanner#traverseY} 的安全上界取小，只会更保守。
+     */
     public static double traverseAbsY = 12.5;
     /** 车道额外安全余量（英寸），在「对角半长 + hiveAvoidClearanceIn」之上再外扩（Dashboard 可改） */
     public static double laneExtraMarginIn = 0.0;
@@ -92,7 +97,11 @@ public final class RoutineRoutes {
      * @param to   本段终点
      */
     public static List<Pose2d> underHiveVia(TeamColor team, Pose2d from, Pose2d to) {
-        double hy = HiveRoutePlanner.ySign(team) * traverseAbsY;
+        // 走廊 |y| 只能比规划器更保守：若 Dashboard 上的 traverseAbsY 大于
+        // 「半宽 + hiveAvoidClearanceIn」推出的安全上界，这里夹回安全值，
+        // 保证整机轮廓距 Hive 禁线 ≥ hiveAvoidClearanceIn。
+        double hy = HiveRoutePlanner.ySign(team)
+                * Math.min(traverseAbsY, Math.abs(HiveRoutePlanner.traverseY(team)));
         int fromSide = from.position.x >= 0 ? 1 : -1;
         int toSide = to.position.x >= 0 ? 1 : -1;
 

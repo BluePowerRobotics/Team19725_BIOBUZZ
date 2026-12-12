@@ -244,7 +244,7 @@ public class AutoRedChassisAimViaHive extends LinearOpMode {
                     case PARKING:
                         sweeper.raiseShovelIfNotUp();  // 两次循环结束后升起铲子（已升起则不改变）
                         // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turret.update(0.0, 31.25, 53.4, 0, 0, false, false);
+                        turret.updateStow();
                         currentState = AutoState.STOP;
                         break;
 
@@ -255,6 +255,14 @@ public class AutoRedChassisAimViaHive extends LinearOpMode {
             }
 
             actionRunner.update();
+
+            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态。
+            // 只在 PARKING 状态里下发一帧是无效的——停靠行驶全程炮台会保持瞄准位姿，
+            // 而最后一帧的回正又会立刻被收尾的 turret.stop() / 循环退出吞掉
+            // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
+            if (parkScheduled) {
+                turret.updateStow();
+            }
 
             telemetry.addData("State", currentState);
             telemetry.addData("Shots fired", shotsFired + "/" + START_SHOTS);

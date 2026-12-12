@@ -273,7 +273,7 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 |------|------|---------|
 | `IDLE` | 待机；到达发射时间且还有球时投 `AutoAimAction`，`shotsFired++` | `SHOOTING` / 保持 |
 | `SHOOTING` | `AutoAimAction` 结束后立即回 `IDLE`（继续下一发） | `IDLE` |
-| `PARKING` | **炮台回正**（`turret.update(0.0, 31.25, 53.4, 0, 0, false, false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）+ `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
+| `PARKING` | **炮台回正**（`turret.updateStow()`：yaw 朝车头、两炮机械最低收纳仰角、飞轮停、扳机关；停靠调度后主循环每帧也会自动下发）+ `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
 **特点：** 全程**不移动底盘**（仅炮台原地旋转瞄准），极简路径规划，适合只需首发 + 保底停靠的场况。

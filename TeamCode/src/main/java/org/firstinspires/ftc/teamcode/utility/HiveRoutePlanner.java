@@ -108,15 +108,27 @@ public final class HiveRoutePlanner {
     }
 
     /**
-     * 沿 Hive 内侧（正下方）通过的横向车道 y：取「禁线 |y|」与「矩形内侧边界 |y|」的中点。
-     * 红队 {@code -12.5}，蓝队 {@code +12.5}。
+     * 沿 Hive 内侧（正下方）通过的横向车道 y。
      *
-     * <p>在 {@link #TRANSIT_HEADING} 航向下，该车道上的整机外接矩形完全位于矩形内，
-     * 且不触及禁线。
+     * <p>理想值取「禁线 |y|」与「矩形内侧边界 |y|」的中点（红队 {@code -12.5}），但该中点
+     * <b>不一定</b>满足 {@link HypParams#hiveAvoidClearanceIn}：走廊中心线到禁线的距离必须
+     * 扣掉半个车宽后仍 ≥ 安全间隙，否则整机边缘会侵入「距禁线 clearance 以内」的区域。
+     * 因此把理想值夹到可行区间：
+     * <ul>
+     *   <li>下界 {@code 矩形内侧|y| + 半宽}：保证整机完全落在 Hive 矩形内；</li>
+     *   <li>上界 {@code 禁线|y| − 半宽 − 安全间隙}：保证<b>整机轮廓</b>距禁线 ≥ clearance。</li>
+     * </ul>
+     * 额外减 0.1 in 仅用于抗浮点误差，避免正好压在上界被判为过近。
      */
     public static double traverseY(TeamColor team) {
         double lineAbs = Math.abs(forbiddenLine(team)[0].getY());
-        return ySign(team) * (lineAbs + hiveRectInnerAbsY(team)) / 2.0;
+        double innerAbs = hiveRectInnerAbsY(team);
+        double lower = innerAbs + HypParams.chassisHalfWidthIn;
+        double upper = lineAbs - HypParams.chassisHalfWidthIn - HypParams.hiveAvoidClearanceIn - 0.1;
+        double ideal = (lineAbs + innerAbs) / 2.0;
+        // 可行区间退化（间隙过大）时退回理想值，交由调用方的禁线判定兜底
+        double y = (upper >= lower) ? Math.max(lower, Math.min(ideal, upper)) : ideal;
+        return ySign(team) * y;
     }
 
     /**

@@ -248,6 +248,22 @@ public class Turret {
     }
 
     /**
+     * 收纳（复位）姿态：平转朝车头 0 rad、两炮压到机械行程最低、飞轮停转、扳机关闭。
+     *
+     * <p><b>必须每帧调用</b>：平转是位置闭环，只下发一帧、随后立即 {@link #stop()} 会把功率
+     * 归零，yaw 实际停在原处（舵机俯仰靠位置指令保持，会动；平转不会）。自动阶段停靠时应
+     * 从"停靠已调度"开始一直调用到 OpMode 结束。
+     *
+     * <p>俯仰取 {@link Shooter.Params#pitchMax}（舵机行程末端 = 标定表中物理仰角最低处，
+     * 大球 1.0 ≈ 49.2°、小球 0.5 = 53.4°）。过去直接写字面量 31.25 / 53.4 会被
+     * {@code Shooter.clampPitch} 钳到同一位置，结果相同但语义不可读。
+     */
+    public FireReady updateStow() {
+        return update(0.0, Shooter.BIG_PARAMS.pitchMax, Shooter.SMALL_PARAMS.pitchMax,
+                0, 0, false, false);
+    }
+
+    /**
      * 自动瞄准：每帧调用一次。车辆位姿与球门位置从 {@link RobotPosition} 读取。
      *
      * <p><b>瞄准模式</b>（{@link #getAimMode()}，默认 {@link AimMode#BOTH}）：

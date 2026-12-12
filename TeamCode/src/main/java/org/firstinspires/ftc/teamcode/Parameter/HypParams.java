@@ -224,10 +224,14 @@ public class HypParams {
     public static Vector2D HiveForbiddenLineBlueB = new Vector2D(24, 24);
 
     /**
-     * 绕行 Hive 矩形时，整机轮廓越出矩形边界方向上的额外安全间隙（英寸），
-     * 用于 {@code GoTo*AvoidHiveAction} 的绕行路线。需实机标定。
+     * Hive 避让安全间隙（英寸）：<b>整机轮廓</b>与 Hive 矩形边界 / <b>Hive 禁线</b>之间必须保留的
+     * 最小距离。用于 {@code HiveRoutePlanner} 的全部绕行车道、绕角弧线半径与「直线是否可行」判定
+     * （判定阈值 = {@link #chassisHalfWidthIn} + 本值，即以底盘中心到禁线的距离计）。
+     *
+     * <p>取 4.0：规则要求整机不得越过禁线，机器人定位有 ±1~2 in 漂移，留 4 in 可保证
+     * 实车任何时刻的轮廓都处在「距禁线 4 in 之外」的区域。需实机标定。
      */
-    public static double hiveAvoidClearanceIn = 2.0;
+    public static double hiveAvoidClearanceIn = 4.0;
 
     /**
      * todo:红队重置姿态（单位：英寸，弧度）
