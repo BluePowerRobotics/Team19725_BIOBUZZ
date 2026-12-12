@@ -119,13 +119,13 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     public static double bigSpeedIntercept = 2120782.0;
 
     /** 小球 M4：cot α = a·R + b 的斜率 a (1/in) */
-    public static double smallCotSlope = 0.006541;
+    public static double smallCotSlope = 0.011184;
     /** 小球 M4：截距 b（无量纲） */
-    public static double smallCotIntercept = 0.300107;
+    public static double smallCotIntercept = 0.115866;
     /** 小球 M5：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
-    public static double smallSpeedSlope = 132.059927;
+    public static double smallSpeedSlope = 262.3527;
     /** 小球 M5：截距 n ((tick/s)²) */
-    public static double smallSpeedIntercept = 1654910.9;
+    public static double smallSpeedIntercept = 1450276.0;
 
     /** 模型字段是否已从 Shooter 载入过（静态字段跨 OpMode 重启保留） */
     private static boolean modelSeeded = false;
