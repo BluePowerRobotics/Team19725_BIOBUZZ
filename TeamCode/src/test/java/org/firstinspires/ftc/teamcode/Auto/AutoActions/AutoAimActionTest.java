@@ -30,6 +30,7 @@ public class AutoAimActionTest {
         AutoAimAction.aimWaitTimeoutMs = 3000;
         AutoAimAction.openingAimWaitTimeoutMs = 6000;
         AutoAimAction.singleShotCount = 4;
+        AutoAimAction.lastStatus = "";
     }
 
     /** 首帧未发射（big/small 均 false），无下降沿 → 继续运行返回 true。 */
@@ -73,12 +74,14 @@ public class AutoAimActionTest {
             when(turret.isSmallFiring()).thenReturn(false);
 
             AutoAimAction action = new AutoAimAction(m.drive, turret);
-            // 第 1 帧：WAIT_READY 就绪 → WAIT_TRIGGER → 扳机已开 → HOLDING
+            // 第 1 帧：WAIT_READY 就绪 → WAIT_TRIGGER（本帧 break，尚未进入 HOLDING）
+            assertTrue(action.run(new TelemetryPacket()));
+            // 第 2 帧：扳机已开 → HOLDING，并重置保持计时
             assertTrue(action.run(new TelemetryPacket()));
 
             Thread.sleep(120);   // 跨过 holdSec = 50 ms
 
-            // HOLDING 计时到 → 单发模式下 shotsDone 达到 shotCount → "Fired"
+            // 第 3 帧：HOLDING 计时到 → 单发模式下 shotsDone 达到 shotCount → "Fired"
             assertFalse(action.run(new TelemetryPacket()));
             assertEquals("Fired", AutoAimAction.lastStatus);
             verify(turret).stop();
@@ -97,10 +100,12 @@ public class AutoAimActionTest {
             when(turret.isSmallFiring()).thenReturn(true);
 
             AutoAimAction action = new AutoAimAction(m.drive, turret);
-            assertTrue(action.run(new TelemetryPacket()));
+            assertTrue(action.run(new TelemetryPacket()));   // WAIT_READY → WAIT_TRIGGER
+            assertTrue(action.run(new TelemetryPacket()));   // WAIT_TRIGGER → HOLDING
             Thread.sleep(120);
 
             assertFalse(action.run(new TelemetryPacket()));
+            assertEquals("Fired", AutoAimAction.lastStatus);
             verify(turret).stop();
         }
     }

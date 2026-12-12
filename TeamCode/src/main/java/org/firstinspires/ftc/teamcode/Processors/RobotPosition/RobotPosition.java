@@ -189,6 +189,63 @@ public class RobotPosition {
         currentPose = pose;
     }
 
+    /** 开局视觉复位只接受与已知起点相距在该半径内的位姿，避免单帧误检把定位甩飞 */
+    private static final double START_RESET_GATE_IN = 18.0;
+
+    /** 开局复位实际写入定位器的位姿（Dashboard 可观测） */
+    public Pose2d lastStartResetPose = null;
+    /** 开局复位采到的有效视觉样本数；0 = 无有效观测，退回已知起点位姿 */
+    public int lastStartResetSamples = 0;
+
+    /**
+     * 开局融合定位复位：在 START 按下后、首个动作下发前调用。
+     *
+     * <p>连续推进 EKF 并采集 MT1（Limelight MegaTag1）解算位姿，取均值后写入
+     * {@link #ResetPoseTo} —— 一次 setPose 同时复位 EKF 状态与内部 Pinpoint 里程计，
+     * 因此视觉与里程计从同一位姿重新对齐。
+     *
+     * <p>采样判据与手动复位键（{@code TeleOpMainBase} 的 P1-A）完全一致：
+     * {@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}。
+     * 无有效观测、或样本偏离已知起点超过 {@value #START_RESET_GATE_IN} in 时退回
+     * {@code nominalStart}：至少清掉开局前的静止漂移，且不会引入错误位姿。
+     *
+     * @param nominalStart 该 OpMode 的已知起点位姿
+     * @param sampleFrames 采样帧数（每帧约 20 ms，12 帧 ≈ 0.24 s）
+     * @return 实际写入定位器的位姿
+     */
+    public Pose2d resetWithVisionAtStart(Pose2d nominalStart, int sampleFrames) {
+        double sx = 0, sy = 0, sinH = 0, cosH = 0;
+        int n = 0;
+        for (int i = 0; i < Math.max(1, sampleFrames); i++) {
+            update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
+            MT1Localizer mt1 = fusionLocalizer.getMT1();
+            if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+                Pose2d p = mt1.getPose();
+                if (Math.hypot(p.position.x - nominalStart.position.x,
+                        p.position.y - nominalStart.position.y) <= START_RESET_GATE_IN) {
+                    sx += p.position.x;
+                    sy += p.position.y;
+                    sinH += Math.sin(p.heading.toDouble());
+                    cosH += Math.cos(p.heading.toDouble());
+                    n++;
+                }
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        Pose2d applied = (n > 0)
+                ? new Pose2d(sx / n, sy / n, Math.atan2(sinH / n, cosH / n))
+                : nominalStart;
+        ResetPoseTo(applied);
+        lastStartResetPose = applied;
+        lastStartResetSamples = n;
+        return applied;
+    }
+
     // 每帧调用：推进融合定位器并返回当前位姿
     public Pose2d update() {
         // 唯一推进点：每帧只调用一次，避免同一帧的视觉观测被重复计入 EKF
