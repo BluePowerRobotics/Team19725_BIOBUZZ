@@ -114,6 +114,20 @@
   transform: translateY(1px);
 }
 
+/* 运行按钮：它是顶栏里唯一「会让机器人动」的按钮，所以给它实心绿底，
+   和一堆文件操作区分开，避免手滑。 */
+.tb-btn--run {
+  color: #06120c;
+  font-weight: 600;
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.tb-btn--run:hover {
+  color: #06120c;
+  background: color-mix(in srgb, var(--ok) 82%, #fff);
+  border-color: color-mix(in srgb, var(--ok) 82%, #fff);
+}
+
 .tb-icon {
   width: 24px;
   height: 24px;

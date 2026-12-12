@@ -82,6 +82,8 @@ function waitOpen(t: Transport, timeoutMs = REQUEST_TIMEOUT_MS): Promise<void> {
 function useEditorLink(kind: TransportKind): {
   exportJava(program: AutoProgram): Promise<string>;
   saveProgram(name: string, program: AutoProgram): Promise<void>;
+  setMain(name: string): Promise<void>;
+  runProgram(name: string): Promise<void>;
 } {
   const transportRef = useRef<Transport | null>(null);
   const pendings = useRef<Pending[]>([]);
@@ -158,7 +160,25 @@ function useEditorLink(kind: TransportKind): {
     [ask],
   );
 
-  return { exportJava, saveProgram };
+  /** 把已保存的程序设为主程序（开机自动加载的那份） */
+  const setMain = useCallback(
+    async (name: string): Promise<void> => {
+      const msg = await ask({ type: 'program.setMain', name }, (m) => m.type === 'program.saved' || m.type === 'error');
+      if (msg.type === 'error') throw new Error(msg.message);
+    },
+    [ask],
+  );
+
+  /** 热重启：让机器人立刻改跑这个程序（不需要重按 ▶） */
+  const runProgram = useCallback(
+    async (name: string): Promise<void> => {
+      const msg = await ask({ type: 'program.run', name }, (m) => m.type === 'program.loaded' || m.type === 'error');
+      if (msg.type === 'error') throw new Error(msg.message);
+    },
+    [ask],
+  );
+
+  return { exportJava, saveProgram, setMain, runProgram };
 }
 
 // ============================================================ 组件
@@ -181,7 +201,7 @@ export default function Toolbar({ className }: ToolbarProps): ReactElement {
     canRedo,
     issues,
   } = useEditor();
-  const { exportJava, saveProgram } = useEditorLink(state.transportKind);
+  const { exportJava, saveProgram, setMain, runProgram } = useEditorLink(state.transportKind);
 
   // ---- 程序名草稿（避免每敲一个字符压一次 undo 栈）
   const [nameDraft, setNameDraft] = useState(program.name);
@@ -248,6 +268,42 @@ export default function Toolbar({ className }: ToolbarProps): ReactElement {
         notify(`另存失败：${err instanceof Error ? err.message : String(err)}`);
       });
   }, [program, setProgram, saveProgram, markSaved, notify]);
+
+  // ---- 设为主程序：先存盘，再让机器人下次开机/现在就读它
+  const onSetMain = useCallback((): void => {
+    const clean = program.name.trim();
+    if (clean === '') {
+      notify('程序名为空，先起个名字');
+      return;
+    }
+    void saveProgram(clean, program)
+      .then(() => setMain(clean))
+      .then(() => {
+        markSaved(clean);
+        notify(`已设为主程序 ${clean}（开机自动加载）`);
+      })
+      .catch((err: unknown) => {
+        notify(`设为主程序失败：${err instanceof Error ? err.message : String(err)}`);
+      });
+  }, [program, saveProgram, setMain, markSaved, notify]);
+
+  // ---- 运行：热重启到当前程序（要求 OpMode 已经在跑）
+  const onRun = useCallback((): void => {
+    const clean = program.name.trim();
+    if (clean === '') {
+      notify('程序名为空，先起个名字');
+      return;
+    }
+    void saveProgram(clean, program)
+      .then(() => runProgram(clean))
+      .then(() => {
+        markSaved(clean);
+        notify(`机器人已切到 ${clean}（热重启）`);
+      })
+      .catch((err: unknown) => {
+        notify(`运行失败：${err instanceof Error ? err.message : String(err)}`);
+      });
+  }, [program, saveProgram, runProgram, markSaved, notify]);
 
   // ---- 导入 JSON
   const onImportFile = useCallback(
@@ -392,6 +448,22 @@ export default function Toolbar({ className }: ToolbarProps): ReactElement {
         </button>
         <button type="button" className="tb-btn" title="另存为新的程序名" onClick={onSaveAs}>
           另存
+        </button>
+        <button
+          type="button"
+          className="tb-btn"
+          title="存盘并设为主程序 auto_program.json（机器人下次开机自动加载）"
+          onClick={onSetMain}
+        >
+          设为主程序
+        </button>
+        <button
+          type="button"
+          className="tb-btn tb-btn--run"
+          title="存盘并让正在跑的 OpMode 立刻改跑这个程序（需要已按 ▶ 开始）"
+          onClick={onRun}
+        >
+          ▶ 运行
         </button>
         <button type="button" className="tb-btn" title="从 JSON 文件导入" onClick={() => fileRef.current?.click()}>
           导入 JSON

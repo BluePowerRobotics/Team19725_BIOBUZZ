@@ -65,6 +65,18 @@ export interface ProgramRunMsg extends MessageBase {
   name: string;
 }
 
+/**
+ * 把已保存的程序设为主程序（`auto_program.json`）。
+ *
+ * 为什么需要单独一条：`program.save` 写的是 `auto_programs/<name>.json`，
+ * 而机器人开机只读主文件 `auto_program.json`。没有这条，「另存为 X」之后
+ * 下一局开机加载的还是旧程序 —— 这是联调时最容易踩的坑。
+ */
+export interface ProgramSetMainMsg extends MessageBase {
+  type: 'program.setMain';
+  name: string;
+}
+
 /** 开始采样 */
 export interface CalibStartMsg extends MessageBase {
   type: 'calib.start';
@@ -97,6 +109,7 @@ export type ClientMessage =
   | ProgramDeleteMsg
   | ProgramExportJavaMsg
   | ProgramRunMsg
+  | ProgramSetMainMsg
   | CalibStartMsg
   | CalibStopMsg
   | CalibExportMsg
