@@ -441,6 +441,98 @@ autoRed.nodes.push(
   ),
 );
 
+// ============================================================ 预置 4/5：整体合成型（AutoRedCycle / AutoRedContinuous）
+
+/**
+ * `AutoRedCycle` 的写法完全不同：它**不把一轮拆成四个状态**，而是开局用
+ * `SequentialAction(4 个 AutoAimAction)` 发完 4 球，然后每轮只往队列里塞**一个**
+ * `AutoCycleAction`（去集球点 → 吸 → 去发射区 → 瞄准 → 发射，全在内部），
+ * 靠 `cycleCount++` 和 `areaCycleMode()` 决定下一轮去哪个区。
+ *
+ * 翻译成 IR 就退化成一个自环节点 —— 这是 IR 表达力的**下界**，也是「忠实复刻」的
+ * 另一个极端：节点少但一个节点内部干了很多事，图上信息量低。两种预置都留着，
+ * 正好让人对比「细粒度 vs 粗粒度」。
+ */
+const AUTO_RED_COARSE_STEPS: Step[] = [
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 1 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 2 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 3 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 4 球' },
+  {
+    action: 'shoot.autoCycle',
+    dur: 9000,
+    kind: 'open',
+    params: { areaIndex: 1, includeAim: true },
+    title: 'CYCLE',
+    note: 'AutoRedCycle 的每一轮就是一个 AutoCycleAction：内部依次走 去集球点→吸球→去发射区→瞄准→发射',
+  },
+  {
+    action: 'shoot.autoCycle',
+    dur: 8500,
+    kind: 'open',
+    params: { areaIndex: 2, includeAim: true },
+    title: 'CYCLE',
+    note: '第 2 轮：areaCycleMode 决定去 FIRST 还是 SECOND，这里写死 SECOND',
+  },
+  {
+    action: 'system.park',
+    dur: 2600,
+    kind: 'fixed',
+    params: { leadMs: 3000 },
+    title: 'PARKING',
+    terminal: true,
+  },
+];
+
+/**
+ * `AutoRedContinuous`：开局 4 球之后挂**一个** `ContinuousRouteAction`，
+ * 它在内部无限循环「最省时的取球-发射路线」，直到剩余时间不足才停泊。
+ *
+ * IR 里用 `shoot.continuousRoute` + 一条 `timeout` 边到 PARKING 表达：
+ * 这个 action 自己不会「跑完」，所以只能靠时间边切出来 —— 这正是 `OPEN` 时长
+ * （预估但无上限）的用途。**注意**：`onDone` 边在这里永远不触发，只有 timeout 生效。
+ */
+const AUTO_RED_CONTINUOUS_STEPS: Step[] = [
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 1 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 2 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 3 球' },
+  { action: 'shoot.autoAim', dur: 1100, kind: 'open', title: 'START-SHOOT', note: '第 4 球' },
+  {
+    action: 'shoot.continuousRoute',
+    dur: 20000,
+    kind: 'open',
+    params: { areaIndex: 1 },
+    title: 'CONTINUOUS',
+    note: 'ContinuousRouteAction 内部自循环，不会返回 done；靠超时边切到停车',
+    timeoutMs: 20000,
+  },
+  {
+    action: 'system.park',
+    dur: 2600,
+    kind: 'fixed',
+    params: { leadMs: 3000 },
+    title: 'PARKING',
+    terminal: true,
+  },
+];
+
+// 路径泳道的示意节点在下面 `autoRed` 定义之后追加（避免每个预置都重复一份）
+
+const autoRedCoarse = withNotes(
+  buildProgram('AutoRedCoarse', 'RED', AUTO_RED_COARSE_STEPS),
+  '复刻 AutoRedCycle：开局 4 球后，每一轮只用**一个** shoot.autoCycle 节点代表' +
+    '「去集球点 → 吸球 → 去发射区 → 瞄准 → 发射」整条内部流程。与「忠实复刻」对照着看，' +
+    '能直观感受「节点粗 / 细」对状态机可读性的影响——粗粒度节点少、时间轴干净，' +
+    '但出了问题只能靠 action 内部的日志排查。',
+);
+
+const autoRedContinuous = withNotes(
+  buildProgram('AutoRedContinuous', 'RED', AUTO_RED_CONTINUOUS_STEPS),
+  '复刻 AutoRedContinuous：开局 4 球后挂一个连续路线节点，它在内部无限循环最省时的' +
+    '取球-发射路线，不会返回 done —— 所以 IR 里只能用 20s 的超时边把它切到停车。' +
+    '这是「open 时长」这种节点的典型用法，也说明了为什么解释器不能只认 onDone。',
+);
+
 /** 全部预置（顺序即下拉顺序；第一个同时充当「没有机器人时的示例程序」） */
 export const PRESETS: PresetEntry[] = [
   {
@@ -460,6 +552,18 @@ export const PRESETS: PresetEntry[] = [
     label: 'AutoRed + 预载/铲子',
     desc: '把飞轮预载、放铲抬铲显式做成节点，并在去发射区途中开启预载',
     program: autoRedPreload,
+  },
+  {
+    id: 'autoRedCoarse',
+    label: 'AutoRedCycle（粗粒度）',
+    desc: '每轮只用一个 shoot.autoCycle 节点，内部走完整流程；与忠实复刻对照',
+    program: autoRedCoarse,
+  },
+  {
+    id: 'autoRedContinuous',
+    label: 'AutoRedContinuous（连续路线）',
+    desc: '一个连续路线节点内部自循环，靠 20s 超时边切到停车',
+    program: autoRedContinuous,
   },
 ];
 

@@ -82,7 +82,7 @@ export default function App(): ReactElement {
           <div className="panel-header">
             <span className="panel-title">Palette</span>
             <span className="faint mono" style={{ fontSize: 10 }}>
-              {program.nodes.length} nodes
+              {registry.actions.length} actions
             </span>
           </div>
           <div className="panel-body panel-body--flush">

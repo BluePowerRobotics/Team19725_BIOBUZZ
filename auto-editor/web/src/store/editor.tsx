@@ -42,6 +42,7 @@ import {
 import type { Registry } from '../model/spec';
 import { DEFAULT_PX_PER_MS, MAX_PX_PER_MS, MIN_PX_PER_MS, layoutLanes, type TimelineLayout } from '../model/timeline';
 import { MOCK_PROGRAM, MOCK_REGISTRY } from '../transport';
+import { findPreset } from '../presets';
 import type { TelemetryMsg, TraceSample } from '../transport';
 import type { CalibUiState } from '../components/Calib/CalibPanel';
 import { EMPTY_CALIB_STATE } from '../components/Calib/CalibPanel';
@@ -148,10 +149,23 @@ export function initialMode(): EditorMode {
   const m = new URLSearchParams(window.location.search).get('mode');
   return m === 'run' || m === 'calib' || m === 'edit' ? m : 'edit';
 }
-/** 初始程序：离线演示直接用 MOCK_PROGRAM（复刻 AutoRed） */
+/** 初始程序：离线演示直接用 MOCK_PROGRAM（复刻 AutoRed）
+ *
+ *  支持 `?preset=<id>` 直接载入某条预置——方便把「看这条自动程序」的链接发给人，
+ *  也方便截图 / 冒烟测试逐条打开；id 不存在时静默回落到默认示例。
+ */
+export function initialProgram(): AutoProgram {
+  if (typeof window === 'undefined') return cloneProgram(MOCK_PROGRAM);
+  const id = new URLSearchParams(window.location.search).get('preset');
+  if (id === null || id === '') return cloneProgram(MOCK_PROGRAM);
+  const entry = findPreset(id);
+  return cloneProgram(entry === undefined ? MOCK_PROGRAM : entry.program);
+}
+
 export function initialState(): EditorState {
+  const program = initialProgram();
   return {
-    program: cloneProgram(MOCK_PROGRAM),
+    program,
     registry: MOCK_REGISTRY,
     selectedNodeId: null,
     selectedZoneId: null,
@@ -163,7 +177,7 @@ export function initialState(): EditorState {
     playheadMs: 0,
     scrubbing: false,
     dirty: false,
-    savedName: MOCK_PROGRAM.name,
+    savedName: program.name,
     linkStatus: 'offline',
     transportKind: 'mock',
     past: [],
