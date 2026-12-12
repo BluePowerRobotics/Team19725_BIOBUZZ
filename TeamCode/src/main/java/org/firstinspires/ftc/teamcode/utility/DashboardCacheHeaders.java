@@ -14,8 +14,6 @@ import org.firstinspires.ftc.robotserver.internal.webserver.MimeTypesUtil;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,8 +81,9 @@ import fi.iki.elonen.NanoWSD;
  *
  * <h2>顺带修掉「页面能打开、但显示未连接」</h2>
  * FtcDashboard 的 WebSocket 服务器（8000）只在实例构造时 bind 一次，失败后没有任何重试，
- * 页面表现就是「未连接 + 无法启停 OpMode」。本类在同一个钩子里探测 8000，未监听时
- * 只重启那个 NanoWSD（不替换 FtcDashboard 实例），详见 {@link #restartDashboardWebSocketIfDown()}。
+ * 页面表现就是「未连接 + 无法启停 OpMode」。本类在同一个钩子里检查该服务器的监听线程
+ * 是否存活，未存活时只重启那个 NanoWSD（不替换 FtcDashboard 实例），
+ * 详见 {@link #restartDashboardWebSocketIfDown()}。
  */
 public final class DashboardCacheHeaders {
 
@@ -105,8 +104,6 @@ public final class DashboardCacheHeaders {
 
     /** Dashboard 前端写死连接的 WebSocket 端口（FtcDashboard 内部的 NanoWSD）。 */
     private static final int DASHBOARD_WS_PORT = 8000;
-    /** loopback 探测超时：未监听时本机会立刻拒绝，200ms 只兜住极端情况。 */
-    private static final int WS_PROBE_TIMEOUT_MS = 200;
     /** 重启尝试次数：覆盖「上一个进程刚退出、端口还没完全释放」的短暂窗口。 */
     private static final int WS_RESTART_ATTEMPTS = 3;
     /** 两次重启尝试之间的间隔（毫秒）。 */
@@ -155,7 +152,10 @@ public final class DashboardCacheHeaders {
             restartDashboardWebSocketIfDown();
             FtcDashboard.attachWebServer(context, manager);
         } catch (Throwable t) {
-            RobotLog.ww(TAG, "提前启动 dashboard 失败: %s", t.toString());
+            // 这里最常见的失败是某个 @Config 类静态初始化抛异常（如构造了退化多边形），
+            // 它会被包装成 ExceptionInInitializerError 中断 FtcDashboard 构造，
+            // 连带 /dash 与 8000 一起失效。必须打完整栈，才能定位到具体是哪个类。
+            RobotLog.ee(TAG, t, "提前启动 dashboard 失败（检查 @Config 类的静态初始化）");
         }
         try {
             AssetManager assets = context.getAssets();
@@ -235,7 +235,7 @@ public final class DashboardCacheHeaders {
     }
 
     /**
-     * 探测 8000 端口，未监听就把 Dashboard 内置的 WebSocket 服务器重新拉起来。
+     * 检查 8000 端口的 WebSocket 服务器是否存活，未存活就把它重新拉起来。
      *
      * <h3>为什么需要</h3>
      * FtcDashboard 0.5.1 只在构造函数里 bind 一次：
@@ -266,13 +266,19 @@ public final class DashboardCacheHeaders {
      * {@code stop()} 清掉上一次 bind 失败留下的空壳 socket 与监听线程。
      */
     private static void restartDashboardWebSocketIfDown() {
-        if (isDashboardWebSocketListening()) {
+        NanoWSD server = dashboardWebSocketServer();
+        if (server == null) {
             return;
         }
-        RobotLog.ww(TAG, "127.0.0.1:%d 未监听，尝试重启 Dashboard 内置 WebSocket 服务器",
-                DASHBOARD_WS_PORT);
+        // isAlive() = wasStarted() && socket 未关闭 && 监听线程还活着。
+        // bind 失败时监听线程已经结束，所以这里为 false —— 不需要真的去连 8000
+        // （在主线程发起 socket 连接会触发 NetworkOnMainThreadException）。
+        if (server.isAlive()) {
+            return;
+        }
+        RobotLog.ww(TAG, "Dashboard WebSocket 服务器未存活，尝试重启 %d 端口", DASHBOARD_WS_PORT);
         for (int attempt = 1; attempt <= WS_RESTART_ATTEMPTS; attempt++) {
-            if (restartDashboardWebSocketServer() && isDashboardWebSocketListening()) {
+            if (restartDashboardWebSocketServer(server) && server.isAlive()) {
                 RobotLog.ii(TAG, "Dashboard WebSocket 服务器已恢复监听 %d 端口（第 %d 次尝试）",
                         DASHBOARD_WS_PORT, attempt);
                 return;
@@ -292,56 +298,49 @@ public final class DashboardCacheHeaders {
     }
 
     /**
-     * 探测 {@code 127.0.0.1:8000} 是否可连接。
+     * 取出 {@link FtcDashboard} 实例内部那个监听 8000 的 {@code NanoWSD}。
      *
-     * <p>用 IPv4 字面量而不是 {@link java.net.InetAddress#getLoopbackAddress()}：
-     * NanoWSD 绑的是通配地址，Android 上 loopback 可能解析成 {@code ::1}，会误判成"未监听"。
+     * @return 服务器对象；实例未创建或字段不存在时返回 {@code null}
      */
-    private static boolean isDashboardWebSocketListening() {
-        Socket socket = new Socket();
-        try {
-            socket.connect(new InetSocketAddress("127.0.0.1", DASHBOARD_WS_PORT),
-                    WS_PROBE_TIMEOUT_MS);
-            return true;
-        } catch (IOException e) {
-            return false;
-        } finally {
-            try {
-                socket.close();
-            } catch (IOException ignored) {
-                // 探测用的短连接，关不掉不影响结论
-            }
-        }
-    }
-
-    /**
-     * 反射取出 {@link FtcDashboard} 内部的 NanoWSD，重新 {@code stop()} + {@code start()}。
-     *
-     * @return 是否成功完成一次重新 bind（能否真正监听还需再探测）
-     */
-    private static boolean restartDashboardWebSocketServer() {
+    private static NanoWSD dashboardWebSocketServer() {
         FtcDashboard dashboard = FtcDashboard.getInstance();
         if (dashboard == null) {
-            // 实例都没建起来（如 @OnCreate 阶段就异常），这里无事可做。
-            return false;
+            // 实例根本没建起来时重试 bind 毫无意义：8000 的 NanoWSD 属于该实例。
+            // 典型原因见上面的 catch：某个 @Config 类静态初始化抛异常。
+            RobotLog.ee(TAG, "FtcDashboard 实例未创建，%d 端口无法启动（检查 @Config 类静态初始化）",
+                    DASHBOARD_WS_PORT);
+            return null;
         }
         try {
             Field serverField = FtcDashboard.class.getDeclaredField("server");
             serverField.setAccessible(true);
-            NanoWSD server = (NanoWSD) serverField.get(dashboard);
-            if (server == null) {
-                return false;
-            }
-            // 走到这里说明 8000 没在监听，服务器必然没在服务，停掉它不会打断任何现有连接。
-            server.stop();
-            server.start();
-            return true;
+            return (NanoWSD) serverField.get(dashboard);
         } catch (NoSuchFieldException e) {
             // dashboard AAR 升级后字段可能改名：只记录，不影响机器人其它功能。
             RobotLog.ee(TAG, e, "Dashboard 版本不匹配：找不到 NanoWSD 字段 server，无法恢复 %d 端口",
                     DASHBOARD_WS_PORT);
-            return false;
-        } catch (IllegalAccessException | IOException | RuntimeException e) {
+            return null;
+        } catch (IllegalAccessException | RuntimeException e) {
+            RobotLog.ww(TAG, "读取 Dashboard WebSocket 服务器失败: %s", e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * 对已经确认"未存活"的 NanoWSD 重新 {@code stop()} + {@code start()}。
+     *
+     * <p>NanoHTTPD 2.3.1 的 {@code start()} 每次都会新建 ServerSocket 再 bind，
+     * 可以对同一个对象重复调用；先 {@code stop()} 清掉上一次 bind 失败留下的空壳
+     * socket 与监听线程。
+     *
+     * @return 是否完成了这次调用（是否真正监听由调用方继续用 {@code isAlive()} 判断）
+     */
+    private static boolean restartDashboardWebSocketServer(NanoWSD server) {
+        try {
+            server.stop();
+            server.start();
+            return true;
+        } catch (IOException | RuntimeException e) {
             RobotLog.ww(TAG, "%d 端口重新监听失败: %s", DASHBOARD_WS_PORT, e.toString());
             return false;
         }
