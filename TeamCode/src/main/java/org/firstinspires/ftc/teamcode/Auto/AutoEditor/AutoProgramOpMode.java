@@ -183,7 +183,19 @@ public class AutoProgramOpMode extends LinearOpMode {
         }
         telemetry.update();
 
-        waitForStart();
+        // ---- INIT 阶段也要伺候网页 ----
+        // 原来这里直接 waitForStart()，而 drainWebSocketRequests() 只在下面的比赛主循环里调。
+        // 结果：网页在 INIT 期间发出的「设为主程序 / 运行 / 另存」全部堆在队列里，
+        // 直到按 ▶ 才被一次性执行 —— 用户看到的现象是"网页点了没反应"。
+        // 改成自己轮询 opModeInInit()，每帧把请求消化掉。
+        ElapsedTime initTelemTimer = new ElapsedTime();
+        while (opModeInInit()) {
+            drainWebSocketRequests();
+            if (initTelemTimer.milliseconds() >= FRAME_PERIOD_MS) {
+                initTelemTimer.reset();
+                telemetry.update();
+            }
+        }
 
         RobotStateStore.clear();
         EatPointTracker.clear();
@@ -344,6 +356,11 @@ public class AutoProgramOpMode extends LinearOpMode {
         }
         actionRunner.add(action);
         if ("shoot.autoCycle".equals(node.action)) {
+            cyclesDone++;
+        }
+        // system.cycleEnd：手写循环（AutoRed 那种拆成四个节点的写法）靠这个节点计轮次，
+        // 否则 gate 边 cycles >= N 永远不成立，程序会一直循环到 30 秒兜底停车。
+        if ("system.cycleEnd".equals(node.action)) {
             cyclesDone++;
         }
         if ("shoot.autoAim".equals(node.action)) {
@@ -612,6 +629,32 @@ public class AutoProgramOpMode extends LinearOpMode {
             value.put("name", name == null ? ProgramStore.MAIN_FILE : name);
             value.put("program", Json.parse(ProgramStore.toJson(program)));
             request.reply("program.loaded", value);
+            return;
+        }
+
+        if ("program.setMain".equals(type)) {
+            String name = request.payload.get("name").asString(null);
+            if (name == null || name.isEmpty()) {
+                request.replyError("program.setMain 缺少 name 字段");
+                return;
+            }
+            AutoProgram loaded = ProgramStore.load(name);
+            if (loaded == null) {
+                request.replyError("程序不存在: " + name);
+                return;
+            }
+            if (!ProgramStore.saveMain(loaded)) {
+                request.replyError("写主程序失败（存储不可写？）");
+                return;
+            }
+            // 主程序换了，本局正在跑的也一并对齐，免得网页和场上不一致
+            program = loaded;
+            rebuildNodeList();
+            Json.Value value = Json.obj();
+            value.put("name", name);
+            value.put("main", Boolean.TRUE);
+            value.put("program", Json.parse(ProgramStore.toJson(program)));
+            request.reply("program.saved", value);
             return;
         }
 

@@ -51,7 +51,7 @@ export interface EnumOption {
 }
 
 /** 参数分组（Inspector 分区显示） */
-export type ParamGroup = 'main' | 'timing' | 'motion' | 'safety' | 'advanced';
+export type ParamGroup = 'main' | 'timing' | 'motion' | 'path' | 'safety' | 'advanced';
 
 // ============================================================ ParamSpec
 

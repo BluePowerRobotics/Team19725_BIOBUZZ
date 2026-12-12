@@ -20,12 +20,14 @@ import {
 import {
   AUTONOMOUS_DURATION_MS,
   IR_VERSION,
+  cloneProgram,
   coerceProgram,
   isProgramValid,
   robotLaneNominalMs,
   validateProgram,
 } from '../model/ir';
 import type { AutoProgram, Issue } from '../model/ir';
+import { PRESETS, findPreset } from '../presets';
 import { blankProgram, useEditor, type EditorMode } from '../store/editor';
 import { createTransport } from '../transport';
 import type { ClientMessage, ServerMessage, Transport, TransportKind } from '../transport';
@@ -247,6 +249,25 @@ export default function Toolbar({ className }: ToolbarProps): ReactElement {
     notify('已新建空程序');
   }, [program, setProgram, notify]);
 
+  // ---- 载入预置（复现队伍已手写的自动程序）
+  const onLoadPreset = useCallback(
+    (id: string): void => {
+      if (id === '') return;
+      const entry = findPreset(id);
+      if (entry === undefined) {
+        notify(`预置 ${id} 不存在`);
+        return;
+      }
+      if (program.nodes.length > 0) {
+        if (!window.confirm(`载入「${entry.label}」会丢弃当前未导出的修改，继续？`)) return;
+      }
+      // cloneProgram 深拷贝：预置常量是模块级单例，不能让编辑器原地改它
+      setProgram(cloneProgram(entry.program));
+      notify(`已载入「${entry.label}」—— ${entry.desc}`);
+    },
+    [program, setProgram, notify],
+  );
+
   // ---- 另存（写到服务端程序列表）
   const onSaveAs = useCallback((): void => {
     const suggested = `${program.name}-copy`;
@@ -446,6 +467,23 @@ export default function Toolbar({ className }: ToolbarProps): ReactElement {
         <button type="button" className="tb-btn" title="新建空程序" onClick={onNew}>
           新建
         </button>
+        <select
+          className="tb-select"
+          value=""
+          title="载入队伍已手写的自动程序（翻译成 IR）"
+          aria-label="载入预置"
+          onChange={(e) => {
+            onLoadPreset(e.target.value);
+            e.target.value = '';
+          }}
+        >
+          <option value="">载入预置…</option>
+          {PRESETS.map((p) => (
+            <option key={p.id} value={p.id} title={p.desc}>
+              {p.label}
+            </option>
+          ))}
+        </select>
         <button type="button" className="tb-btn" title="另存为新的程序名" onClick={onSaveAs}>
           另存
         </button>

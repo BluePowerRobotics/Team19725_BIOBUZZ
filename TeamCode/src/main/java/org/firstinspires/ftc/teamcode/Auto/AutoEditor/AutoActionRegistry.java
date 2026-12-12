@@ -15,6 +15,10 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToShoo
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.ParkInZoneAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.ShootAreaApproachAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoEditor.actions.CycleEndAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoEditor.actions.PreloadAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoEditor.actions.PreloadingAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoEditor.actions.ShovelAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineMoveAction;
 
 import java.util.ArrayList;
@@ -194,6 +198,101 @@ public final class AutoActionRegistry {
         registerContinuousRoute();
         registerGoToShootAreaNearestVertices();
         registerShootAreaApproach();
+        // 第三批：预载与铲子——把原本藏在代码里的副作用变成图上可见的节点
+        registerPreload();
+        registerShovel();
+        registerCycleEnd();
+    }
+
+    /**
+     * {@code system.cycleEnd} → {@code new CycleEndAction()}。
+     *
+     * <p><b>为什么必须有这个节点</b>：解释器只在 {@code shoot.autoCycle} 投递时把
+     * {@code cyclesDone} 加一（{@code AutoProgramOpMode.dispatch()}）。而 AutoRed 那种手写循环
+     * 是拆开的四个节点（去集球点 → 吸球 → 去发射区 → 瞄准），跑完一圈没有任何节点负责计数，
+     * 于是 gate 边 {@code cycles &gt;= 2} 永远不成立，程序会一直循环到 30 秒兜底停车。
+     * 把本节点放在每圈末尾，{@code cycles} 才有正确的语义位置。</p>
+     *
+     * <p>零时长：{@code run()} 第一帧就返回 false，不占场地时间。</p>
+     */
+    private void registerCycleEnd() {
+        ActionSpec spec = new ActionSpec("system.cycleEnd", "循环收尾", CAT_SYSTEM,
+                new Function<ParsedParams, Action>() {
+                    @Override
+                    public Action apply(ParsedParams params) {
+                        return new CycleEndAction();
+                    }
+                })
+                .impl(CycleEndAction.class)
+                .doc("零时长的打点节点：把「跑完一圈」画在状态机上，让轮次计数 +1。"
+                        + "放在每圈末尾，后面接 gate 边（如 cycles >= 2）决定继续还是停车。")
+                .duration(ActionSpec.DurKind.FIXED, 0L, 100L);
+        // 无参数：本节点不改变任何物理量，只推动状态机
+        register(spec);
+    }
+
+    /**
+     * {@code shoot.preload} → {@code new PreloadAction(Turret, long)}。
+     */
+    private void registerPreload() {
+        ActionSpec spec = new ActionSpec("shoot.preload", "飞轮预载", CAT_SHOOT,
+                new Function<ParsedParams, Action>() {
+                    @Override
+                    public Action apply(ParsedParams params) {
+                        return new PreloadAction(context().turret(),
+                                params.getLong("durationMs", 1500L));
+                    }
+                })
+                .impl(PreloadAction.class)
+                .doc("原地不动，让飞轮提前加速到预载转速、炮塔提前算好仰角。"
+                        + "放在移动或瞄准节点之前可省 1~2 秒加速时间；"
+                        + "走边加速请改用移动节点的「途中预载」参数。")
+                .duration(ActionSpec.DurKind.FIXED, 1500L, 8000L)
+                .reads("pose")
+                .writes("turret");
+        spec.param(ActionSpec.ParamSpec.integer("durationMs", "预载时长", 1500)
+                .unit("ms").range(200.0d, 8000.0d).group("timing"));
+        register(spec);
+    }
+
+    /**
+     * {@code intake.shovelDown} / {@code intake.shovelUp} → {@code new ShovelAction(Sweeper, boolean, long)}。
+     *
+     * <p>AutoRed 里「抬铲」是散落各状态开头的一句 {@code raiseShovelIfNotUp()}，
+     * 状态机图上完全看不见。拆成两个节点之后，队员能明确指定在哪里抬、在哪里放。
+     */
+    private void registerShovel() {
+        ActionSpec down = new ActionSpec("intake.shovelDown", "放下铲子", CAT_INTAKE,
+                new Function<ParsedParams, Action>() {
+                    @Override
+                    public Action apply(ParsedParams params) {
+                        return new ShovelAction(context().sweeper(), false,
+                                params.getLong("durationMs", 250L));
+                    }
+                })
+                .impl(ShovelAction.class)
+                .doc("把铲子舵机放到集球位，等舵机走完再交棒给下一个节点。")
+                .duration(ActionSpec.DurKind.FIXED, 250L, 1500L)
+                .writes("sweeper");
+        down.param(ActionSpec.ParamSpec.integer("durationMs", "动作时长", 250)
+                .unit("ms").range(100.0d, 1500.0d).group("timing"));
+        register(down);
+
+        ActionSpec up = new ActionSpec("intake.shovelUp", "抬起铲子", CAT_INTAKE,
+                new Function<ParsedParams, Action>() {
+                    @Override
+                    public Action apply(ParsedParams params) {
+                        return new ShovelAction(context().sweeper(), true,
+                                params.getLong("durationMs", 250L));
+                    }
+                })
+                .impl(ShovelAction.class)
+                .doc("把铲子抬到行驶位，避免去发射区的路上刮到场地。")
+                .duration(ActionSpec.DurKind.FIXED, 250L, 1500L)
+                .writes("sweeper");
+        up.param(ActionSpec.ParamSpec.integer("durationMs", "动作时长", 250)
+                .unit("ms").range(100.0d, 1500.0d).group("timing"));
+        register(up);
     }
 
     /**
@@ -296,8 +395,11 @@ public final class AutoActionRegistry {
                                 && areaIndex != GoToShootAreaAction.SECOND) {
                             areaIndex = GoToShootAreaAction.FIRST;
                         }
-                        return new GoToShootAreaAction(context().teamColor(), areaIndex,
+                        Action drive = new GoToShootAreaAction(context().teamColor(), areaIndex,
                                 context().goalPose(), params.getBool("throughHive", false));
+                        // 途中预载：用装饰器叠加，被包住的 Action 一行不改
+                        return new PreloadingAction(drive, context().turret(),
+                                params.getBool("preload", false));
                     }
                 })
                 .impl(GoToShootAreaAction.class)
@@ -308,6 +410,7 @@ public final class AutoActionRegistry {
         spec.param(ActionSpec.ParamSpec.integer("areaIndex", "发射区", 1)
                 .range(1.0d, 2.0d).group("main"));
         spec.param(ActionSpec.ParamSpec.bool("throughHive", "绕行蜂巢", false).group("path"));
+        spec.param(ActionSpec.ParamSpec.bool("preload", "途中预载飞轮", false).group("path"));
         register(spec);
     }
 
@@ -393,8 +496,10 @@ public final class AutoActionRegistry {
                     @Override
                     public Action apply(ParsedParams params) {
                         AutoContext ctx = context();
-                        return new GoToNearestShootAreaAvoidHiveAction(ctx.teamColor(),
+                        Action drive = new GoToNearestShootAreaAvoidHiveAction(ctx.teamColor(),
                                 ctx.goalPose(), ctx.sweeper());
+                        return new PreloadingAction(drive, ctx.turret(),
+                                params.getBool("preload", false));
                     }
                 })
                 .impl(GoToNearestShootAreaAvoidHiveAction.class)
@@ -402,7 +507,7 @@ public final class AutoActionRegistry {
                 .duration(ActionSpec.DurKind.ESTIMATED, 3500L, 9000L)
                 .reads("pose")
                 .writes("drive", "sweeper");
-        // GoToNearestShootAreaAvoidHiveAction(TeamColor, Pose2d, Sweeper) 没有可调参数。
+        spec.param(ActionSpec.ParamSpec.bool("preload", "途中预载飞轮", false).group("path"));
         register(spec);
     }
 
@@ -416,8 +521,10 @@ public final class AutoActionRegistry {
                     @Override
                     public Action apply(ParsedParams params) {
                         AutoContext ctx = context();
-                        return new RoutineMoveAction(ctx.teamColor(), params.getPose("target"),
+                        Action drive = new RoutineMoveAction(ctx.teamColor(), params.getPose("target"),
                                 ctx.sweeper());
+                        return new PreloadingAction(drive, ctx.turret(),
+                                params.getBool("preload", false));
                     }
                 })
                 .impl(RoutineMoveAction.class)
@@ -426,6 +533,7 @@ public final class AutoActionRegistry {
                 .reads("pose")
                 .writes("drive");
         spec.param(ActionSpec.ParamSpec.pose("target", "目标位姿", 0.0d, 0.0d, 0.0d).group("main"));
+        spec.param(ActionSpec.ParamSpec.bool("preload", "途中预载飞轮", false).group("path"));
         register(spec);
     }
 

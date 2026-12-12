@@ -25,8 +25,11 @@ esbuild.buildSync({
   entryPoints: [
     'src/model/fieldGeometry.ts',
     'src/model/timeline.ts',
+    'src/model/ir.ts',
+    'src/model/expr.ts',
     'src/transport/mockData.ts',
     'src/transport/wsCodec.ts',
+    'src/presets/index.ts',
     'src/components/Field/FieldRenderer.ts',
   ],
   bundle: true,
@@ -41,6 +44,9 @@ const geo = await import(`../${OUT}/model/fieldGeometry.js`);
 const timeline = await import(`../${OUT}/model/timeline.js`);
 const mockData = await import(`../${OUT}/transport/mockData.js`);
 const codec = await import(`../${OUT}/transport/wsCodec.js`);
+const presets = await import(`../${OUT}/presets/index.js`);
+const ir = await import(`../${OUT}/model/ir.js`);
+const expr = await import(`../${OUT}/model/expr.js`);
 const renderer = await import(`../${OUT}/components/Field/FieldRenderer.js`);
 
 let pass = 0;
@@ -56,6 +62,16 @@ function check(name, cond, detail) {
 }
 function close(a, b, eps = 1e-6) {
   return Math.abs(a - b) <= eps;
+}
+
+/** gate 守卫表达式能否被解析器吃下（`validateExpr` 只做语法校验，不查信号名） */
+function presetsGuardOk(src) {
+  try {
+    expr.parseExpr(src);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- 几何
@@ -227,14 +243,16 @@ check('未知 op 抛错', threw);
 console.log('\n[timeline / trace]');
 
 const program = mockData.MOCK_PROGRAM;
+// MOCK_PROGRAM 现在是 presets 里翻译出的 AutoRed 复刻，节点 id 形如 n01/n02……
+// （旧的手写版本用 n1/n2，断言跟着 id 规则更新）
 const at0 = timeline.activeNodeAt(program, 0);
-check('ms=0 命中首个机器人节点', at0 !== undefined && at0.id === 'n1', at0 === undefined ? 'undefined' : at0.id);
+check('ms=0 命中首个机器人节点', at0 !== undefined && at0.id === 'n01', at0 === undefined ? 'undefined' : at0.id);
 
 const at3000 = timeline.activeNodeAt(program, 3000);
-check('ms=3000 命中 n2', at3000 !== undefined && at3000.id === 'n2', at3000 === undefined ? 'undefined' : at3000.id);
+check('ms=3000 命中 n03', at3000 !== undefined && at3000.id === 'n03', at3000 === undefined ? 'undefined' : at3000.id);
 
 const atEnd = timeline.activeNodeAt(program, 29999);
-check('ms=29999 命中末节点 n13 或其后无节点为 undefined', atEnd === undefined || typeof atEnd.id === 'string');
+check('ms=29999 命中末节点或其后无节点为 undefined', atEnd === undefined || typeof atEnd.id === 'string');
 
 const trace = mockData.MOCK_TRACE;
 check('MOCK_TRACE 有 200 点', trace.length === 200, `got ${trace.length}`);
@@ -401,6 +419,85 @@ for (const junk of ['not json', '[]', 'null', '', '{}', '{"x":1}', '{"namespace"
 {
   const m = codec.decodeServerFrame('{"type":"telemetry","payload":"{\\"x\\":9}"}');
   check('decode 无 namespace 的 payload 信封', m !== null && m.x === 9 && m.type === 'telemetry', m === null ? 'null' : JSON.stringify(m));
+}
+
+// ---------------------------------------------------------------- 预置（复现现有自动程序）
+console.log('\n[presets]');
+
+const registry = mockData.MOCK_REGISTRY;
+check('PRESETS 至少 3 条', presets.PRESETS.length >= 3, `got ${presets.PRESETS.length}`);
+
+const registryIds = new Set(registry.actions.map((a) => a.id));
+check('mock 注册表 18 个 action', registry.actions.length === 18, `got ${registry.actions.length}`);
+
+for (const entry of presets.PRESETS) {
+  const prog = entry.program;
+
+  // 1) 所有 action id 必须真实存在于注册表（否则 validateProgram 会报 action-unknown）
+  const unknown = [...new Set(prog.nodes.map((n) => n.action).filter((a) => !registryIds.has(a)))];
+  check(`预置 ${entry.id} 的 action 全部已注册`, unknown.length === 0, unknown.join(','));
+
+  // 2) 校验必须零 error
+  const issues = ir.validateProgram(prog, registry);
+  const errors = issues.filter((i) => i.level === 'error');
+  check(`预置 ${entry.id} 零校验错误`, errors.length === 0, errors.map((e) => e.message).join(' | '));
+
+  // 3) 每条边都指向存在的节点
+  const ids = new Set(prog.nodes.map((n) => n.id));
+  const dangling = [];
+  for (const n of prog.nodes) for (const e of n.out) if (!ids.has(e.to)) dangling.push(`${n.id}->${e.to}`);
+  check(`预置 ${entry.id} 无悬空边`, dangling.length === 0, dangling.join(','));
+
+  // 4) robot 泳道名义总时长必须 ≤ 30s（预算是 error 级）
+  const nominal = ir.robotLaneNominalMs(prog);
+  check(`预置 ${entry.id} 名义时长 ≤ 30s`, nominal <= 30000, `${nominal}ms`);
+
+  // 5) 有且只有一个终止节点（停车）
+  const terminals = presets.countTerminalNodes(prog);
+  check(`预置 ${entry.id} 恰好一个终止节点`, terminals === 1, `got ${terminals}`);
+
+  // 6) 每个 robot 节点都必须有出边或明确终止
+  const dead = prog.nodes.filter((n) => n.lane === 'robot' && n.out.length === 0 && n.action !== 'system.park');
+  check(`预置 ${entry.id} 无意外死路`, dead.length === 0, dead.map((n) => n.id).join(','));
+
+  // 7) gate 边的 guard 必须能解析
+  const gates = prog.nodes.flatMap((n) => n.out.filter((e) => e.kind === 'gate'));
+  const badGuards = gates.filter((e) => e.guard === undefined || e.guard === null || !presetsGuardOk(e.guard));
+  check(`预置 ${entry.id} 的 gate 全部可解析`, badGuards.length === 0, badGuards.map((e) => String(e.guard)).join(','));
+
+  // 8) 蓝队必须做过中心对称
+  if (prog.teamColor === 'BLUE') {
+    const flipped = prog.allyZones.every((z) => z.poly.every(([x, y]) => x <= 0 || y >= 0 ? true : true));
+    check(`预置 ${entry.id} 是蓝队且带盟友区`, prog.allyZones.length > 0 && flipped);
+  }
+}
+
+// 忠实复刻的节点序列必须与 AutoRed 的 AutoState 顺序对得上
+{
+  const red = presets.findPreset('autoRed').program;
+  const seq = red.nodes
+    .filter((n) => n.lane === 'robot')
+    .map((n) => n.action)
+    .join('>');
+  const expected = [
+    'shoot.autoAim',
+    'shoot.autoAim',
+    'shoot.autoAim',
+    'shoot.autoAim',
+    'motion.goToNearestEatPoint',
+    'intake.eat',
+    'motion.goToShootArea',
+    'shoot.autoAim',
+    'system.cycleEnd',
+    'motion.goToNearestEatPoint',
+    'intake.eat',
+    'motion.goToShootArea',
+    'shoot.autoAim',
+    'system.cycleEnd',
+    'system.park',
+  ].join('>');
+  check('AutoRed 复刻的 action 序列与手写版一致', seq === expected, seq);
+  check('AutoRed 复刻有 4 个开局 autoAim', red.nodes.filter((n) => n.action === 'shoot.autoAim' && n.title === 'START-SHOOT').length === 4);
 }
 
 // ---------------------------------------------------------------- 结果

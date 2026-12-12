@@ -128,6 +128,29 @@
   border-color: color-mix(in srgb, var(--ok) 82%, #fff);
 }
 
+/* 预置下拉：视觉上与 .tb-btn 同一档，只是原生 select 的高度/内边距要自己对齐 */
+.tb-select {
+  height: 24px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  max-width: 150px;
+}
+.tb-select:hover {
+  color: var(--text-bright);
+  background: var(--panel-2);
+  border-color: var(--border-strong);
+}
+.tb-select option {
+  color: var(--text-bright);
+  background: var(--panel);
+}
+
 .tb-icon {
   width: 24px;
   height: 24px;
