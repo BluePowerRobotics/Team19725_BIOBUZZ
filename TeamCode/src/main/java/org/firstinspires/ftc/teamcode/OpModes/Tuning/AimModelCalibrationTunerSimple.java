@@ -41,6 +41,7 @@ import java.util.Locale;
  *       AudienceDown / AudienceUp 侧球门（按 {@link #teamColor} 取对应场地的球门）</li>
  *   <li>X（按下） → 切换有头/无头模式</li>
  *   <li>LB / RB → 集球器吃球 / 输出</li>
+ *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  *   <li>A（按下） → 重新做 {@link #CALIB_DURATION_MS} 毫秒视觉均值校准并重置定位
  *       （无有效视觉帧时保持原位姿，不退回 ResetPose）</li>
  *   <li>B（按下） → 切换炮台：保持 0° ⇄ 指向球门</li>
@@ -118,13 +119,13 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     public static double bigSpeedIntercept = 2120782.0;
 
     /** 小球 M4：cot α = a·R + b 的斜率 a (1/in) */
-    public static double smallCotSlope = 0.008790;
+    public static double smallCotSlope = 0.011184;
     /** 小球 M4：截距 b（无量纲） */
-    public static double smallCotIntercept = 0.173930;
+    public static double smallCotIntercept = 0.115866;
     /** 小球 M5：s² = k·R² + n 的斜率 k ((tick/s)²/in²) */
-    public static double smallSpeedSlope = 176.092;
+    public static double smallSpeedSlope = 262.3527;
     /** 小球 M5：截距 n ((tick/s)²) */
-    public static double smallSpeedIntercept = 1464731.0;
+    public static double smallSpeedIntercept = 1450276.0;
 
     /** 模型字段是否已从 Shooter 载入过（静态字段跨 OpMode 重启保留） */
     private static boolean modelSeeded = false;
@@ -183,6 +184,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         // 把 Shooter 当前模型载入 Dashboard 字段（首次运行），随后每帧写回，支持运行期试参
         seedModelFieldsFromShooter();
         snapshotModel();
+        // 标定程序要求"手动改多少就下发多少"：记录并接管 Shooter 的转速死区（见 setSpeedDeadbandEnabled）
+        captureSpeedDeadband();
 
         telemetry.addLine("AimModelCalibrationSimple: team=" + teamColor);
         telemetry.addLine("A (after start): forced 2 s vision calibration");
@@ -270,6 +273,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             int speedSmall;
             double pitchCmdBig;
             double pitchCmdSmall;
+            // ---- 转速死区：自动参数保留（抑制解算抖动），手动参数置 0（改多少下发多少）----
+            setSpeedDeadbandEnabled(autoParams);
             if (autoParams) {
                 Shooter.ShotSolution solBig = turret.shooterBig.solve(pose, goal, Turret.RelPosBig);
                 Shooter.ShotSolution solSmall = turret.shooterSmall.solve(pose, goal, Turret.RelPosSmall);
@@ -320,6 +325,14 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                     turret.shooterSmall.getTargetSpeed());
 
             // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制 ----
+            // Start：切换铲子抬/放（当前为抬起则放下，否则抬起）；位置在 sweeper.update() 内下发
+            if (gamepad1.startWasPressed()) {
+                if (sweeper.isShovelUp()) {
+                    sweeper.setShovelDown();
+                } else {
+                    sweeper.setShovelUp();
+                }
+            }
             if (triggerBig || triggerSmall) {
                 sweeper.setGiveBall();
             } else if (gamepad1.left_bumper) {
@@ -507,6 +520,30 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /** Shooter 原始模型快照；OpMode 结束时恢复，避免试参值被后续比赛 OpMode 继承 */
     private double[] savedModel;
 
+    /** Shooter 转速死区原始值；本程序按参数来源切换（手动 0 / 自动原值），结束时恢复 */
+    private int savedBigSpeedDeadband;
+    private int savedSmallSpeedDeadband;
+
+    /** 记录 Shooter 转速死区原始值（必须在首次调用 {@link #setSpeedDeadbandEnabled} 前执行） */
+    private void captureSpeedDeadband() {
+        savedBigSpeedDeadband = Shooter.BIG_PARAMS.speedDeadband;
+        savedSmallSpeedDeadband = Shooter.SMALL_PARAMS.speedDeadband;
+    }
+
+    /**
+     * 按当前参数来源设置两个发射器的转速死区 {@code Shooter.Params#speedDeadband}。
+     *
+     * <p>{@code Shooter.updateMechanisms} 里"新目标与当前目标之差小于死区就不刷新"的判据
+     * 是为自动瞄准的逐帧抖动设计的：自动参数模式下解算转速逐帧微抖，必须保留原始死区，
+     * 否则飞轮稳态判据被反复清零、永远不 ready；
+     * 而手动参数模式下标定要求精确下发，死区会静默丢弃小于 20 tick/s 的 Dashboard 改动
+     * （表现为"改了不生效"），故置 0。
+     */
+    private void setSpeedDeadbandEnabled(boolean autoParamsOn) {
+        Shooter.BIG_PARAMS.speedDeadband = autoParamsOn ? savedBigSpeedDeadband : 0;
+        Shooter.SMALL_PARAMS.speedDeadband = autoParamsOn ? savedSmallSpeedDeadband : 0;
+    }
+
     private void snapshotModel() {
         savedModel = new double[]{
                 Shooter.BIG_PARAMS.pitchCot.cotSlope,
@@ -531,6 +568,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         Shooter.SMALL_PARAMS.pitchCot.cotIntercept = savedModel[5];
         Shooter.SMALL_PARAMS.speedModel.speedSlope = savedModel[6];
         Shooter.SMALL_PARAMS.speedModel.speedIntercept = savedModel[7];
+        Shooter.BIG_PARAMS.speedDeadband = savedBigSpeedDeadband;
+        Shooter.SMALL_PARAMS.speedDeadband = savedSmallSpeedDeadband;
     }
 
     private Pose2d goalPose() {
