@@ -217,6 +217,25 @@ pre {
   background: var(--border-soft);
 }
 
+/* run / calib：这是「看」的界面，两侧栏和时间轴都用不上。
+   收成单列单行，让运行视图吃满整块主区——否则状态机节点列表
+   会被压在中栏第二行那点高度里，overflow-y:auto 形同虚设。 */
+.editor-main--focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* 主区直接子级的 .panel 只有左右两个 aside（中栏是 div.editor-center） */
+.editor-main--focus > .panel {
+  display: none;
+}
+
+.editor-center--focus {
+  grid-template-rows: minmax(0, 1fr);
+}
+/* [hidden] 的 display:none 会被 .panel 的 display:flex 覆盖，所以显式压回去 */
+.panel[hidden] {
+  display: none !important;
+}
+
 /* 小屏兜底：把左/右栏收窄，别把中间挤没 */
 @media (max-width: 1180px) {
   :root {

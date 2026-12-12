@@ -74,7 +74,9 @@ export default function App(): ReactElement {
       </header>
 
       {/* ============================================ 主区 */}
-      <div className="editor-main">
+      {/* run/calib 是「看」的界面：调色板和检查器在那里用不上，却会抢走高度，
+          导致状态机节点列表被压成一条、滚不动。所以这两个模式整块让给它们。 */}
+      <div className={`editor-main${mode === 'edit' ? '' : ' editor-main--focus'}`}>
         {/* ---------------------------------------- 左：调色板 */}
         <aside className="panel" aria-label="动作调色板">
           <div className="panel-header">
@@ -98,8 +100,9 @@ export default function App(): ReactElement {
         </aside>
 
         {/* ---------------------------------------- 中：时间轴 + 场地图 */}
-        <div className="editor-center">
-          <section className="panel" aria-label="时间轴">
+        <div className={`editor-center${mode === 'edit' ? '' : ' editor-center--focus'}`}>
+          {/* 时间轴只在编辑模式出现：run/calib 时它占的那一整行正是状态机被压扁的元凶 */}
+          <section className="panel panel-timeline" aria-label="时间轴" hidden={mode !== 'edit'}>
             <div className="panel-header">
               <span className="panel-title">Timeline</span>
               <span className="faint mono" style={{ fontSize: 10 }}>
@@ -113,9 +116,9 @@ export default function App(): ReactElement {
             </div>
           </section>
 
-          <section className="panel" aria-label={mode === 'calib' ? '标定' : '场地'}>
+          <section className="panel panel-stage" aria-label={mode === 'calib' ? '标定' : mode === 'run' ? '运行' : '场地'}>
             <div className="panel-header">
-              <span className="panel-title">{mode === 'calib' ? 'Calib' : 'Field'}</span>
+              <span className="panel-title">{mode === 'calib' ? 'Calib' : mode === 'run' ? 'Run' : 'Field'}</span>
               <span className="faint mono" style={{ fontSize: 10 }}>
                 {mode === 'calib' ? ' teammate poses 推定' : 'inch · 原点场地中心'}
               </span>
