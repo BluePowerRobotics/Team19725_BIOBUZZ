@@ -426,10 +426,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
 
 | 子系统 | 状态 | 证据 |
 |---|---|---|
-| Action Registry（14 个 action + 8 种参数类型） | ✅ 可编译可测 | `AutoEditorRegistryTest` 9 项全过 |
+| Action Registry（18 个 action + 8 种参数类型） | ✅ 可编译可测 | `AutoEditorRegistryTest` 9 项全过 |
 | AutoProgram IR + 受限表达式求值 | ✅ | `Auto/AutoEditor/Expr.java`、前端 `model/expr.ts` |
 | 解释执行 OpMode | ✅ 编译通过，**未上真机** | `AutoProgramOpMode.java` |
-| 8081 WebSocket 服务端（16 类消息） | ✅ 编译通过，**未联调** | `Server/AutoEditorNamespaceHandler.java` |
+| 8081 WebSocket 服务端（17 类消息） | ✅ 编译通过，**未联调** | `Server/AutoEditorNamespaceHandler.java` |
 | 8080 静态资产挂载 | ✅（修过一个真 bug，见 9.5） | `Server/AutoEditorAttachment.java` |
 | 标准遥测发布 + 20Hz trace 录制 | ✅ | `utility/AutoTelemetryPublisher.java`、`TraceRecorder.java` |
 | 时间轴：拖拽/吸附/缩放/连线/undo | ✅ 全交互 | `components/Timeline/*` |
@@ -439,7 +439,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
 | 实时状态展示 + 状态机高亮 | ✅ | `components/Status/*` |
 | 时间轴回放（拖动算位姿） | ✅ | `TimelinePlayback.tsx` |
 | 位姿标定器（相对轨迹采样） | ✅ 打点/插入队列可用 | `components/Calib/CalibPanel.tsx` |
+| **复现现有自动程序（5 条预置）** | ✅ | `web/src/presets/index.ts` |
+| **飞轮预载 / 铲子升降 / 循环收尾** | ✅ 3 个新 action | `AutoEditor/actions/*.java` |
+| **「▶ 运行」热重启 + 「设为主程序」** | ✅ 前端+服务端 | `Toolbar.tsx`、`program.setMain` |
 | ftcformat §10 自动阶段规范 | ✅ 已并入 | `TeamCode/.../FTC_Format.md` |
+
+### 9.3.1 复现现有自动程序（预置清单）
+
+`web/src/presets/index.ts` 把队伍**已经在真机上跑过**的手写自动程序翻译成 IR。
+顶栏「载入预置…」下拉可直接切换，也可以用 URL 直开：`/auto/?preset=autoRedCoarse`。
+
+| 预置 id | 对应源码 | 翻译口径 |
+|---|---|---|
+| `autoRed` | `AutoFullFeatured/AutoOpModes/AutoRed.java` | **忠实复刻**：全局 4 球拆成 4 个 `shoot.autoAim`；两轮循环拆成「去集球点→吸球→去发射区→瞄准」，`system.cycleEnd` 计轮次，gate `cycles >= 2` 转停车 |
+| `autoBlue` | `AutoRed`（蓝队） | 同一序列，`teamColor=BLUE`，盟友区中心对称 |
+| `autoRedPreload` | `AutoRed` + 新增能力 | 显式 `shoot.preload` 开局预载、`intake.shovelDown/Up` 独立计时、`motion.goToShootArea{preload:true}` 边走边预热 |
+| `autoRedCoarse` | `AutoRedCycle.java` | **粗粒度**：每轮只用**一个** `shoot.autoCycle`，内部走完整流程 |
+| `autoRedContinuous` | `AutoRedContinuous.java` | 一个 `shoot.continuousRoute` 内部自循环，靠 20s `timeout` 边切到停车 |
+
+翻译原则（也写进了 `presets/index.ts` 的头注释）：
+- `if (!actionRunner.isBusy())` 推进状态 ⇔ **`onDone` 边**
+- `while (shotsFired < START_SHOTS)` ⇔ N 个串联 `shoot.autoAim`（不是 `shoot.autoCycle`）
+- `cyclesDone >= CYCLES` ⇔ `system.cycleEnd` + `gate` 边
+- `raiseShovelIfNotUp()` 散落在状态开头 ⇔ 可选的 `intake.shovelUp` 节点
+- `startShoot`（开局是否发射）⇔ 删/留前 4 个节点
+- `areaCycleMode()` 每圈换区 ⇔ 两条 cycle 分别写死 `areaIndex`
 
 ### 9.4 没做完（诚实清单）
 
@@ -495,15 +519,64 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
   Base64 分支额外做了 UTF-8 还原（`atob` 只给 latin1 字节串，中文会乱码）。
 
 `web/scripts/smoke.mjs` 里有 35 条针对这些分支的断言（含 Base64 中文、双信封、垃圾输入不抛），
-现在共 74 条全过。**这修掉的是「真机上一帧都收不到」级别的 bug**：
+加上预置校验后共 114 条全过。**这修掉的是「真机上一帧都收不到」级别的 bug**：
 修复前前端发的是扁平 `{"type":"hello"}`，服务端按 namespace 路由，一条都进不来。
 
-### 9.7 下一步（按优先级）
+### 9.8 第二轮补的东西（2026-12-12 下午）
+
+用户提了四件事，逐一落地：
+
+**① 复现现有自动程序** → 5 条预置（见 9.3.1）。翻译是机械的：动作队列空闲 ⇔ `onDone` 边，
+`cyclesDone>=CYCLES` ⇔ `system.cycleEnd`+gate，连发 N 球 ⇔ N 个 `shoot.autoAim`。
+冒烟测试逐条断言「action 全部已注册 / 零校验错误 / 无悬空边 / 名义时长 ≤30s /
+恰好一个终止节点 / gate 可解析」，防止以后改 action id 时预置悄悄失效。
+
+**② action 系统扩充**（注册表 14 → 18）：
+
+| 新 action | 干了什么 | 底层 API |
+|---|---|---|
+| `shoot.preload` | 原地把飞轮拉到预载转速、炮塔跟目标，扳机恒关 | `Turret.updateAutoAssist()` |
+| `intake.shovelDown` | 放铲，可单独计时 | `Sweeper.setShovelDown()` |
+| `intake.shovelUp` | 抬铲 | `Sweeper.setShovelUp()` |
+| `system.cycleEnd` | 零时长打点，让「跑完一圈」在图上可见并计轮次 | `dispatch()` 里 `cyclesDone++` |
+
+另外给 `motion.goToShootArea` / `motion.goToNearestShootAreaAvoidHive` / `motion.routineMove`
+加了 `preload: bool` 参数，用 `PreloadingAction` 装饰器实现**边走边预热**——
+`Turret.update(allowFire, preload, ...)` 的第二个形参本来就是 preload，
+`AutoAimAction` 默认也开着，所以真实缺失的只是「移动途中」这一段。
+
+> 为什么 `shoot.preload` 要单独做一个 action 而不是只靠参数：`AutoRed` 的 `TO_SHOOT_AREA`
+> 只调 `sweeper.raiseShovelIfNotUp()` 就出发，飞轮是冷的；开局第 1 球要干等 1~2s 加速。
+> 把它做成可见节点，才能在时间轴上看出「这 1.5s 是花在预载上的」。
+
+**③ 编辑完立刻在机器人上测**（这题的诚实答案见对话回复）：加了两个按钮。
+- **设为主程序**：`program.save` 写到 `auto_programs/<name>.json`，开机读的是
+  `auto_program.json` —— **原本另存之后开机还是加载旧程序**。新增 `program.setMain`
+  把指定程序提升为主程序，OpMode 与离线两条路径都实现了。
+- **▶ 运行**：协议里的 `program.run` 早就实现了（服务端加载+`rebuildNodeList()`+`restartProgram()`），
+  但前端一个按钮都没接。现在接上了，按一下就能让正在跑的 OpMode 热重启到当前程序。
+- **顺带修掉一个真 bug**：`drainWebSocketRequests()` 只在 `while (opModeIsActive())` 里调，
+  **INIT 阶段的 WS 请求全部堆在队列里，按 ▶ 之后才一次性执行**——表现就是「网页点了没反应」。
+  已在 `waitForStart()` 之前加 `while (opModeInInit()) { drainWebSocketRequests(); ... }`。
+
+**④ 运行视图状态机显示不出、不能滚、被挤到下面**：根因是 `App.tsx` 把 `RunView`
+塞进中栏第二个 `<section>`，而 `.editor-center` 的 `grid-template-rows: auto minmax(0,1fr)`
+上排被时间轴占满，run 视图只拿到残余高度；`StatusPanel` 的 `.sp-nodes` 自己虽有
+`overflow-y:auto`，但父链高度塌陷，于是列表被压成一条。
+修法：run/calib 模式让主区变单列（`.editor-main--focus`）、中栏只留一行
+（`.editor-center--focus`）、隐藏时间轴 `section`，并补 `.panel[hidden]{display:none!important}`
+（否则 `.panel` 的 `display:flex` 会盖掉 `[hidden]` 的 `display:none`）。
+
+### 9.9 下一步（按优先级）
 
 1. **真机联调**（最重要）。装 APK → 浏览器开 `http://<robot>:8080/auto/` →
    F12 看 WS 帧。三个待验点：握手 `hello`→`welcome`、`program.save` 落盘、20Hz telemetry 是否丢帧。
-2. **`ExportJava` 反向闭环**：现在生成的是骨架（节点顺序 + action 调用），没做参数内联优化，
+2. **`AutoProgramOpMode` 上真机**，用载入的 `autoRed` 预置当被测、手写 `AutoRed` 当对照组，
+   比对 30s 内完成圈数与射球数 —— 这是「IR 解释执行不丢保真度」的唯一硬证据。
+3. **`ExportJava` 反向闭环**：现在生成的是骨架（节点顺序 + action 调用），没做参数内联，
    也还没验证生成代码能编过。目标：导出 → 放进 `AutoFullFeatured/` → `gradle compile` 直接过。
-3. **`AutoProgramOpMode` 上真机跑一遍**，用 `AutoRed` 当对照组，比对 30s 内完成圈数。
 4. 「从场上取点」接上 Field 坐标拾取（现在 Inspector 里预留了回调位）。
 5. Ally 泳道多边形手绘（现在只能改时间窗）。
+6. 多轴并行（车跑向发射区 + 炮塔独立追目标）：现在解释器是单线程顺序执行，
+   `motion.*` 的 `preload` 参数只能在**单个 action 内部**并行；真正的并行分支需要
+   解释器支持 fork/join，属于架构改动，建议单独立项。
