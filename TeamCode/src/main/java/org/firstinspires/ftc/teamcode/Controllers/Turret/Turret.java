@@ -963,9 +963,25 @@ public class Turret {
         }
         // 射程有效才允许发射；超出 [minRange, maxRange] 的一侧落回预载
         if (allowFire && sol.rangeValid) {
-            return new Target(sol.speed, sol.pitch);
+            return new Target(autoFireSpeed(sol.speed), sol.pitch);
         }
         return preloadFor(shooter, sol, preloadEnabled);
+    }
+
+    /** 自动发射射速微调的允许幅度（tick/s）：超出即钳位，防止误输入 */
+    private static final double AUTO_SPEED_TRIM_MAX = 150.0;
+
+    /**
+     * 自动发射目标转速 = 解算转速 + {@link HypParams#autoFireSpeedTrim}。
+     *
+     * <p>只作用于「自动瞄准解算 + 发射」这一条路径：预载转速由 {@link #preloadFor} 单独决定，
+     * 不受影响；仰角与平转目标也不受影响。微调值钳到 ±{@value #AUTO_SPEED_TRIM_MAX} tick/s，
+     * 且结果不低于 0。
+     */
+    private static int autoFireSpeed(int solvedSpeed) {
+        double trim = HypParams.autoFireSpeedTrim;
+        trim = Math.max(-AUTO_SPEED_TRIM_MAX, Math.min(AUTO_SPEED_TRIM_MAX, trim));
+        return Math.max(0, solvedSpeed + (int) Math.round(trim));
     }
 
     /**

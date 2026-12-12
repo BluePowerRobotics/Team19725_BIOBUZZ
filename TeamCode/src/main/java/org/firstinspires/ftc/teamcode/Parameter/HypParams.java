@@ -234,6 +234,17 @@ public class HypParams {
     public static double hiveAvoidClearanceIn = 4.0;
 
     /**
+     * 自动发射射速人工微调（tick/s，<b>正 = 加快，负 = 减慢</b>，默认 0）。
+     *
+     * <p>用途：赛场上若发现「自动解算出的射速略欠 / 略过」，在 Dashboard 上小幅补偿即可，
+     * <b>不改变瞄准角与仰角</b>，也不改变预载转速。只叠加在「自动瞄准解算 + 发射」的目标转速上
+     * （自动阶段与 TeleOp 自动瞄准共用同一解算路径），手动瞄准发射完全不受影响。
+     *
+     * <p>实际生效值被 {@code Turret} 钳到 <b>±150 tick/s</b>，防止误输入把球打飞。
+     */
+    public static double autoFireSpeedTrim = 0.0;
+
+    /**
      * todo:红队重置姿态（单位：英寸，弧度）
      * 包含初始位置(x, y)和初始朝向(theta)
      */
