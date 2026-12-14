@@ -173,9 +173,27 @@ export class MockTransport implements Transport {
       case 'program.exportJava':
         this.emit({ type: 'program.java', source: fakeJava(msg.program) });
         return;
-      case 'program.run':
+      case 'program.run': {
+        // 与真机一致：program.run 回的是 program.loaded（热重启）
+        const target = this.programs.get(msg.name);
+        if (target === undefined) {
+          this.emit({ type: 'error', rid: msg.rid, message: `找不到程序 "${msg.name}"` });
+          return;
+        }
+        this.current = msg.name;
+        this.emit({ type: 'program.loaded', name: msg.name, program: cloneJson(target) });
+        this.emit({ type: 'trace.data', programHash: hashProgram(msg.name), samples: MOCK_TRACE });
+        return;
+      }
+      case 'program.setMain': {
+        const target = this.programs.get(msg.name);
+        if (target === undefined) {
+          this.emit({ type: 'error', rid: msg.rid, message: `找不到程序 "${msg.name}"` });
+          return;
+        }
         this.emit({ type: 'program.saved', name: msg.name, ok: true });
         return;
+      }
       case 'calib.start':
         this.startCalib();
         return;

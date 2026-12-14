@@ -268,6 +268,34 @@ public final class AutoEditorNamespaceHandler extends WebSocketNamespaceHandler 
             }
             return;
         }
+        if ("program.setMain".equals(type)) {
+            String name = request.payload.get("name").asString(null);
+            if (name == null || name.isEmpty()) {
+                request.replyError("program.setMain 缺少 name 字段");
+                return;
+            }
+            try {
+                org.firstinspires.ftc.teamcode.Auto.AutoEditor.AutoProgram program =
+                        ProgramStore.load(name);
+                if (program == null) {
+                    request.replyError("程序不存在: " + name);
+                    return;
+                }
+                if (!ProgramStore.saveMain(program)) {
+                    request.replyError("写主程序失败（存储不可写？）");
+                    return;
+                }
+                Json.Value value = Json.obj();
+                value.put("name", name);
+                value.put("main", Boolean.TRUE);
+                value.put("program", Json.parse(ProgramStore.toJson(program)));
+                request.reply("program.saved", value);
+            } catch (RuntimeException e) {
+                RobotLog.ee(TAG, e, "离线设为主程序失败");
+                request.replyError("设为主程序失败: " + e.getMessage());
+            }
+            return;
+        }
         if ("registry.get".equals(type)) {
             try {
                 request.reply("registry",

@@ -52,6 +52,19 @@ public class AutoEditorRegistryTest {
                 "org/firstinspires/ftc/teamcode/Auto/AutoFullFeatured/AutoActions");
     }
 
+    /**
+     * AutoEditor 自己的 action 目录（{@code PreloadAction} / {@code ShovelAction} /
+     * {@code PreloadingAction} / {@code CycleEndAction} 在这里）。
+     *
+     * <p>这些类是 auto-editor 新加的，不在 {@code AutoFullFeatured/AutoActions} 里，
+     * 所以覆盖性扫描必须把两个目录都扫一遍 —— 否则新写的 action 忘了注册，
+     * 网页调色板里就是没有它，而测试仍然全绿。</p>
+     */
+    private static File autoEditorActionsDir() {
+        return new File(sourceRoot(),
+                "org/firstinspires/ftc/teamcode/Auto/AutoEditor/actions");
+    }
+
     // ==================== 基本约束 ====================
 
     @Test
@@ -144,6 +157,11 @@ public class AutoEditorRegistryTest {
 
         List<File> sources = new ArrayList<File>();
         collectJavaFiles(dir, sources);
+        // AutoEditor 自己的 action（飞轮预载 / 铲子升降 / 循环收尾）也要纳入覆盖
+        File editorDir = autoEditorActionsDir();
+        if (editorDir.isDirectory()) {
+            collectJavaFiles(editorDir, sources);
+        }
         assertFalse("AutoActions 目录下没有 .java", sources.isEmpty());
 
         // 注册表里出现过的简单类名
@@ -172,6 +190,11 @@ public class AutoEditorRegistryTest {
             }
             // 抽象基类/接口不要求注册（HiveRouteAction 就是 abstract）
             if (isAbstract(text)) {
+                continue;
+            }
+            // 装饰器不进调色板：它不是可编排的 action，
+            // 而是给别的 action 套一层（注册表内部 new 出来用），套在外面由用户选参数控制。
+            if (isDecorator(className)) {
                 continue;
             }
             checked.add(className);
@@ -294,6 +317,17 @@ public class AutoEditorRegistryTest {
         }
         int classIndex = text.indexOf("class ");
         return classIndex < 0 || index < classIndex;
+    }
+
+    /**
+     * 装饰器是否属于「不需要独立注册」的少数。
+     *
+     * <p>{@code PreloadingAction} 包装另一个 Action 并每帧额外调
+     * {@code turret.updateAutoAssist()}，由 {@code motion.*} 的 {@code preload} 布尔参数
+     * 决定套不套 —— 它本身不是用户能从调色板拖出来的动作。</p>
+     */
+    private static boolean isDecorator(String className) {
+        return "PreloadingAction".equals(className);
     }
 
     private static String stripExtension(String fileName) {

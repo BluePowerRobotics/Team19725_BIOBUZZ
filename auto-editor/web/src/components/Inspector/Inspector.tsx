@@ -33,6 +33,7 @@ const GROUP_ORDER: { id: NonNullable<ParamSpec['group']>; title: string }[] = [
   { id: 'main', title: '主要参数' },
   { id: 'timing', title: '时序' },
   { id: 'motion', title: '运动' },
+  { id: 'path', title: '路径' },
   { id: 'safety', title: '安全' },
   { id: 'advanced', title: '高级' },
 ];
