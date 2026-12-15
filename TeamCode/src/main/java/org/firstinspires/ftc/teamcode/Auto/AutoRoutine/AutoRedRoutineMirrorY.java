@@ -30,13 +30,13 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 import org.firstinspires.ftc.teamcode.utility.Vector2D;
 
 /**
- * 红队自动阶段 —— <b>规定路线（AutoRoutine · MirrorY 起点 · 开局原地发射）</b>。
+ * 红队自动阶段 —— <b>规定路线（AutoRoutine · y 轴镜像起点 · 开局经 Hive 前往第一发射区发射）</b>。
  *
- * <p>起始位姿为 {@link HypParams#startPoseRedMirrorY}（已固定位于第二发射区域），
- * 开局直接原地瞄准发射，之后按正常规定路线执行。
+ * <p>起始位姿为 {@link HypParams#startPoseRedMirrorY}（原起点关于 y 轴镜像），
+ * 开局先经 Hive 底部前往第一发射区（ShootFirstAreaRed）瞄准发射，之后按正常规定路线执行。
  *
  * <pre>
- *   原地瞄准发射 × {@link #START_SHOTS}（可用 gamepad1.X 关闭）
+ *   经 Hive 前往第一发射区 → 原地瞄准发射 × {@link #START_SHOTS}（可用 gamepad1.X 关闭）
  *     → 吃球 1 → 经 Hive 前往第二发射区域固定点 → 发射
  *     → 吃球 2 → 经 Hive 前往第二发射区域固定点 → 发射
  *     → 前往固定停靠位姿
@@ -48,8 +48,10 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
 
     /** 规定路线状态机 */
     private enum RoutineState {
-        /** 原地瞄准发射（开局，MirrorY 起点已在第二发射区域） */
-        START_SHOOT,
+        /** 经 Hive 前往第一发射区（开局第一个动作） */
+        TO_SHOOT_1,
+        /** 第一发射区原地瞄准发射 */
+        AIM_SHOOT_1,
         /** 前往取球点（按 {@link #round} 选择） */
         TO_EAT,
         /** 吃球 */
@@ -75,7 +77,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
     private MecanumDrive drive;
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
 
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
@@ -86,7 +89,7 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
     /** 固定预瞄准球门（规定路线不做动态切换） */
     private final Pose2d fixedGoal = HypParams.RedAudienceUp;
 
-    private RoutineState currentState = RoutineState.START_SHOOT;
+    private RoutineState currentState = RoutineState.TO_SHOOT_1;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
     /** 是否正在执行禁区脱困（脱困期间不投递常规动作） */
@@ -102,7 +105,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
@@ -147,7 +151,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
-                turret.stop();
+                turretBig.stop();
+                turretSmall.stop();
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
@@ -158,10 +163,23 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
             }
             if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (currentState) {
-                    case START_SHOOT:
-                        if (startShoot && shotsFired < START_SHOTS) {
-                            sweeper.raiseShovelIfNotUp();
-                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                    case TO_SHOOT_1:
+                        if (startShoot) {
+                            // 经 Hive 底部前往距离最近的发射区域（起点在 y 轴镜像位，
+                            // ShootFirstAreaRed 更近，GoToNearestShootAreaViaHiveAction 自动选它）
+                            actionRunner.add(new GoToNearestShootAreaViaHiveAction(
+                                    teamColor, fixedGoal, sweeper));
+                            currentState = RoutineState.AIM_SHOOT_1;
+                        } else {
+                            // 不开开局发射 → 直接进入吃球循环
+                            currentState = RoutineState.TO_EAT;
+                        }
+                        break;
+
+                    case AIM_SHOOT_1:
+                        sweeper.raiseShovelIfNotUp();
+                        if (shotsFired < START_SHOTS) {
+                            actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                         }
                         // 开局发射完成（或跳过）→ 进入吃球循环
@@ -183,7 +201,7 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
 
                     case AIM:
                         sweeper.raiseShovelIfNotUp();  // 到达发射位置后升起铲子（已升起则不改变）
-                        actionRunner.add(new AutoAimAction(drive, turret, sweeper));
+                        actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
                         if (round == 1) {
                             round = 2;
                             currentState = RoutineState.TO_EAT;
@@ -209,14 +227,15 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
                         Pose2d shootPose = toFirst
                                 ? fixedShootPose(HypParams.ShootFirstAreaRed)
                                 : fixedShootPose(HypParams.ShootSecondAreaRed);
-                        actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turret, shootPose));
+                        actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turretBig, turretSmall, shootPose));
                         currentState = RoutineState.AIM;
                         break;
 
                     case PARKING:
                         sweeper.raiseShovelIfNotUp();  // 两次循环结束后升起铲子（已升起则不改变）
                         // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turret.updateStow();
+                        turretBig.updateStow();
+                        turretSmall.updateStow();
                         if (!parkScheduled) {
                             startParking();
                         } else {
@@ -237,7 +256,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
             // 而最后一帧的回正又会立刻被收尾的 turret.stop() / 循环退出吞掉
             // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
             if (parkScheduled) {
-                turret.updateStow();
+                turretBig.updateStow();
+                turretSmall.updateStow();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();
@@ -248,7 +268,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
             telemetry.addData("x", pose.position.x);
             telemetry.addData("y", pose.position.y);
             telemetry.addData("heading(deg)", Math.toDegrees(pose.heading.toDouble()));
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
         }
 
@@ -256,7 +277,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
 
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         chassis.stop();
         chassis.update(0, 0, 0);
     }
@@ -300,7 +322,8 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
 
     /** 清空动作队列并前往固定停靠位姿（只执行一次）。 */
     private void startParking() {
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         sweeper.setStop();
         sweeper.update();
         actionRunner.clear();

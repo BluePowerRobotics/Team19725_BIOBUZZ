@@ -15,7 +15,7 @@ import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
  * 估算，当剩余时间 ≤ {@link #leadSec}（默认 2 s，Dashboard 可改）时开始预载，
  * 抵达即可快速发射，缩短到位后的等待。
  *
- * <p>预载期间每帧调用 {@code turret.update(false, true, false, false)}：
+ * <p>预载期间每帧调用 {@code turret.update(false, true, false)}：
  * 扳机保持关闭（只有预载转速与瞄准姿态），不会提前出球。
  */
 @Config
@@ -66,7 +66,7 @@ public final class FlywheelPreload {
     /** 驱动一帧预载：扳机关、飞轮按预载转速、平转与俯仰按解算值。 */
     public static void drive(Turret turret) {
         if (turret != null) {
-            turret.update(false, true, false, false);
+            turret.update(false, true, false);
         }
     }
 }

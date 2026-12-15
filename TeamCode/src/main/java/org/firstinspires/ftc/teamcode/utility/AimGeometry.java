@@ -69,6 +69,64 @@ public final class AimGeometry {
     }
 
     /**
+     * 单个炮台指向"球门两端点连线"的角平分线方向（车体相对 yaw，弧度，(-π, π]）。
+     *
+     * <p>球门开口位于直线 {@code x = goal.x} 上，端点为 {@code (goal.x, goal.y ± halfWidth)}。
+     * 计算两条"炮台 → 端点"的单位向量 {@code u+、u−}：
+     * <ul>
+     *   <li>{@code |u+ + u−| > 1e-4}：平分线为 {@code atan2(w.y, w.x)}；</li>
+     *   <li>否则两端点方向恰好相反（约 180° 退化）：取球门线段的法向，并选择指向
+     *       {@code fieldCenter} 所在半侧的那一支（{@code dot(n, center − turretPos) < 0} 时取反）；
+     *       恰好为 0 时保持 {@code +n} 作为确定性兜底。</li>
+     * </ul>
+     *
+     * @param pose       车辆位姿（用 heading 折算车体相对角）
+     * @param turretPos  该炮台旋转中心的地面投影（场坐标）
+     * @param goalPose   球门位置（仅 x/y 有效）
+     * @param halfWidth  球门开口半宽 (in)
+     * @param fieldCenter 场地中心（退化时用于选择半侧）
+     * @return 车体相对的目标平转角；输入含非有限值时返回 NaN
+     */
+    public static double bisectorToGoalYaw(Pose2d pose, Vector2D turretPos,
+                                           Pose2d goalPose, double halfWidth,
+                                           Vector2D fieldCenter) {
+        if (pose == null || turretPos == null || goalPose == null) {
+            return Double.NaN;
+        }
+        double gx = goalPose.position.x;
+        double gy = goalPose.position.y;
+        double ux1 = gx - turretPos.getX();
+        double uy1 = (gy + halfWidth) - turretPos.getY();
+        double ux2 = gx - turretPos.getX();
+        double uy2 = (gy - halfWidth) - turretPos.getY();
+        double n1 = Math.hypot(ux1, uy1);
+        double n2 = Math.hypot(ux2, uy2);
+        if (!(n1 > 1e-9) || !(n2 > 1e-9)) {
+            return Double.NaN;
+        }
+        double wx = ux1 / n1 + ux2 / n2;
+        double wy = uy1 / n1 + uy2 / n2;
+
+        double fieldYaw;
+        if (Math.hypot(wx, wy) > 1e-4) {
+            fieldYaw = Math.atan2(wy, wx);
+        } else {
+            // 两端点方向相反：取球门线段（沿 y 轴）的法向 (±x)，并选择指向场地中心所在半侧的一支。
+            // 线段方向 seg = (E− − E+)/|E− − E+| = (0, −1)，rot90(seg) = (−seg.y, seg.x) = (+1, 0)。
+            double nx = 1.0;
+            double ny = 0.0;
+            double cx = (fieldCenter != null ? fieldCenter.getX() : 0.0) - turretPos.getX();
+            double cy = (fieldCenter != null ? fieldCenter.getY() : 0.0) - turretPos.getY();
+            if (nx * cx + ny * cy < 0) {
+                nx = -nx;
+                ny = -ny;
+            }
+            fieldYaw = Math.atan2(ny, nx);
+        }
+        return Vector2D.normalizeAngle(fieldYaw - pose.heading.toDouble());
+    }
+
+    /**
      * 两个方位角的劣角平分线。
      *
      * <p>夹角超过 {@code maxSpread} 时单位向量和退化（{@code atan2(0,0)=0} 会把平分线

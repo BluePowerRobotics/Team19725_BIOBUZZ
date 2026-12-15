@@ -52,7 +52,7 @@
 | Action | 作用 | 构造参数 |
 |--------|------|---------|
 | `GoToStopPose` | 前往停车位姿并停车 | `(MecanumDrive drive, Pose2d stopPose)` |
-| `GoToShootAreaAction` | **保守版单段直达轨迹**：抵达指定发射区域内离机器人最近的点，车头预瞄指定球门；**不经过**全功能版的 `ShootAreaApproachAction` 三等分点检查与抬升侧改道 | `(TeamColor, int areaIndex, Pose2d goal)` 或 `(TeamColor, areaIndex, goal, throughHive)`（4 参传是否经 Hive 正下方） |
+| `GoToShootAreaAction` | **保守版单段直达轨迹**：抵达指定发射区域内离机器人最近的点，车头预瞄指定球门；**不经过**全功能版的 `ShootAreaApproachAction` 三等分点检查与抬升侧改道 | `(TeamColor, int areaIndex, Pose2d goal)` 或 `(TeamColor, areaIndex, goal, throughHive)`（4 参传是否经 Hive 正下方）；或 6 参 `(…, throughHive, Turret turretBig, Turret turretSmall)`（末两参非空时在预计到达前 `FlywheelPreload.leadSec` 秒起两侧各自预载） |
 | `GoToShootAreaNearestVerticesAction` | 单段连续轨迹依次经过两个发射区域各自距原点最近的顶点 | `(TeamColor, Pose2d goal)` |
 | `GoToEatPointAction` | 到指定取球点（intake 到位、车头朝取球点） | `(int pointIndex)` 或 `(int, Sweeper)` |
 | `GoToNearestEatPointAction` | 自动选近的取球点并前往 | 无 或 `(Sweeper)` |
@@ -62,13 +62,13 @@
 | `GoToOtherShootAreaAvoidHiveAction` | 绕开 Hive（外侧）前往另一发射区域并预瞄球门 | `(TeamColor, Pose2d goal)` |
 | `GoToNearestShootAreaAvoidHiveAction` | 绕开 Hive（外侧）前往**最近**发射区域内离机器人最近的可发射点 | `(TeamColor, Pose2d goal)` 或 `(TeamColor, Pose2d goal, Sweeper)` |
 | `GoToNearestShootAreaViaHiveAction` | 经 Hive 正下方前往**最近**发射区域内离机器人最近的可发射点 | `(TeamColor, Pose2d goal)` 或 `(TeamColor, Pose2d goal, Sweeper)` |
-| `AutoAimAction` | 底盘不动，炮台自动瞄准并发射（Turret 自动扣扳机） | `(MecanumDrive, Turret)` |
-| `AutoTurretAimShootWithChassisAction` | 底盘主动转向球门辅助瞄准，炮台自动瞄准并发射 | `(MecanumDrive, Turret)` |
-| `LiftedSideAimShootAction` | 到达发射区后先判断抬升侧：在抬升侧则瞄准发射；否则先去另一发射区域最近点再瞄准发射 | `(TeamColor, MecanumDrive, Turret, boolean chassisAim, boolean throughHive)` |
+| `AutoAimAction` | 底盘不动，两个炮台实例各自自动瞄准；大球只预载、小球扣扳机发射 | `(MecanumDrive, Turret turretBig, Turret turretSmall)` 或 `(…, Sweeper)` |
+| `AutoTurretAimShootWithChassisAction` | 底盘主动转向球门辅助瞄准，两个炮台实例各自自动瞄准；大球只预载、小球扣扳机发射 | `(MecanumDrive, Turret turretBig, Turret turretSmall)` 或 `(…, Sweeper)` |
+| `LiftedSideAimShootAction` | 到达发射区后先判断抬升侧：在抬升侧则瞄准发射；否则先去另一发射区域最近点再瞄准发射 | `(TeamColor, MecanumDrive, Turret turretBig, Turret turretSmall, Sweeper, boolean chassisAim, boolean throughHive)` |
 | `EatAction` | 底盘原地不动（每帧驱动归零），集球器吃球（默认 2.5 s）后停转 | `(Sweeper)` 或 `(Sweeper, long durationMs)` |
 | `ParkInZoneAction` | T-3s 检测整机是否接触场地边框，接触则开到安全位置停靠，否则原地停止 | `(MecanumDrive, ElapsedTime matchTime, long durationMs, long leadTimeMs)` |
-| `AutoCycleAction` | **保守版**：把「去取球点 → 吃球 → 去指定发射区 →（可选）瞄准」合成一个 Action（取球点仍停车）；**单段直达**，无三等分点检查 | `(TeamColor, Sweeper, Turret, Pose2d goal)` 或 `(…, int targetShootAreaIndex)`（0=otherShootArea /默认；1=FIRST；2=SECOND）；旧 boolean `goFirstShootArea` 兼容构造保留（true→1，false→0） |
-| `ContinuousRouteAction` | **合成版**：轨迹1（起点→取球点，绕开 Hive）→ 停车吃球 → 轨迹2（取球点→指定发射区，单段直达无三等分点检查）→（可选）瞄准；**两段轨迹之间停车** | `(TeamColor, Sweeper, Turret, Pose2d goal)` 或 `(…, int targetShootAreaIndex)`（同 AutoCycleAction）；旧 boolean 兼容构造保留 |
+| `AutoCycleAction` | **保守版**：把「去取球点 → 吃球 → 去指定发射区 →（可选）瞄准」合成一个 Action（取球点仍停车）；**单段直达**，无三等分点检查 | `(TeamColor, Sweeper, Turret turretBig, Turret turretSmall, Pose2d goal)` 或 `(…, int targetShootAreaIndex)`（0=otherShootArea /默认；1=FIRST；2=SECOND）；旧 boolean `goFirstShootArea` 兼容构造保留（true→1，false→0） |
+| `ContinuousRouteAction` | **合成版**：轨迹1（起点→取球点，绕开 Hive）→ 停车吃球 → 轨迹2（取球点→指定发射区，单段直达无三等分点检查）→（可选）瞄准；**两段轨迹之间停车** | `(TeamColor, Sweeper, Turret turretBig, Turret turretSmall, Pose2d goal)` 或 `(…, int targetShootAreaIndex)`（同 AutoCycleAction）；旧 boolean 兼容构造保留 |
 
 > 保守备份中，所有 **前往发射区域** 的移动 Action（`GoToShootAreaAction`、`GoToShootAreaNearestVerticesAction`、
 > `GoToOtherShootArea{Avoid,Via}HiveAction`、`GoToNearestShootArea{Avoid,Via}HiveAction`）
@@ -228,19 +228,28 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 
 ## 10. AutoAimAction（底盘不动 · 炮台自动瞄准与发射）
 
-**作用**：底盘全程保持静止（`setDrivePowers(0,0,0)`），由 {@link Turret} 独立完成
-**平转 + 俯仰 + 飞轮加速 + 自动扣扳机**的完整瞄准与发射流程。
+**作用**：底盘全程保持静止（`setDrivePowers(0,0,0)`），由**两个独立的 `Turret` 实例**
+（`turretBig` / `turretSmall`）各自完成**平转 + 俯仰 + 飞轮加速 + 自动扣扳机**的瞄准与发射流程。
 
-**瞄准与发射主体**：`Turret.update(allowFire, preload, false, false)`
-- 内部从 `RobotPosition.getGoalPose()` 读取球门（已由 HIVE 抬升侧自动选择 Up/Down）；
-- 平转到位 + 飞轮到位 + 俯仰到位时，由 `TriggerGate` 自动扣扳机并保持 `fireHoldTime`；
-- 返回 `FireReady(big, small)` 表示两个发射器是否就绪。
+**每个炮台实例的构成**：1 个 `YawController`（平转舵机 + 绝对编码器）+ 1 个 `Shooter`；
+两个实例即整机**双舵机 + 双绝对编码器**，各自独立闭环、互不共享平转角；
+平转目标 = 本炮台到「球门两端点」两条方向的**角平分线**（`AimGeometry.bisectorToGoalYaw`），
+两端方向约 180° 退化时取垂直于球门线段、指向场地中心半侧的法向。
+不再有内收差角、共享平转角与双束可行性判定——两侧各自独立解算、独立判到位。
+
+**瞄准与发射主体**（每帧成对调用）：
+- 大球 `turretBig.update(false, preload, false)` —— **只预载、不发射**；
+- 小球 `turretSmall.update(allowFire && triggerEnabled, preload, false)` —— 按本 Action 的阶段决定是否允许扣扳机；
+- 每个实例内部从 `RobotPosition.getGoalPose()` 读取球门（已由 HIVE 抬升侧自动选择 Up/Down）；
+- 平转到位 + 飞轮到位 + 俯仰到位时，由各自的 `TriggerGate` 自动扣扳机并保持 `fireHoldTime`；
+- 返回值表示**本侧**是否具备发射条件；本 Action 的 `ready` 取小球侧（`smallReady`）。
 
 **完成条件**（任一满足即返回 `false`）：
-- 大球或小球扳机从「释放」回到「关闭」（`isBigFiring` / `isSmallFiring` 的**下降沿**）—— 一次发射完成；
+- 小球扳机完成一次完整释放窗口（`turretSmall.isFiring()` 的上升沿 + `fireHoldTime` 保持 + 下降沿）—— 一次发射完成；
 - 超过 `timeoutMs` 毫秒。
 
-结束时自动 `turret.stop()`（停飞轮、关扳机），底盘保持 0 速度。
+结束时对两个实例各调 `turretBig.stop()` / `turretSmall.stop()`（停飞轮、关扳机），
+并各 `setFireHoldTimeOverride(0)` 恢复默认扳机保持；底盘保持 0 速度。
 
 > ⚠️ 本 Action **不再判断底盘航向是否对准**——发射权完全交给 Turret 的就绪判据，
 > 只要炮台到位且机构就绪就会发射。超时与成功都返回 `false`，遥测 `AutoAim = Timeout / Fired` 可区分。
@@ -249,11 +258,13 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 
 | 参数 | 默认值 | 含义 |
 |------|--------|------|
-| `allowFire` | `true` | 是否允许 Turret 扣扳机（`false` 时只预载不发射，便于单独调试瞄准） |
+| `allowFire` | `true` | 是否允许小炮台扣扳机（大炮台恒传 `false`，只预载；`false` 时两侧都只预载不发射，便于单独调试瞄准） |
 | `preload` | `true` | 是否启用预载（飞轮按预载转速待命，缩短响应） |
 | `timeoutMs` | 5000 | 超时强制结束 (ms) |
 
-**构造**：`new AutoAimAction(drive, turret)`。
+**构造**：`new AutoAimAction(drive, turretBig, turretSmall)`（可选第 4 参 `Sweeper`，扳机释放期间自动送球）。
+两个炮台实例的创建方式为 `new Turret(hardwareMap, telemetry, Turret.Side.BIG)` /
+`new Turret(hardwareMap, telemetry, Turret.Side.SMALL)`。
 
 ## 10.5 AutoTurretAimShootWithChassisAction（底盘旋转辅助瞄准与发射）
 
@@ -263,7 +274,8 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 **控制分工**：
 - **底盘**：PD 控制角速度，使车头朝向球门
   `desiredHeading = atan2(goalY-y, goalX-x)`，误差归一化到 `[-π, π]`，死区内输出 0；
-- **炮台**：`Turret.update(...)` 自动瞄准并发射（同 {@link AutoAimAction}）。
+- **炮台**：两个实例各自 `update(...)` 自动瞄准并发射（同 {@link AutoAimAction}：
+  大球只预载、小球发射）。
 
 底盘转向把目标拉到炮台行程中心附近，炮台只需补偿剩余小角度，总响应最快。
 本 Action 不判断底盘是否已对准——发射权同样交给 Turret。
@@ -282,7 +294,7 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 | `headingTol` | 1.5° | 底盘转向死区 (rad) |
 | `timeoutMs` | 6000 | 超时强制结束 (ms) |
 
-**构造**：`new AutoTurretAimShootWithChassisAction(drive, turret)`。
+**构造**：`new AutoTurretAimShootWithChassisAction(drive, turretBig, turretSmall)`（可选第 4 参 `Sweeper`）。
 
 ## 10.7 LiftedSideAimShootAction（抬升侧检查后再瞄准发射）
 
@@ -295,9 +307,10 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 3. **不在抬升侧** → 用 `HiveRoutePlanner.waypoints` 规划一段到**另一个**发射区域内
    距当前位置最近可发射点的轨迹（航向指向实时球门），到位后再瞄准发射。
 
-**构造**：`new LiftedSideAimShootAction(teamColor, drive, turret, chassisAim, throughHive)`；
+**构造**：`new LiftedSideAimShootAction(teamColor, drive, turretBig, turretSmall, sweeper, chassisAim, throughHive)`；
 `chassisAim = false` 用 `AutoAimAction`（底盘不动），`true` 用
-`AutoTurretAimShootWithChassisAction`（底盘辅助转向）；`throughHive` 与所在程序的
+`AutoTurretAimShootWithChassisAction`（底盘辅助转向）；两者都接收
+`turretBig` / `turretSmall` 两个实例（大球只预载、小球发射）；`throughHive` 与所在程序的
 Hive 通行风格保持一致（8 个 OpMode 中 `*ViaHive` 传 `true`，其余传 `false`）。
 
 遥测键：`LiftedAim area`（所在区域）、`LiftedAim onLiftedSide`（是否在抬升侧）、
@@ -392,7 +405,7 @@ List<Action> steps = new ArrayList<>();
 steps.add(new DeferredAction(() -> new GoToUnvisitedEatPointAvoidHiveAction(teamColor, sweeper)));
 steps.add(new EatAction(sweeper));
 steps.add(new DeferredAction(() -> new GoToOtherShootAreaViaHiveAction(teamColor, goal)));
-if (includeAim) steps.add(new LiftedSideAimShootAction(teamColor, drive, turret, false, true));
+if (includeAim) steps.add(new LiftedSideAimShootAction(teamColor, drive, turretBig, turretSmall, sweeper, false, true));
 return new SequentialAction(steps);
 ```
 
@@ -405,7 +418,7 @@ return new SequentialAction(steps);
 **构造 / 接入**：
 
 ```java
-actionRunner.add(new AutoCycleAction(teamColor, sweeper, turret, HypParams.BlueAudienceUp));
+actionRunner.add(new AutoCycleAction(teamColor, sweeper, turretBig, turretSmall, HypParams.BlueAudienceUp));
 ```
 
 **注意**：本 Action 只能消除调度空档，**不能**消除轨迹之间的减速到零（吃球段与移动段仍是独立轨迹）。
@@ -470,7 +483,7 @@ start → leg1 途经点（绕开 Hive） → 取球点（intake 对准）【停
 
 ```java
 // goal 应取当前球门（HIVE 抬升侧自动 Up/Down），见各 OpMode 的 currentGoal()
-actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turret,
+actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turretBig, turretSmall,
                                            RobotPosition.getInstance().getGoalPose()));
 ```
 
@@ -573,8 +586,8 @@ GoToUnvisitedEatPointViaHiveAction / GoToUnvisitedEatPointAvoidHiveAction → Ea
 **整周期组合（可选，见 13 / 14 节）**：
 
 ```java
-actionRunner.add(new AutoCycleAction(teamColor, sweeper, turret, goal));        // 保守版：逐段用 DeferredAction，取球点停车吃球
-actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turret, goal));  // 合成版：轨迹1 → 停车吃球 → 轨迹2
+actionRunner.add(new AutoCycleAction(teamColor, sweeper, turretBig, turretSmall, goal));        // 保守版：逐段用 DeferredAction，取球点停车吃球
+actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turretBig, turretSmall, goal));  // 合成版：轨迹1 → 停车吃球 → 轨迹2
 ```
 
 两者都只需在 `actionRunner` 空闲时投递即可，后续周期重复投递。
@@ -612,7 +625,7 @@ TO_SHOOT_AREA  → 三层优先级：
                  （保守版均为**单段直达轨迹**，无三等分点检查——初始目标确定后行驶中不会改道）
 AIM_SHOOT      → LiftedSideAimShootAction（先查抬升侧；不在则改道另一发射区再瞄准发射 1 发）
 CYCLE_END      → cyclesDone++；未满 CYCLES 回 TO_EAT_POINT，满则转 PARKING
-PARKING        → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
+PARKING        → 炮台回正（turretBig.updateStow() + turretSmall.updateStow()）+ ParkInZoneAction
 STOP
 ```
 
@@ -691,7 +704,7 @@ STOP
 ### 结束收尾
 
 `RobotStateStore.savePose(...)` 记录结束位姿，`sweeper.setStop()` +
-`turret.stop()` + `chassis.stop()` + `chassis.update(0,0,0)` 确保底盘、集球器与炮台停稳。
+`turretBig.stop()` + `turretSmall.stop()` + `chassis.stop()` + `chassis.update(0,0,0)` 确保底盘、集球器与两个炮台实例停稳。
 
 ### 选型建议
 
@@ -721,7 +734,7 @@ STOP
 ```
 CYCLE   → AutoCycleAction / ContinuousRouteAction（队列空闲即投递下一周期）
 T-3s    → actionRunner.clear() + ParkInZoneAction
-PARKING → 炮台回正（turret.update(0, 31.25°, 53.4°, 0, 0, false, false)）+ ParkInZoneAction
+PARKING → 炮台回正（turretBig.updateStow() + turretSmall.updateStow()）+ ParkInZoneAction
 STOP
 ```
 
@@ -733,17 +746,17 @@ STOP
 ### 构造与关键参数
 
 **AutoCycleAction 构造**：
-- `new AutoCycleAction(teamColor, sweeper, turret, goal)` —— 4 参，内部 `targetShootAreaIndex=0`，走 `HiveRouteAction.otherShootAreaTargetPose` 原逻辑
-- `new AutoCycleAction(teamColor, sweeper, turret, goal, int targetShootAreaIndex)` —— 5 参（int）：0=otherShootArea /默认；1=FIRST（第一发射区域）；2=SECOND（第二发射区域）；OpMode 里的 AREA_CYCLE_MODE 逻辑把算好的 FIRST/SECOND 传进来
-- 旧的 boolean 构造 `(teamColor, sweeper, turret, goal, boolean goFirstShootArea)` 保留做兼容（true→1，false→0）
+- `new AutoCycleAction(teamColor, sweeper, turretBig, turretSmall, goal)` —— 5 参，内部 `targetShootAreaIndex=0`，走 `HiveRouteAction.otherShootAreaTargetPose` 原逻辑
+- `new AutoCycleAction(teamColor, sweeper, turretBig, turretSmall, goal, int targetShootAreaIndex)` —— 6 参（int）：0=otherShootArea /默认；1=FIRST（第一发射区域）；2=SECOND（第二发射区域）；OpMode 里的 AREA_CYCLE_MODE 逻辑把算好的 FIRST/SECOND 传进来
+- 旧的 boolean 构造 `(teamColor, sweeper, turretBig, turretSmall, goal, boolean goFirstShootArea)` 保留做兼容（true→1，false→0）
 
 | 参数 | 默认值 | 含义 |
 |------|--------|------|
 | `includeAim` | `true` | 是否在周期末尾追加 `LiftedSideAimShootAction`（内部先查抬升侧） |
 
 **ContinuousRouteAction 构造**：
-- `new ContinuousRouteAction(teamColor, sweeper, turret, goal)` —— 4 参，同 AutoCycleAction 默认
-- `new ContinuousRouteAction(teamColor, sweeper, turret, goal, int targetShootAreaIndex)` —— 5 参（int），同 AutoCycleAction
+- `new ContinuousRouteAction(teamColor, sweeper, turretBig, turretSmall, goal)` —— 5 参，同 AutoCycleAction 默认
+- `new ContinuousRouteAction(teamColor, sweeper, turretBig, turretSmall, goal, int targetShootAreaIndex)` —— 6 参（int），同 AutoCycleAction
 - 旧的 boolean 构造保留兼容
 
 | 参数 | 默认值 | 单位 | 含义 |
@@ -761,10 +774,10 @@ STOP
 
 ```java
 // 保守版（取球点停车吃球，最稳妥）
-actionRunner.add(new AutoCycleAction(teamColor, sweeper, turret, goal));
+actionRunner.add(new AutoCycleAction(teamColor, sweeper, turretBig, turretSmall, goal));
 
 // 合成版（轨迹1 → 停车吃球 → 轨迹2 → 可选瞄准）
-actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turret, goal));
+actionRunner.add(new ContinuousRouteAction(teamColor, sweeper, turretBig, turretSmall, goal));
 ```
 
 **临时关闭瞄准发射，只跑取球+移动周期**（Dashboard Config 页）：

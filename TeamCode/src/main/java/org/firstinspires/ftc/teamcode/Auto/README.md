@@ -107,7 +107,7 @@ Auto/
 |---|---|
 | **取球点按铲尖** | 仅「移动到取球点」类 Action 用 `chassisHalfLengthIn + shovelDownExtraIn` 反推中心位姿；其余动作仍按 `chassisHalfLengthIn` |
 | **抬铲三时机** | 前往发射区域途中、到达发射位、两次循环结束（`PARKING`）；用 `Sweeper.raiseShovelIfNotUp()`，已抬起则不动 |
-| **停靠炮台回正** | 停靠一旦调度（`parkScheduled`），主循环**每帧**调用 `turret.updateStow()`：yaw 朝车头（0 rad）、两炮压到 `Shooter.*_PARAMS.pitchMax`（机械行程最低）、飞轮停转、扳机关闭。`PARKING` 状态里再下发一次同样的姿态。**不能只发一帧**：平转是位置闭环，随后 `turret.stop()` 会把功率归零，yaw 会停在原处（只有舵机俯仰会保持） |
+| **停靠炮台回正** | 所有自动程序持有 `turretBig` / `turretSmall` 两个 `Turret` 实例（每实例 = 1 个 `YawController`「舵机 + 绝对编码器」+ 1 个 `Shooter`）。停靠一旦调度（`parkScheduled`），主循环**每帧**分别调用 `turretBig.updateStow()` 与 `turretSmall.updateStow()`：每侧 yaw 朝车头（0 rad）、俯仰压到本侧 `Shooter.Params.pitchMax`（机械行程最低）、飞轮停转、扳机关闭。`PARKING` 状态里再下发一次同样的姿态。**不能只发一帧**：`updateStow()` 就是 `update(0, pitchMax, 0, false)`，平转舵机靠位置指令保持，而 `stop()` **不写舵机**（只清到位计数与状态），所以必须持续下发回正目标，否则舵机会停在最后一条指令处 |
 | **默认去第二发射区域** | 不再按就近选点；行驶段仍可能因实时球门在路径三等分点改道（全功能版） |
 | **两轮循环** | 取球点 1 → 发射 → 取球点 2 → 发射 → 停靠；`round/cycleCount/cyclesDone` 计数 |
 | **定位** | 比赛程序：`RobotPosition` 单例（Pinpoint + Limelight + 自适应 EKF），`update()` 是唯一推进点，末尾统一调 `DashboardFieldPublisher.publish()` 发遥测；AutoTestBase：**跳过** `RobotPosition.update()`，直接调 `drive.updatePoseEstimate()` 推进定位器（两种组别的 localizer 注入链完全等价），主循环统一构造 TelemetryPacket 避免双重 send 造成 Dashboard Field 叠加冲突 |

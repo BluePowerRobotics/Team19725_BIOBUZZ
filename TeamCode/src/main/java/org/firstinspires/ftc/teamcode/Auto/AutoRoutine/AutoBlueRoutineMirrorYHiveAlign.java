@@ -33,14 +33,14 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
 /**
  * 蓝队自动阶段 —— <b>MirrorY 规定路线 + HIVE 抬升侧对齐</b>。
  *
- * <p>与 {@link AutoBlueRoutineMirrorY} 路线一致（开局原地发射），唯一新增逻辑：
+ * <p>与 {@link AutoBlueRoutineMirrorY} 路线一致（开局经 Hive 前往第一发射区发射），唯一新增逻辑：
  * 在后续每次到达发射点（{@code TO_SHOOT_2} 结束后、进入 {@code AIM} 前），
  * 检查 {@link RobotPosition#isGoalDown()} 对应的 HIVE 抬升侧，
  * 若与 areaCycleMode / secondCycleFirstArea 决定的计划发射区<b>不同侧</b>，
  * 则经 Hive 底部前往<b>抬升侧对应的正确发射区</b>再发射。
  *
  * <pre>
- *   原地瞄准发射 × {@link #START_SHOTS}
+ *   经 Hive 前往第一发射区 → 原地瞄准发射 × {@link #START_SHOTS}
  *     → 吃球 1 → 前往计划发射区 —— 若 HIVE 侧不同则经 Hive 换区 → 发射
  *     → 吃球 2 → 前往计划发射区 —— 若 HIVE 侧不同则经 Hive 换区 → 发射
  *     → 前往固定停靠位姿
@@ -51,7 +51,10 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
 public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
 
     private enum RoutineState {
-        START_SHOOT,
+        /** 经 Hive 前往第一发射区（按 HIVE 抬升侧对齐选，开局第一个动作） */
+        TO_SHOOT_1,
+        /** 第一发射区原地瞄准发射 */
+        AIM_SHOOT_1,
         TO_EAT,
         EATING,
         AIM,
@@ -68,14 +71,15 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
     private MecanumDrive drive;
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
 
     private final TeamColor teamColor = TeamColor.BLUE;
     private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
     private final Pose2d fixedGoal = HypParams.BlueAudienceUp;
 
-    private RoutineState currentState = RoutineState.START_SHOOT;
+    private RoutineState currentState = RoutineState.TO_SHOOT_1;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
     /** 是否正在执行禁区脱困（脱困期间不投递常规动作） */
@@ -90,7 +94,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
@@ -133,7 +138,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
-                turret.stop();
+                turretBig.stop();
+                turretSmall.stop();
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
@@ -144,10 +150,24 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
             }
             if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (currentState) {
-                    case START_SHOOT:
-                        if (startShoot && shotsFired < START_SHOTS) {
-                            sweeper.raiseShovelIfNotUp();
-                            actionRunner.add(AutoAimAction.opening(drive, turret, sweeper));
+                    case TO_SHOOT_1:
+                        if (startShoot) {
+                            // 按 HIVE 抬升侧对齐选开局发射区
+                            boolean goalDownInit = RobotPosition.getInstance().isGoalDown();
+                            int initAreaIndex = correctAreaIndex(teamColor, goalDownInit);
+                            Pose2d initGoal = goalDownInit ? HypParams.BlueAudienceDown : HypParams.BlueAudienceUp;
+                            actionRunner.add(new GoToNearestShootAreaViaHiveAction(
+                                    teamColor, initGoal, initAreaIndex, sweeper));
+                            currentState = RoutineState.AIM_SHOOT_1;
+                        } else {
+                            currentState = RoutineState.TO_EAT;
+                        }
+                        break;
+
+                    case AIM_SHOOT_1:
+                        sweeper.raiseShovelIfNotUp();
+                        if (shotsFired < START_SHOTS) {
+                            actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                         }
                         round = 1;
@@ -168,7 +188,7 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
 
                     case AIM:
                         sweeper.raiseShovelIfNotUp();
-                        actionRunner.add(new AutoAimAction(drive, turret, sweeper));
+                        actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
                         if (round == 1) {
                             round = 2;
                             currentState = RoutineState.TO_EAT;
@@ -201,7 +221,7 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                         if (plannedAreaIndex == correctAreaIndex) {
                             ConvexPolygon plannedArea = toFirst ? HypParams.ShootFirstAreaBlue : HypParams.ShootSecondAreaBlue;
                             Pose2d shootPose = fixedShootPose(plannedArea);
-                            actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turret, shootPose));
+                            actionRunner.add(new ApproachPreloadAction(new RoutineMoveAction(teamColor, shootPose, null), turretBig, turretSmall, shootPose));
                         } else {
                             actionRunner.add(new GoToNearestShootAreaViaHiveAction(
                                     teamColor, hiveAlignedGoal, correctAreaIndex, sweeper));
@@ -213,7 +233,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
                     case PARKING:
                         sweeper.raiseShovelIfNotUp();
                         // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turret.updateStow();
+                        turretBig.updateStow();
+                        turretSmall.updateStow();
                         if (!parkScheduled) {
                             startParking();
                         } else {
@@ -234,7 +255,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
             // 而最后一帧的回正又会立刻被收尾的 turret.stop() / 循环退出吞掉
             // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
             if (parkScheduled) {
-                turret.updateStow();
+                turretBig.updateStow();
+                turretSmall.updateStow();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();
@@ -253,7 +275,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
 
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         chassis.stop();
         chassis.update(0, 0, 0);
     }
@@ -300,7 +323,8 @@ public class AutoBlueRoutineMirrorYHiveAlign extends LinearOpMode {
     }
 
     private void startParking() {
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         sweeper.setStop();
         sweeper.update();
         actionRunner.clear();

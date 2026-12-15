@@ -85,7 +85,8 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
 
             // 标定前：GP1 左摇杆 X 手动平转（推右→顺时针，回中即停在当前角度）
             double yawRate = -gamepad1.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
-            turret.updateManual(yawRate, CALIB_PITCH, CALIB_PITCH, 0, 0, false, false);
+            turretBig.updateManual(yawRate, CALIB_PITCH, 0, false);
+            turretSmall.updateManual(yawRate, CALIB_PITCH, 0, false);
 
             // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不进均值）
             boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
@@ -105,7 +106,8 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
                 telemetry.addLine("No valid samples, press A to retry");
             }
             prevA = a;
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
@@ -127,7 +129,8 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
             chassis.update(0, 0, 0);
             if (holdTurretZero) {
                 // 已在按下 A 时就地零位，这里以 0 为目标保持炮台不动
-                turret.update(0.0, CALIB_PITCH, CALIB_PITCH, 0, 0, false, false);
+                turretBig.update(0.0, CALIB_PITCH, 0, false);
+                turretSmall.update(0.0, CALIB_PITCH, 0, false);
             }
             RobotPosition.getInstance().update();
 
@@ -141,7 +144,8 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
             if (elapsed >= CALIB_DURATION_MS) {
                 break;
             }
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
@@ -150,12 +154,12 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
 
     /**
      * 把炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 当前原始 tick = yawZeroTicks + 实测 yaw × tickPerRad，把它设为新零点即可。
+     * 新平转由绝对编码器反馈：实测 yaw = dir · (encAngle − zeroRad) / ratio，
+     * 因此把两侧编码器当前角度写成零位即可。
      */
     private void zeroTurretHere() {
-        YawController yc = turret.yawController;
-        YawController.yawZeroTicks = YawController.yawZeroTicks
-                + yc.getMeasuredYaw() * YawController.tickPerRad;
+        YawController.bigEncoderZeroRad = turretBig.yawController.getEncoderAngle();
+        YawController.smallEncoderZeroRad = turretSmall.yawController.getEncoderAngle();
     }
 
     /** 校准界面遥测。{@code elapsedMs < 0} 表示尚未开始采样。 */

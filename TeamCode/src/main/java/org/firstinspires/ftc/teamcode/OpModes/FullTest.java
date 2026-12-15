@@ -90,7 +90,8 @@ public class FullTest extends LinearOpMode {
 
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
     private ActionRunner actionRunner;
     /** 球道光电门：复用 BallCounter 持有的同一实例，本类只读不采样 */
     private BreakBeamSensor beam;
@@ -112,6 +113,10 @@ public class FullTest extends LinearOpMode {
     /** 扳机"已武装"：启动后必须先松开 A 再按下，才允许发射 */
     private boolean fireArmed = false;
 
+    /** 上一帧两侧是否具备发射条件（{@code Turret.updateManual} 的返回值） */
+    private boolean readyBig = false;
+    private boolean readySmall = false;
+
     @Override
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
@@ -123,8 +128,10 @@ public class FullTest extends LinearOpMode {
         actionRunner = new ActionRunner();
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, HypParams.ResetPoseRed);
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
-        turret.stop();
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
+        turretBig.stop();
+        turretSmall.stop();
 
         // 光电门复用 RobotPosition/BallCounter 已持有的实例（只读）。
         // 不在这里 new：同一模拟口被两个对象各采一次会让 EMA 每帧推进两次，
@@ -213,10 +220,11 @@ public class FullTest extends LinearOpMode {
             boolean fireKey = gamepad2.a && fireArmed;
 
             if (gamepad2.xWasReleased()) {
-                turret.cycleManualYawMode();
+                turretBig.cycleManualYawMode();
+                turretSmall.cycleManualYawMode();
             }
 
-            Turret.FireReady ready = updateManualTurret(fireKey);
+            updateManualTurret(fireKey);
 
             // ======== 送球联动：扳机释放 → 强制供球，其余时间恢复一操控制 ========
             boolean firing = fireKey;
@@ -244,8 +252,8 @@ public class FullTest extends LinearOpMode {
 
             telemetry.addData("Team", "RED");
             telemetry.addData("useNoHeadMode", chassis.getUseNoHeadMode());
-            telemetry.addData("Fire ready big", ready.big);
-            telemetry.addData("Fire ready small", ready.small);
+            telemetry.addData("Fire ready big", readyBig);
+            telemetry.addData("Fire ready small", readySmall);
             telemetry.addData("Ball count", "%d / %d",
                     RobotPosition.getInstance().getBallCount(), Sweeper.BallMax);
             // 光电门原始/滤波电压与遮挡读数（与 IntakeTest 同口径），用于核对阈值裕度
@@ -281,10 +289,11 @@ public class FullTest extends LinearOpMode {
 
             chassis.telemetry();
             sweeper.setTelemetry();
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
 
             telemetry.addLine("--- manual targets ---");
-            telemetry.addData("Manual yaw mode", turret.getManualYawMode());
+            telemetry.addData("Manual yaw mode", turretBig.getManualYawMode());
             telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
             telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
             telemetry.addData("Target pitch big / small", "%.3f / %.3f", targetPitchBig, targetPitchSmall);
@@ -305,7 +314,8 @@ public class FullTest extends LinearOpMode {
         chassis.update(0, 0, 0);
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
     }
 
     // ==================== 视觉校准 ====================
@@ -429,12 +439,11 @@ public class FullTest extends LinearOpMode {
 
     /**
      * 手动瞄准：与 {@code TeleOpMainBase#updateManualTurret} 完全一致的实现，
-     * 直接给定 yaw / 仰角 / 转速 / 扳机。
+     * 直接给定 yaw / 仰角 / 转速 / 扳机；两侧分别下发并记录是否具备发射条件。
      *
      * @param fireKey 扳机键（同时释放大球与小球）
-     * @return 本帧两个发射器是否具备发射条件
      */
-    private Turret.FireReady updateManualTurret(boolean fireKey) {
+    private void updateManualTurret(boolean fireKey) {
         // ---- 仰角：摇杆速率积分、松手保持 ----
         double now = getRuntime();
         double dt = (lastPitchTime == 0) ? 0.02 : (now - lastPitchTime);
@@ -456,8 +465,8 @@ public class FullTest extends LinearOpMode {
         targetSpeedBig = clamp(targetSpeedBig + v * speedStep, 0, Shooter.BIG_PARAMS.flywheel.speedMax);
         targetSpeedSmall = clamp(targetSpeedSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
-        return turret.updateManual(yawRate, targetPitchBig, targetPitchSmall,
-                targetSpeedBig, targetSpeedSmall, fireKey, fireKey);
+        readyBig = turretBig.updateManual(yawRate, targetPitchBig, targetSpeedBig, fireKey);
+        readySmall = turretSmall.updateManual(yawRate, targetPitchSmall, targetSpeedSmall, fireKey);
     }
 
     /** 仰角的单步积分：摇杆偏量 × pitchRatePerSec × dt，并钳到机械行程。 */

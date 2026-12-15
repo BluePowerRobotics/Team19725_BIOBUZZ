@@ -50,8 +50,10 @@ public class LiftedSideAimShootAction implements Action {
     private final TeamColor teamColor;
     /** 底盘 */
     private final MecanumDrive drive;
-    /** 炮台控制器 */
-    private final Turret turret;
+    /** 大炮台（只预载、不发射） */
+    private final Turret turretBig;
+    /** 小炮台（负责发射） */
+    private final Turret turretSmall;
     /** 集球器（传递给内部 AimAction 用于送球联动） */
     private final Sweeper sweeper;
     /** 瞄准阶段是否让底盘参与转向 */
@@ -65,16 +67,19 @@ public class LiftedSideAimShootAction implements Action {
     /**
      * @param teamColor   队伍颜色
      * @param drive       底盘
-     * @param turret      炮台控制器
+     * @param turretBig   大炮台（只预载、不发射）
+     * @param turretSmall 小炮台（负责发射）
      * @param sweeper     集球器；传递给内部 AimAction 用于发射期间的送球联动
      * @param chassisAim  瞄准阶段底盘是否参与转向
      * @param throughHive 改道时是否从 Hive 正下方通过
      */
-    public LiftedSideAimShootAction(TeamColor teamColor, MecanumDrive drive, Turret turret,
+    public LiftedSideAimShootAction(TeamColor teamColor, MecanumDrive drive,
+                                    Turret turretBig, Turret turretSmall,
                                     Sweeper sweeper, boolean chassisAim, boolean throughHive) {
         this.teamColor = teamColor;
         this.drive = drive;
-        this.turret = turret;
+        this.turretBig = turretBig;
+        this.turretSmall = turretSmall;
         this.sweeper = sweeper;
         this.chassisAim = chassisAim;
         this.throughHive = throughHive;
@@ -133,8 +138,8 @@ public class LiftedSideAimShootAction implements Action {
     /** 按调用方选定的瞄准方式创建瞄准发射动作。 */
     private Action aim() {
         return chassisAim
-                ? new AutoTurretAimShootWithChassisAction(drive, turret, sweeper)
-                : new AutoAimAction(drive, turret, sweeper);
+                ? new AutoTurretAimShootWithChassisAction(drive, turretBig, turretSmall, sweeper)
+                : new AutoAimAction(drive, turretBig, turretSmall, sweeper);
     }
 
     /** 用 {@link HiveRoutePlanner} 的途经点串成一条以最大轮速为首尾速度的单段轨迹。 */
