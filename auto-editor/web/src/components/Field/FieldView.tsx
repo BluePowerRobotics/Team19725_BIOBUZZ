@@ -2,9 +2,10 @@
  * 场地视图 —— 底图（`RoomMap`）+ 运行态叠加层。
  *
  * 叠加层内容：
- * 1. **我方机器人**（队色实心 `RobotIcon`）；
- * 2. **已走过轨迹**（`trail`，蓝色渐细折线）；
- * 3. **计划路径**（由 `program` + 当前时刻推得的剩余节点目标，虚线圈）；
+ * 1. **计划路径**（`planProgram(program)` 算出的连续轨迹：样条/直线 + 方向箭头 + 路点航向 + 幽灵车体，
+ *    已完成段实线、未执行段虚线；程序里没有可解析的移动时退回到「目标虚线圈」）；
+ * 2. **我方机器人**（队色实心 `RobotIcon`）；
+ * 3. **已走过轨迹**（`trail`，蓝色渐细折线）；
  * 4. **队友位姿**（橙色 + 「推定」前缀 —— CONTRACT §4.3：队友位姿不可得，只能推定）；
  * 5. **禁区高亮**（`allyZones` 里 `startMs <= now <= endMs` 的矩形，橙色半透明 + 斜纹）。
  *
@@ -20,8 +21,11 @@ import { asPose } from '../../model/spec';
 import type { PoseValue } from '../../model/spec';
 import type { Vec2 } from '../../model/fieldGeometry';
 import { fieldGeometry, polyToPointsAttr, toDegrees } from '../../model/fieldGeometry';
+import { planProgram } from '../../model/path/programPlan';
+import type { ProgramPlan } from '../../model/path/programPlan';
 import { RoomMap } from './RoomMap';
 import { RobotIcon } from './RobotIcon';
+import { PlannedPathLayer } from './PlannedPath';
 import './FieldView.css';
 
 /** 一个「计划目标点」：从某个节点推出的目的地 */
@@ -168,11 +172,49 @@ export function FieldView(props: FieldViewProps): ReactElement {
     [zones, nowMs],
   );
 
-  /** 计划目标点 */
+  /** 计划目标点（仅在没有可解析轨迹时作为兜底显示） */
   const targets = useMemo<PlannedTarget[]>(
     () => (showPlan && program !== null ? plannedTargets(program, nowMs) : []),
     [showPlan, program, nowMs],
   );
+
+  /** 计划轨迹（Road Runner 语义的时间参数化路径） */
+  const planInfo = useMemo<ProgramPlan | null>(
+    () => (showPlan && program !== null ? planProgram(program) : null),
+    [showPlan, program],
+  );
+  const plan = planInfo?.plan ?? null;
+  /** 程序时间轴上的「当前时刻」（秒）——与计划的时间基准对齐 */
+  const planTimeSec = nowMs / 1000;
+
+  /** 正在执行的节点（用于高亮） */
+  const hotNodeId = useMemo<string | null>(() => {
+    if (plan === null) return null;
+    for (const node of planInfo?.nodes ?? []) {
+      const range = plan.nodeRanges[node.nodeId];
+      if (range === undefined) continue;
+      if (planTimeSec >= range.startT && planTimeSec <= range.endT) return node.nodeId;
+    }
+    return null;
+  }, [plan, planInfo, planTimeSec]);
+
+  /** 计划里的节点目标（有轨迹时用它们画标签，替代旧的虚线圈） */
+  const planLabels = useMemo<PlannedTarget[]>(() => {
+    if (planInfo === null || planInfo.plan === null) return targets;
+    const out: PlannedTarget[] = [];
+    for (const node of planInfo.nodes) {
+      if (node.target === null) continue;
+      if (planTimeSec > node.endT) continue;
+      out.push({
+        nodeId: node.nodeId,
+        label: node.title,
+        x: node.target.x,
+        y: node.target.y,
+        isPark: node.action.includes('park'),
+      });
+    }
+    return out;
+  }, [planInfo, planTimeSec, targets]);
 
   const myColor = team === 'RED' ? '#ef4444' : '#3b82f6';
   /** 每条禁区一个唯一 id，避免同一张图里多个 `<pattern>` 互相覆盖 */
@@ -230,6 +272,18 @@ export function FieldView(props: FieldViewProps): ReactElement {
           );
         })}
 
+        {/* ---------- 计划轨迹（样条/直线 + 方向箭头 + 路点 + 幽灵车体） ---------- */}
+        {plan !== null ? (
+          <PlannedPathLayer
+            plan={plan}
+            color={myColor}
+            timeSec={planTimeSec}
+            hotNodeId={hotNodeId}
+            showWaypoints
+            showGhost={pose === null}
+          />
+        ) : null}
+
         {/* ---------- 已走过轨迹（越近越粗越亮） ---------- */}
         {trailSegments(trail).map((seg, i) => (
           <polyline
@@ -246,18 +300,20 @@ export function FieldView(props: FieldViewProps): ReactElement {
           />
         ))}
 
-        {/* ---------- 计划路径（虚线圈） ---------- */}
-        {targets.map((t, i) => (
-          <circle
-            key={`plan-${t.nodeId}`}
-            cx={t.x}
-            cy={t.y}
-            r={t.isPark ? 3.4 : 2.8}
-            className={`fv-plan${t.isPark ? ' fv-plan--park' : ''}`}
-            strokeDasharray="1.6 1.4"
-            style={{ opacity: 0.35 + (i === 0 ? 0.45 : 0) }}
-          />
-        ))}
+        {/* ---------- 计划目标（兜底：没有可解析轨迹时画虚线圈） ---------- */}
+        {plan === null
+          ? targets.map((t, i) => (
+              <circle
+                key={`plan-${t.nodeId}`}
+                cx={t.x}
+                cy={t.y}
+                r={t.isPark ? 3.4 : 2.8}
+                className={`fv-plan${t.isPark ? ' fv-plan--park' : ''}`}
+                strokeDasharray="1.6 1.4"
+                style={{ opacity: 0.35 + (i === 0 ? 0.45 : 0) }}
+              />
+            ))
+          : null}
 
         {/* ---------- 队友（推定） ---------- */}
         {allyPose !== null ? (
@@ -289,7 +345,7 @@ export function FieldView(props: FieldViewProps): ReactElement {
             推定队友
           </text>
         ) : null}
-        {targets.slice(0, 3).map((t) => (
+        {planLabels.slice(0, 3).map((t) => (
           <text
             key={`plan-label-${t.nodeId}`}
             x={t.x}
@@ -321,6 +377,14 @@ export function FieldView(props: FieldViewProps): ReactElement {
         {pose !== null ? (
           <span className="fv-legend-item fv-legend-item--mono">
             ({pose.x.toFixed(1)}, {pose.y.toFixed(1)}) {toDegrees(pose.heading).toFixed(0)}°
+          </span>
+        ) : null}
+        {plan !== null ? (
+          <span
+            className="fv-legend-item fv-legend-item--mono"
+            title="计划轨迹总里程 / 预估用时（Road Runner 时间参数化）"
+          >
+            计划 {plan.distanceIn.toFixed(0)} in · {plan.duration.toFixed(1)} s
           </span>
         ) : null}
       </div>

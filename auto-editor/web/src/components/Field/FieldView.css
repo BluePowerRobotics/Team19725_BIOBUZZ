@@ -139,3 +139,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 计划轨迹（PlannedPathLayer：样条/直线 + 方向箭头 + 路点 + 幽灵车体） */
+.fv-plan-layer {
+  pointer-events: none;
+}
+.fv-plan-path {
+  transition: stroke-opacity 120ms linear;
+}
+.fv-plan-path--done {
+  filter: drop-shadow(0 0 1.5px rgba(15, 23, 42, 0.55));
+}
+.fv-plan-arrow {
+  transition: fill-opacity 120ms linear;
+}
+.fv-plan-wp circle {
+  transition: r 120ms ease-out;
+}
+.fv-plan-wp--hot circle {
+  filter: drop-shadow(0 0 2px rgba(248, 250, 252, 0.9));
+}
+.fv-plan-ghost rect {
+  filter: drop-shadow(0 0 2px rgba(15, 23, 42, 0.6));
+}

@@ -443,6 +443,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor/scripts/deploy-w
 | **飞轮预载 / 铲子升降 / 循环收尾** | ✅ 3 个新 action | `AutoEditor/actions/*.java` |
 | **「▶ 运行」热重启 + 「设为主程序」** | ✅ 前端+服务端 | `Toolbar.tsx`、`program.setMain` |
 | ftcformat §10 自动阶段规范 | ✅ 已并入 | `TeamCode/.../FTC_Format.md` |
+| 路径规划引擎（MeepMeep / Road Runner 语义移植） | ✅ 离线预演 + 场地绘制 | `model/path/*`、`scripts/path-plan.mjs` 106 项断言 |
 
 ### 9.3.1 复现现有自动程序（预置清单）
 
@@ -598,3 +599,46 @@ revert / merge / reapply，`小球标定`，`AutoPlan.md` + 5 张路线图，`Sh
 6. 多轴并行（车跑向发射区 + 炮塔独立追目标）：现在解释器是单线程顺序执行，
    `motion.*` 的 `preload` 参数只能在**单个 action 内部**并行；真正的并行分支需要
    解释器支持 fork/join，属于架构改动，建议单独立项。
+
+### 9.11 路径规划引擎（MeepMeep / Road Runner 语义移植，2026-12-13）
+
+**为什么要它**：MeepMeep 是 FTC 圈通用的离线路径预演器（based on Road Runner 1.0 的
+`TrajectoryActionBuilder` / `PathBuilder`），它把「路径怎么走 + 多久到」可视化。
+我们把它的语义移植成纯 TS，放在 `web/src/model/path/`，让编辑器**离线就能预览自动程序
+的轨迹**，不需要机器人、不需要 Java 运行时。
+
+**模块（`web/src/model/path/`）**
+
+| 文件 | 内容 |
+|---|---|
+| `pose2d.ts` | `Pose2d {x,y,heading}`、`normalizeAngle`（值域 (-π, π]）、`angleDiff`、`lerpAngle`、`distance`、`headingBetween`、`turnDegrees` |
+| `segs.ts` | 三种段：`line`（直线）、`arc`（圆弧）、`spline`（三次 Hermite，控制点幅度 = 弦长/3，对齐 RR `splineTo`）；每段按 `headingMode`（`constant` / `linear` / `spline`）插值航向；坐标约定与场地一致（原点场地中心、x 右 y 上、heading 逆时针） |
+| `profile.ts` | `minTimeProfile`：给定 `DriveLimits{maxVel,maxAccel,maxDecel,maxAngVel,maxAngAccel}`（默认 60 in/s、50 in/s²、4 rad/s、16 rad/s²）对稠密采样点做**前向+后向**速度包络（曲率限速 `v=sqrt(a/κ)`，60 in/s 上限），再用积分给出每点 `d`/`t`/`v`；另有 `timeAtDistance`、`distanceAtTime`、`turnDuration` |
+| `builder.ts` | `PathBuilder(start, limits)`：`.strafeTo / .strafeToConstantHeading / .lineToLinearHeading / .lineToConstantHeading / .splineTo / .turnTo / .wait(ms) / .speed(factor) / .withNode(nodeId)`，`build(program?)` 产出 `PlannedPath`（`waypoints` + 稠密 `samples{pose,d,t,v}` + `nodeRanges`）和 `steps`（`move|turn|wait`）|
+| `testPaths.ts` | 6 种自检路径 `line/strafe/spline/turn/combo/all`，`combo` 是 MeepMeep `PathTestPaths.combo` 的移植（16×16 `strafeToConstantHeading` 正方形 + 两趟 20 in 直线往返，约 144 in / 3~12 s）|
+| `programPlan.ts` | **IR 程序 → 计划**：`planProgram(program)` 遍历 IR 节点，读 `params.target`/`params.path` 等（14 种 action 里 `motion.gotoPose/gotoEatPoint/gotoShootArea/parkInZone/followPath`），把目标位姿夹到场地内（±72 in），按各节点的 `duration` 位置生成 `PlannedPath` 与 `nodeRanges`（时间轴 → 节点区间）；不产生轨迹的 action 自动跳过；带 `warnings`（如 `avoidHive` 未建模、`reverse` 只影响真机）|
+
+**与 RR 的语义对照**（写代码时请按这个对）
+
+- `splineTo(pose, tangent)`：三次 Hermite，两端切向 = 给定 `tangent` 方向；起点切线用上一步的终点切线。`splineToConstantHeading` / `splineToLinearHeading` / `splineToSplineHeading` 对应 `headingMode = constant / linear / spline`。
+- `lineToLinearHeading(pose)` = 位置直线 + heading 线性插值；`strafeTo` = 位置直线、heading 不变。
+- `speed(factor)`：**同时**缩放该段 `maxVel / maxAccel / maxDecel`（× factor），所以「0.5 倍速 120 in」= 5.0 s——这是为了符合真机调慢后加减速也按比例降的直觉，不是 RR 的字面实现。
+- 验证基线（全部写进 `scripts/path-plan.mjs`）：60 in 直线 2.0 s、120 in 3.0 s、90° 原地转 √2 s、`MOCK_PROGRAM` 规划出 5 个移动节点（n2,n4,n7,n9,n12）、里程 >150 in、用时 5~30 s、起点 (63.18,-12)、parkInZone 目标 (44,-40)。
+
+**接线**：`FieldView.tsx` 在 3D 场地上叠加 `<PlannedPathLayer>`（`components/Field/PlannedPath.tsx`）：
+计划轨迹按进度分「已走（实心）+ 未走（半透明）+ 箭头 + 路点圆点 + 幽灵车体」，
+当前时间所在的节点（`nodeRanges[nodeId]` 命中 `playhead`）用高亮色；图例显示
+`计划 {里程} in · {用时} s`。没有可规划的动作时（`plan === null`）仍退回旧的虚线轨迹显示。
+
+**怎么验证**
+
+```powershell
+cd auto-editor\web
+node scripts\path-plan.mjs   # 106 项断言（pose2d/segs/profile/builder/testPaths/programPlan）
+node scripts\smoke.mjs       # 74 项既有断言（线格式/IR/表达式）
+npm run build                # tsc --noEmit && vite build
+npm run dev                  # http://127.0.0.1:5273/auto/ ，编辑态默认加载 mock 程序即可看到计划层
+```
+
+**已知边界**：①圆弧段 `arc` 只在 `segs` 里有、`PathBuilder` 还没暴露 `arcTo`（IR 目前用不到）；
+②`avoidHive` 尚未参与避障（只出 warning）；③计划层的用时在 `FieldView` 图例显示，尚未回写到时间轴/状态条的 `duration` 字段；④`trajectory` 里的 `reverse` 只做提示，不反演轨迹。

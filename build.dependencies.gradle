@@ -1,4 +1,7 @@
 repositories {
+    // 国内镜像优先，避免 Maven Central / Google Maven 不可达时 org.firstinspires.ftc:* 解析失败
+    maven { url = 'https://maven.aliyun.com/repository/public' }
+    maven { url = 'https://maven.aliyun.com/repository/google' }
     mavenCentral()
     google() // Needed for androidx
 }

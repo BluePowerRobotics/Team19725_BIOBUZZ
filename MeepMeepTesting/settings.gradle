@@ -1,0 +1,4 @@
+// MeepMeepTesting 是一个"独立工程"，刻意不被 root settings.gradle include：
+// 这样它不会参与 APK 构建，也不会给 TeamCode/FtcRobotController 的 Gradle Sync 增加依赖。
+// 用法：在仓库根目录执行  gradlew -p MeepMeepTesting run
+rootProject.name = 'MeepMeepTesting'

@@ -6,6 +6,9 @@
 
 buildscript {
     repositories {
+        // 国内镜像优先：dl.google.com / repo.maven.apache.org 解析失败时仍可构建
+        maven { url = 'https://maven.aliyun.com/repository/public' }
+        maven { url = 'https://maven.aliyun.com/repository/google' }
         mavenCentral()
         google()
     }
@@ -19,6 +22,9 @@ buildscript {
 // google() repository beginning with version 3.2 of the Android Gradle Plugin
 allprojects {
     repositories {
+        // 国内镜像优先：FTC SDK 12.0.0 等构件从阿里云拉取，失败再回落到官方仓库
+        maven { url = 'https://maven.aliyun.com/repository/public' }
+        maven { url = 'https://maven.aliyun.com/repository/google' }
         mavenCentral()
         google()
     }

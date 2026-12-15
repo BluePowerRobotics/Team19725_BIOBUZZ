@@ -1,0 +1,31 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+repositories {
+    // 与 TeamCode 完全一致的仓库顺序：Road Runner 1.0.1 的 core/actions 只发布在 brott 仓库，
+    // 本机 Gradle 缓存里已有（TeamCode 构建时下的），所以正常情况下不会联网下载。
+    maven { url = 'https://maven.brott.dev/' }
+    maven { url = 'https://maven.aliyun.com/repository/public' }
+    mavenCentral()
+}
+
+dependencies {
+    // MeepMeep 也只在 brott 仓库上发布，且首次要下 14.5 MB、国内 DNS 经常解析失败。
+    // 为了离线可跑，jar 已随仓库放在 libs/ 下：
+    //   来源 https://maven.brott.dev/com/acmerobotics/roadrunner/MeepMeep/0.1.7/MeepMeep-0.1.7.jar
+    //   sha256 C3E894441460B0BBA6F4F171845E7FE926408A02CBEA7115183AF637ECEE5C0B
+    implementation files('libs/MeepMeep-0.1.7.jar')
+    // MeepMeep 的传递依赖（版本与 TeamCode 的 Road Runner 完全一致）
+    implementation 'com.acmerobotics.roadrunner:core:1.0.1'
+    implementation 'com.acmerobotics.roadrunner:actions:1.0.1'
+}
+
+application {
+    mainClass = 'org.firstinspires.ftc.teamcode.meepmeep.MeepMeepTesting'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
