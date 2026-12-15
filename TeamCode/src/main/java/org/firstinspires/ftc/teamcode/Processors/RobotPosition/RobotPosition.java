@@ -17,12 +17,13 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
-import org.firstinspires.ftc.teamcode.Processors.Sensors.MagnetSensor;
+import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.utility.filter.EMA;
+import org.firstinspires.ftc.teamcode.utility.DashboardFieldPublisher;
 //负责除视觉以外的所有状态估计
 @Config
 public class RobotPosition {
@@ -31,6 +32,15 @@ public class RobotPosition {
 
     /** 融合定位器：Pinpoint 速度 + Limelight 视觉 + 自适应 EKF（权威位姿来源） */
     private AdaptiveEKFLocalizer fusionLocalizer;
+
+    /**
+     * 本局启动的 Limelight 实例。
+     * 用于在下一局 {@link #RobotPositioninit} 时停掉上一局遗留的轮询线程——
+     * 每局都会 {@code new Limelight3A} 并 {@code start()}，若不停旧实例，
+     * 新旧两个轮询会话会同时连同一台设备，导致设备侧连接挂死
+     * （现象：视觉冻结、换 OpMode 仍不恢复，需重新插拔 Limelight 才恢复）。
+     */
+    private Limelight3A limelight;
 
     /**
      * HIVE 状态跟踪值：MT1 有观测时更新为观测值，无观测 / 解算被拒时保持上一状态。
@@ -68,24 +78,14 @@ public class RobotPosition {
     private BallCounter ballCounter;
 
     /**
-     * 本帧计数方向：由 OpMode 每帧通过 {@link #setBallMode(int)} 设置，
-     * 在 {@link #update()} 中随「更新下级」一起传给 BallCounter。
-     * 初值为进球模式；未设置时沿用上一次方向。
+     * 本帧计数方向：由 {@code Sweeper.update()} 依据<b>实际下发</b>的电机指令通过
+     * {@link #setBallMode(int)} 写入，在 {@link #update()} 中随「更新下级」一起传给
+     * BallCounter。初值为进球模式；未设置时沿用上一次方向。
      */
     private int ballMode = BallCounter.MODE_INTAKE;
 
     /** 球道光电门在机器人配置中的设备名 */
     private static final String BREAK_BEAM_NAME = "breakBeam";
-
-    /**
-     * 磁传感器（数字输入）：与 {@link BallCounter} 同级的下级，
-     * 由 {@link #update()} 每帧调用一次 {@link MagnetSensor#update()}，
-     * 对外只做布尔透传（{@link #isMagnetDetected()}）。
-     */
-    private MagnetSensor magnetSensor;
-
-    /** 磁传感器在机器人配置中的设备名 */
-    private static final String MAGNET_NAME = "magnet";
 
     public Pose2d currentPose;
     public PoseVelocity2d currentVelocity2d;
@@ -125,10 +125,24 @@ public class RobotPosition {
     public static RobotPosition RobotPositioninit(HardwareMap hardwareMap, Pose2d initpose,
                                                   TeamColor teamColor) {
 
+        // 先停掉上一局遗留的 Limelight 轮询线程（详见 limelight 字段注释）：
+        // 防止多个 Limelight3A 轮询会话叠加把设备连接挂死。
+        if (instance != null && instance.limelight != null) {
+            try {
+                instance.limelight.stop();
+            } catch (RuntimeException ignored) {
+                // 旧实例可能已随上一局 hardwareMap 关闭，忽略
+            }
+            instance.limelight = null;
+        }
+
         instance=new RobotPosition();
         instance.hardwareMap = hardwareMap;
 
         instance.currentPose = initpose != null ? initpose : new Pose2d(0,0,0);
+
+        // --- 每次 init 清空 Dashboard 轨迹历史，避免上一局的灰色 polyline 残留 ---
+        DashboardFieldPublisher.reset();
 
         // ---- 球门选择：保存队伍颜色并刷新默认球门（AudienceUp） ----
         instance.teamColor = (teamColor != null) ? teamColor : TeamColor.RED;
@@ -139,6 +153,7 @@ public class RobotPosition {
         // 队伍颜色决定 Limelight pipeline（红 0 / 蓝 1），由 MT1Localizer 按颜色切换。
         Limelight3A limelight = hardwareMap.get(Limelight3A.class, "limelight");
         limelight.start();
+        instance.limelight = limelight;
         instance.fusionLocalizer = new AdaptiveEKFLocalizer(
                 hardwareMap, limelight, "imu", instance.currentPose, false, teamColor);
 
@@ -159,13 +174,6 @@ public class RobotPosition {
         } catch (RuntimeException e) {
             instance.ballCounter = null;
         }
-
-        // ---- 磁传感器：同为由本类推进的下级；配置中缺少该数字口时降级为 null ----
-        try {
-            instance.magnetSensor = new MagnetSensor(hardwareMap, MAGNET_NAME);
-        } catch (RuntimeException e) {
-            instance.magnetSensor = null;
-        }
         return instance;
     }
 
@@ -179,6 +187,63 @@ public class RobotPosition {
     public void ResetPoseTo(Pose2d pose) {
         drive.localizer.setPose(pose);
         currentPose = pose;
+    }
+
+    /** 开局视觉复位只接受与已知起点相距在该半径内的位姿，避免单帧误检把定位甩飞 */
+    private static final double START_RESET_GATE_IN = 18.0;
+
+    /** 开局复位实际写入定位器的位姿（Dashboard 可观测） */
+    public Pose2d lastStartResetPose = null;
+    /** 开局复位采到的有效视觉样本数；0 = 无有效观测，退回已知起点位姿 */
+    public int lastStartResetSamples = 0;
+
+    /**
+     * 开局融合定位复位：在 START 按下后、首个动作下发前调用。
+     *
+     * <p>连续推进 EKF 并采集 MT1（Limelight MegaTag1）解算位姿，取均值后写入
+     * {@link #ResetPoseTo} —— 一次 setPose 同时复位 EKF 状态与内部 Pinpoint 里程计，
+     * 因此视觉与里程计从同一位姿重新对齐。
+     *
+     * <p>采样判据与手动复位键（{@code TeleOpMainBase} 的 P1-A）完全一致：
+     * {@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}。
+     * 无有效观测、或样本偏离已知起点超过 {@value #START_RESET_GATE_IN} in 时退回
+     * {@code nominalStart}：至少清掉开局前的静止漂移，且不会引入错误位姿。
+     *
+     * @param nominalStart 该 OpMode 的已知起点位姿
+     * @param sampleFrames 采样帧数（每帧约 20 ms，12 帧 ≈ 0.24 s）
+     * @return 实际写入定位器的位姿
+     */
+    public Pose2d resetWithVisionAtStart(Pose2d nominalStart, int sampleFrames) {
+        double sx = 0, sy = 0, sinH = 0, cosH = 0;
+        int n = 0;
+        for (int i = 0; i < Math.max(1, sampleFrames); i++) {
+            update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
+            MT1Localizer mt1 = fusionLocalizer.getMT1();
+            if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+                Pose2d p = mt1.getPose();
+                if (Math.hypot(p.position.x - nominalStart.position.x,
+                        p.position.y - nominalStart.position.y) <= START_RESET_GATE_IN) {
+                    sx += p.position.x;
+                    sy += p.position.y;
+                    sinH += Math.sin(p.heading.toDouble());
+                    cosH += Math.cos(p.heading.toDouble());
+                    n++;
+                }
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        Pose2d applied = (n > 0)
+                ? new Pose2d(sx / n, sy / n, Math.atan2(sinH / n, cosH / n))
+                : nominalStart;
+        ResetPoseTo(applied);
+        lastStartResetPose = applied;
+        lastStartResetSamples = n;
+        return applied;
     }
 
     // 每帧调用：推进融合定位器并返回当前位姿
@@ -221,10 +286,9 @@ public class RobotPosition {
             ballCounter.update(ballMode);
         }
 
-        // 磁传感器：同为下级，每帧向下推进一次，结果由 isMagnetDetected() 向上透传
-        if (magnetSensor != null) {
-            magnetSensor.update();
-        }
+        // --- 每帧发布 FTC Dashboard Field overlay + 速度遥测 ---
+        // 所有 OpMode 都在主循环里调用一次本方法，因此这一行即覆盖全部自动/手动 OpMode
+        DashboardFieldPublisher.publish(currentPose, currentVelocity2d, getVx(), getVy());
 
         return currentPose;
     }
@@ -304,8 +368,9 @@ public class RobotPosition {
 
     /**
      * 设置本帧的吸/吐状态（透传给 BallCounter）。
-     * 由 OpMode 每帧在 {@link #update()} <b>之前</b>调用，本帧的 BallCounter.update()
-     * 才会使用该状态；不调用时沿用上一次的状态（初始为进球模式）。
+     * 由 {@code Sweeper.update()} 每帧在电机指令下发后调用（方向来自实际功率符号），
+     * OpMode 不再按手柄按键推断。由于 {@link #update()} 早于同一帧的
+     * {@code sweeper.update()}，该方向实际作用于<b>下一帧</b>的光电门采样。
      *
      * @param externalState {@link BallCounter#MODE_INTAKE}（进球 +1）
      *                      、{@link BallCounter#MODE_OUTPUT}（出球 -1）
@@ -328,16 +393,12 @@ public class RobotPosition {
         ballCounter.reset();
     }
 
-    // ---- 磁传感器透传（MagnetSensor：数字输入，update 内采样） ----
-
-    /** @return 本帧是否检测到磁（未配置该数字口时恒为 false） */
-    public boolean isMagnetDetected() {
-        return magnetSensor != null && magnetSensor.isDetected();
-    }
-
-    /** @return 最近一帧的原始数字电平（true = 高电平），用于实机校准极性 */
-    public boolean isMagnetRawHigh() {
-        return magnetSensor != null && magnetSensor.isRawHigh();
+    /**
+     * @return 球道光电门，供遥测读取原始/滤波电压与遮挡判定；未配置该模拟口时返回 {@code null}。
+     *         采样点固定在 {@link #update()} 链内，外部<b>只读</b>，不要调用其 {@code update()}。
+     */
+    public BreakBeamSensor getBreakBeam() {
+        return ballCounter == null ? null : ballCounter.getBreakBeam();
     }
 
     // ---- IMU 功能（原 IMUSensor.java 合并于此） ----

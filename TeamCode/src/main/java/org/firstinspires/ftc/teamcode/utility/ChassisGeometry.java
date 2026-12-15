@@ -70,10 +70,74 @@ public class ChassisGeometry {
      */
     public static Pose2d centerPoseFromIntakeTarget(double intakeX, double intakeY,
                                                     double currentCx, double currentCy) {
-        double heading = Math.atan2(intakeY - currentCy, intakeX - currentCx);
-        double l = HypParams.chassisHalfLengthIn;
-        double cx = intakeX - l * Math.cos(heading);
-        double cy = intakeY - l * Math.sin(heading);
+        return centerPoseFromFrontTarget(intakeX, intakeY, currentCx, currentCy,
+                HypParams.chassisHalfLengthIn);
+    }
+
+    /**
+     * 由「铲尖目标点」反推底盘中心位姿：机器前端取<b>放下铲子的最前端</b>，
+     * 且车头<b>垂直于最近的场地边框并朝外</b>（即正对边框上的取球点）。
+     *
+     * <p>取球点均位于场地边框上（x = ±{@link HypParams#fieldHalfSizeIn} 或
+     * y = ±{@link HypParams#fieldHalfSizeIn}），因此「车头正对取球点」等价于
+     * 「车头沿该边框的外法线方向」，由 {@link #borderPerpendicularHeading} 给出：
+     * <ul>
+     *   <li>左边框 (x = -72) → θ = π；右边框 (x = +72) → θ = 0；</li>
+     *   <li>下边框 (y = -72) → θ = -π/2；上边框 (y = +72) → θ = +π/2。</li>
+     * </ul>
+     * 目标中心 = 铲尖目标点 - 铲长·(cosθ, sinθ)，此时铲尖恰好落在取球点。
+     *
+     * @param shovelX   铲尖目标点 x（英寸）
+     * @param shovelY   铲尖目标点 y（英寸）
+     * @param currentCx 当前底盘中心 x（保留参数，航向不再依赖进入方向）
+     * @param currentCy 当前底盘中心 y（保留参数）
+     * @return 目标底盘中心位姿（位置 + 垂直于边框的朝外航向）
+     */
+    public static Pose2d centerPoseFromShovelFrontTarget(double shovelX, double shovelY,
+                                                         double currentCx, double currentCy) {
+        double heading = borderPerpendicularHeading(shovelX, shovelY);
+        double d = HypParams.shovelDownHalfLengthIn();
+        return new Pose2d(shovelX - d * Math.cos(heading),
+                shovelY - d * Math.sin(heading),
+                heading);
+    }
+
+    /**
+     * 场地边框外法线航向：取距给定点最近的一条边框（比较到左右边框与上下边框的距离），
+     * 返回车头正对该边框、指向场外的航向。
+     *
+     * <p>取球点位于边框上时，该航向同时满足「车头朝向取球点」与「车头垂直于场地边框」。
+     *
+     * @param x 目标点 x（英寸）
+     * @param y 目标点 y（英寸）
+     * @return 航向（弧度）：左 π / 右 0 / 下 -π/2 / 上 +π/2
+     */
+    public static double borderPerpendicularHeading(double x, double y) {
+        double limit = HypParams.fieldHalfSizeIn;
+        double distToVerticalBorder = limit - Math.abs(x);    // 距左 / 右边框
+        double distToHorizontalBorder = limit - Math.abs(y);  // 距上 / 下边框
+        if (distToVerticalBorder <= distToHorizontalBorder) {
+            return (x >= 0) ? 0.0 : Math.PI;
+        }
+        return (y >= 0) ? Math.PI / 2.0 : -Math.PI / 2.0;
+    }
+
+    /**
+     * 通用版：由「前端目标点」反推底盘中心位姿，前端距离由调用方指定。
+     *
+     * @param frontX        前端目标点 x（英寸）
+     * @param frontY        前端目标点 y（英寸）
+     * @param currentCx     当前底盘中心 x（用于确定逼近航向）
+     * @param currentCy     当前底盘中心 y
+     * @param frontHalfDistance 底盘中心到前端基准点的距离（英寸）
+     * @return 目标底盘中心位姿（位置 + 朝向）
+     */
+    public static Pose2d centerPoseFromFrontTarget(double frontX, double frontY,
+                                                   double currentCx, double currentCy,
+                                                   double frontHalfDistance) {
+        double heading = Math.atan2(frontY - currentCy, frontX - currentCx);
+        double cx = frontX - frontHalfDistance * Math.cos(heading);
+        double cy = frontY - frontHalfDistance * Math.sin(heading);
         return new Pose2d(cx, cy, heading);
     }
 

@@ -51,7 +51,7 @@ import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelParams;
 public class PrototypeShooter {
 
     /** 默认电机名 */
-    private static final String DEFAULT_MOTOR_NAME = "shooter";
+    public static String DEFAULT_MOTOR_NAME = "shooter";
 
     public DcMotorEx motor;
 
@@ -279,6 +279,10 @@ public class PrototypeShooter {
         // 4. 电压归一化
         telemetry.addData(name + " vBus filt (V)", "%.2f", calculator.getBusVoltageFiltered());
         telemetry.addData(name + " vScale", "%.3f", calculator.getVScale());
+        if (calculator.isBusFastActive()) {
+            telemetry.addData(name + " vBus fast (V)", "%.2f", calculator.getBusVoltageFast());
+            telemetry.addData(name + " vBus for s (V)", "%.2f", calculator.getBusVoltageForScale());
+        }
         // 5. 控制量分解
         telemetry.addData(name + " kS term", "%.4f", calculator.getKSTerm());
         telemetry.addData(name + " FF term", "%.4f", calculator.getFfTerm());

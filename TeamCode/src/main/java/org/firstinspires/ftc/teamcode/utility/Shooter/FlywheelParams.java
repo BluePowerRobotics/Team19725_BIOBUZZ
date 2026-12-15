@@ -135,6 +135,29 @@ public class FlywheelParams {
      */
     public double tauBus;
 
+    /**
+     * 掉速期<b>快腿</b>时间常数 (s)：{@code >0} 启用双时间尺度母线估计，{@code ≤0} 关闭退回单腿。
+     *
+     * <p>慢腿（{@link #tauBus}）回答「电池还剩多少电」，必须忽略单发 0.4 s 跌压；
+     * 快腿回答「这一刻母线被拽到多低」，必须跟得上，否则掉速期前馈给不够、满占空比提前退出。
+     * 两者时间尺度差一个数量级，一个 τ 兼顾不了，故分腿（详见
+     * {@code FlywheelCalculator#updateBusForScale}）。
+     *
+     * <p>取值依据：0.08 s 对 0.4 s 跌压走完 {@code 1-e^(-5) = 99%}，接近真值；同时 45.5 Hz 下
+     * EMA 噪声增益 {@code sqrt(α/(2-α)) = 0.63}，裸母线 sd 0.049 V → {@code s} 抖动仅 0.0021，
+     * 折算占空比 0.0015，相对现有 duty_sd 0.017 增加 9%，可忽略。
+     */
+    public double tauBusFast;
+
+    /**
+     * 退出掉速后「快腿 → 慢腿」的交接时长 (s)。{@code 0}（默认）= 回带即刻退回慢腿。
+     *
+     * <p>默认 0 由闭环预演选定：带符号快腿（只在欠速时借快腿）回带帧本来就退回慢腿，
+     * 没有硬切台阶；反而加 0.2 s 斜坡会让「刚回带仍偏低」的快腿多影响 0.2 s，
+     * 把单发过冲从 +33.5 抬到 +39.0 tick/s。保留该旋钮只为对照实验。
+     */
+    public double busHandoffSec;
+
     // ---------------- 装配与范围 ----------------
 
     /** 电机方向：由飞轮接线极性决定（构造时下发一次），与整定参数无关 */
@@ -155,7 +178,7 @@ public class FlywheelParams {
 
     static {
         // ---- 前馈（Tune6.5 Feedforward：多点稳态回归 d_ss = kS + kff·ω）----
-        BIG.kS = 0.02945;
+        BIG.kS = 0.03945;
         BIG.kff = 3.8307e-4;
 
         // ---- PI（Tune6.1 StepResponse；kp 另需满足 kp×20 ≤ 0.05）----
@@ -200,10 +223,14 @@ public class FlywheelParams {
         BIG.vScaleMin = 0.85;
         BIG.vScaleMax = 1.25;
         BIG.tauBus = 1.0;
+        // 掉速期快腿：慢腿 tauBus 保持 1.0 s 不动（它负责电量估计），快腿只在
+        // |e| ≥ eBand 的窗口内接管 s，回带后 0.2 s 斜坡切回。见 FlywheelCalculator#updateBusForScale。
+        BIG.tauBusFast = 0.08;
+        BIG.busHandoffSec = 0.0;
 
         // ---- 装配与范围 ----
         BIG.motorReversed = true;
-        BIG.speedMax = 3000;
+        BIG.speedMax = 2000;
     }
 
     // ==================================================================================
@@ -222,12 +249,13 @@ public class FlywheelParams {
 
     static {
         // ---- 前馈（Tune6.5：多点稳态回归 d_ss = kS + kff·ω，实测 kff=3.8346e-4）----
-        SMALL.kS = 0.02945;
-        SMALL.kff = 3.8346e-4;
+        SMALL.kS = 0.07645;
+        SMALL.kff = 3.5346e-4;
 
         // ---- PI（Tune6.1；kp×20 = 0.0348 ≤ 0.05）----
-        SMALL.kp = 1.739e-3;
-        SMALL.ki = 2.50771e-3;
+        SMALL.kp = 5.739e-3;
+        SMALL.ki = 2.30771e-3;
+        //12.13 修改飞轮惯量至大约
         SMALL.maxI = 0.3;
 
         // ---- 输出限幅（一般与大球相同）----
@@ -254,10 +282,12 @@ public class FlywheelParams {
         SMALL.vScaleMin = 0.85;
         SMALL.vScaleMax = 1.25;
         SMALL.tauBus = 1.0;
+        SMALL.tauBusFast = 0.08;
+        SMALL.busHandoffSec = 0.0;
 
         // ---- 装配与范围：方向与最大转速按小球机构填 ----
         SMALL.motorReversed = true;
-        SMALL.speedMax = 3000;
+        SMALL.speedMax = 2000;
     }
 
     // ==================================================================================
@@ -307,6 +337,8 @@ public class FlywheelParams {
         calc.vScaleMin = vScaleMin;
         calc.vScaleMax = vScaleMax;
         calc.tauBus = tauBus;
+        calc.tauBusFast = tauBusFast;
+        calc.busHandoffSec = busHandoffSec;
     }
 
     /**
@@ -338,6 +370,8 @@ public class FlywheelParams {
         vScaleMin = other.vScaleMin;
         vScaleMax = other.vScaleMax;
         tauBus = other.tauBus;
+        tauBusFast = other.tauBusFast;
+        busHandoffSec = other.busHandoffSec;
         motorReversed = other.motorReversed;
         speedMax = other.speedMax;
     }

@@ -429,6 +429,142 @@ Init 同样遵循层层嵌套的对象结构，先创建下属对象，再初始
 9. 非每帧函数也遵循嵌套结构，但不要求每帧调用；
 10. 工具类不接触硬件
 
+### 9. 飞轮遥测规范
+
+飞轮（大小球发射机构）的转速是赛后复盘、掉速分析与 `tools/tuning/` 下整定脚本的唯一数据来源。
+凡是含飞轮的 OpMode（主程序、自动程序、测试程序、标定程序）**必须每帧上报飞轮遥测**，
+否则 Dashboard 飞轮看板与掉速分析拿不到数据。
+
+#### 9.1 上报入口
+
+- 含 `Turret` 字段的程序：在每帧 `telemetry.update()` **之前**调用 `turret.setTelemetry()`。
+  该方法内部按嵌套结构依次调用 `yawController.setTelemetry()`、
+  `shooterBig.setTelemetry()`、`shooterSmall.setTelemetry()`，不要绕过它直接调 `Shooter`。
+- 自动程序同样要上报（自动阶段同样会掉速，是最重要的复盘数据）。
+- 只有炮台局部变量的测试基类（如 `ActionTestBase`）：构造后调用 `publishTurretTelemetry(turret)`
+  登记，由基类主循环每帧代为调用。
+- 自建模拟程序（如 `FlywheelDashTestOpMode`）按 9.3 的测试程序口径自行 `addData`。
+
+#### 9.2 必需 caption（`<device>` = 电机设备名，即 `shooterBig` / `shooterSmall`）
+
+| caption | 含义 | 格式 |
+| --- | --- | --- |
+| `<device> speed target (tick/s)` | 目标转速 | 整数 |
+| `<device> speed current (tick/s)` | 当前转速（滤波后） | `%.0f` |
+| `<device> power` | 实际下发占空比（已限幅） | `%.4f` |
+| `<device> duty kS` | 占空比分解：静摩擦补偿项 | `%.4f` |
+| `<device> duty FF` | 占空比分解：速度前馈项 | `%.4f` |
+| `<device> duty P` | 占空比分解：比例项 | `%.4f` |
+| `<device> duty I` | 占空比分解：积分项 | `%.4f` |
+| `<device> pitch` | 目标俯仰角 | `%.3f` |
+| `<device> trigger released` | 推球机构是否释放 | boolean |
+| `<device> ready` | 是否可发射（转速到位且俯仰到位） | boolean |
+
+四项 `duty` 之和等于**限幅前**的计算输出，`power` 是限幅后的实际下发值；
+两者不一致说明本帧被 `dutyMin/dutyMax` 截断，复盘时应以 `power` 为准、以四项之和判断控制器是否饱和。
+Dashboard 飞轮看板用这四条反算「前馈 + PID」的组成曲线。
+
+#### 9.3 测试程序口径
+
+台架测试程序（`FlywheelTest`、`FlywheelDashTestOpMode` 等只跑一个电机、没有 `Turret` 的场景）
+使用简化 caption，Dashboard 看板同样能识别：
+
+| caption | 含义 |
+| --- | --- |
+| `Big target (tick/s)` / `Small target (tick/s)` | 大/小球目标转速 |
+| `Big current (tick/s)` / `Small current (tick/s)` | 大/小球当前转速 |
+| `Big power` / `Small power` | 大/小球占空比 |
+
+单电机台架程序（`FlywheelRun`）使用扁平 caption，并**必须**先发 `flywheel side`：
+
+| caption | 含义 |
+| --- | --- |
+| `flywheel side` | `BIG` / `SMALL`，指明下面这些扁平键属于哪一侧 |
+| `target` / `velocity` / `duty` | 目标 / 当前 / 占空比 |
+| `pTerm` / `iTerm` / `ffTerm` | 占空比分解（前馈 + PID） |
+
+#### 9.4 注意
+
+- caption 必须以设备名开头，大小球两个实例同名会互相覆盖（Dashboard 以 caption 为键）。
+- 详细研究量（误差、tauV、母线电压、电流等）放在 `Shooter.telemetryDetailed` 开关之后，
+  默认关闭以免 telemetry 包过大；但 9.2 表中的十项**始终上报**。
+- 选择性发帧（为省带宽隔帧发）允许，Dashboard 会跳过缺失的帧而不是画 0；
+  但飞轮目标与当前**必须同帧成对出现**，只发一个会让曲线出现虚假跳变。
+
+#### 9.5 掉速应对模式诊断键（仅小飞轮）
+
+`Shooter.SMALL_PARAMS.dropModesEnabled = true`，所以只有小飞轮会发布下面这些键（同样在
+`telemetryDetailed` 开关之后）。大飞轮每帧被钉回 `MODE1_ORIGINAL`，不发布这些键。
+
+| caption | 含义 |
+| --- | --- |
+| `shooterSmall drop mode` | 模式名，枚举 `MODE1_ORIGINAL` / `MODE2_LOCK_DUTY` / `MODE3_BOOST_TARGET` / `MODE4_KP_SCHEDULE` |
+| `shooterSmall drop state` | `0` 未掉速、`1` 掉速中（速度还在掉）、`2` 回速中 |
+| `shooterSmall drop armed` | 是否已布防（误差先到过目标附近才允许判掉速） |
+| `shooterSmall drop depth (tick/s)` | 本次掉速深度（误差峰值） |
+| `shooterSmall drop events` | 累计掉速次数 |
+| `shooterSmall drop err raw (tick/s)` | 判据用的原始误差 |
+| `shooterSmall lock duty active` / `lock duty remain (ms)` | 模式二：锁占空比状态与剩余时长 |
+| `shooterSmall boost on` | 模式三：是否处于目标抬升状态 |
+| `shooterSmall kp stage` / `kp used` | 模式四：`0` 原 kp、`1` kpAccel、`2` kpDecel / 本帧实际 kp |
+
+参数本身在 Dashboard 的 `FlywheelDropParams` config 卡片里（全 `public static`，改动下一帧生效）。
+
+### 10. 自动阶段遥测与状态机规范
+
+自动阶段是复盘价值最高、也最难"看到"的一段程序：场上 30 秒跑完，人眼只看到结果，看不到它当时在第几个状态、等的是哪个 gate、还差多少时间。因此凡是**自动程序**（`@Autonomous` 的正式比赛程序、自动测试程序、以及 AutoEditor 解释执行的 `AutoProgram`）**必须**按本节口径上报，否则 AutoEditor 的状态展示器与时间轴回放拿不到数据。
+
+> 完整的键名、帧格式、坐标系与协议定义见 `auto-editor/docs/CONTRACT.md §4`。本节只规定"什么必须发、什么时候发、命名怎么起"。
+
+#### 10.1 三类自动程序的共同义务
+
+每个自动程序的主循环每帧（`telemetry.update()` 之前）必须完成三件事：
+
+1. **状态**：当前状态机状态名 + 当前状态已停留时长；
+2. **进度**：全程序已用时长与剩余时长（对接 `HypParams.AUTONOMOUS_DURATION_MS`）；
+3. **位姿**：`RobotPosition.getInstance().update()` 之后的 `x, y, theta`，供轨迹绘制。
+
+这三件事由 `utility/AutoTelemetryPublisher` 统一发布，OpMode 只需每帧调一次 `publisher.publish(state, nodeId, actionRunner)`。**不要各写各的**，否则键名一散，状态展示器就得为一个程序写一份适配。
+
+#### 10.2 必需 caption（`auto.` 前缀，固定不可改）
+
+| caption | 含义 | 格式 |
+| --- | --- | --- |
+| `auto.state` | 当前状态机状态名（枚举名原样） | String |
+| `auto.node.id` | 当前 IR 节点 id；手写程序填状态名亦可 | String |
+| `auto.elapsed(ms)` | 自动阶段已用时长 | long |
+| `auto.remaining(ms)` | 距 `AUTONOMOUS_DURATION_MS` 剩余时长 | long |
+| `auto.shots` | 已发射/目标发射，如 `2/4` | `int/int` |
+| `auto.cycles` | 已完成循环数 | int |
+| `auto.gate` | 当前正在等待的条件及其真假，如 `shots>=4 (false)` | String |
+| `auto.inForbidden` | 是否处于盟友活动区（防撞用） | boolean |
+| `auto.zones` | 当前时刻生效的队友区域名，逗号分隔 | String |
+| `auto.queue` | ActionRunner 待执行队列（节点 id，逗号分隔） | String |
+
+四条 `auto.state` / `auto.node.id` / `auto.elapsed(ms)` / `auto.remaining(ms)` **每帧必发**；其余允许选择性发帧以省带宽（展示器会跳过缺失帧而不是画 0）。但 `auto.shots` 的"已发射"与"目标"必须同帧成对出现，只发一个会让展示器出现虚假跳变。
+
+#### 10.3 状态机显示指南
+
+状态展示器靠 `auto.state` 建图、靠 `auto.node.id` 点亮当前节点，所以状态名必须满足：
+
+- **一个状态一个名字，全程不变**。同一个状态在多处出现（比如循环里的第二次取球）应当复用同名状态，靠 `auto.cycles` 区分，不要起 `TO_EAT_POINT_2` 这种名字——否则展示器会把它画成两个互不相干的节点。
+- **状态名不得包含 `|` `,` 空格以外的分隔符**；`auto.zones` / `auto.queue` 用 `,` 分隔，故状态名自身**不得含逗号**。
+- 状态名应当**语义化且稳定**：`START_SHOOT` / `TO_EAT_POINT` / `EATING` / `TO_SHOOT_AREA` / `AIM_SHOOT` / `CYCLE_END` / `PARKING`。用中文或以 `S1/S2` 编号会让赛后复盘无法定位。
+- 存在"等待外部条件"的状态（等 Turret ready、等球入膛、等队友让位）时，**必须**把该条件写进 `auto.gate`，格式 `条件表达式 (true|false)`。展示器会把 `false` 的 gate 显示成黄色等待态，这是判断"卡在哪"的唯一线索。
+- 有条件分支的状态机，分支条件本身应当能由 `auto.*` 已有键复算出来——即不要引入只有电话线里才知道的隐变量。
+
+#### 10.4 自动阶段的飞轮遥测
+
+按 9.1，含 `Turret` 的自动程序**同样每帧** `turret.setTelemetry()`。自动阶段掉速往往比 TeleOp 更严重（连续发射、无人工间歇），是最重要的复盘数据，不得因为"自动跑得快、数据不多"而省略。
+
+#### 10.5 AutoEditor 解释执行的程序的额外义务
+
+由 `AutoProgram` 解释执行（`AutoProgramOpMode`）的程序除上述外，还须：
+
+- 每帧把当前 IR 节点 id 写入 `auto.node.id`（这是编辑器里"状态机实时视图"高亮节点块的唯一依据）；
+- 20Hz 把 `{ms, x, y, heading, nodeId}` 写入 `TraceRecorder`，形成可回放轨迹；
+- 节点跳转时立即上报一次（不等下一帧采样），否则短节点会被完全跳过，回放里看不到。
+
 ## 组织规范
 
 多个ftc功能应当按照特定的顺序组织实现：
