@@ -11,4 +11,5 @@
 `Shooter.BIG_PARAMS`（大球）与 `Shooter.SMALL_PARAMS`（小球）各构造一份，
 两个飞轮共用同一套计算逻辑、完全独立的参数与状态。
 
-控制律说明见 `doc/现在的控制系统.md`；整定流程见 `OpModes/Tuning/Guide.md`。
+控制律说明见 `doc/现在的控制系统.md`；现行定稿（第五代：小飞轮独立）见
+`doc/飞轮系统当前定稿_第五代.md`；整定流程见 `OpModes/Tuning/Guide.md`。

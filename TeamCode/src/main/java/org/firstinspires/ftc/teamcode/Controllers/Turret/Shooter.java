@@ -27,10 +27,12 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * {@code FlywheelParams.BIG}、小球持 {@code FlywheelParams.SMALL}，
  * 两套参数在 Dashboard 上独立可见、独立整定。
  *
- * <p><b>控制律与 {@code Controllers.Shooter.PrototypeShooter} 完全一致</b>（第 4 代，2026-10-22）：
+ * <p><b>飞轮基线控制律与 {@code Controllers.Shooter.PrototypeShooter} 一致</b>（第 4 代，2026-10-22）：
  * <pre>
  *   duty = s·(kS·sgn(ω*) + kff·ω*) + kp·(ω*-ωf) + ki·∫(ω*-ωf)
  * </pre>
+ * 现行默认（第五代：小飞轮独立，2026-12-18 定稿）：大飞轮保持第 4 代基线；小飞轮在基线上
+ * 独立启用掉速应对状态机（默认 {@code MODE2_LOCK_DUTY}）；自适应 PI 暂不启用。
  * 计算逻辑全部在 {@link FlywheelCalculator}（{@code utility/Shooter}）里，本类每帧
  * {@code params.flywheel.applyTo(calculator)} 后调用一次 {@code calculate(...)}，
  * 因此台架上用 PrototypeShooter 标出来的参数可以原样搬到这里，两份代码不会漂移。
@@ -343,9 +345,11 @@ public class Shooter {
         /**
          * 是否启用<b>飞轮掉速应对模式</b>（{@link FlywheelDropParams}）。
          *
-         * <p><b>仅小球为 {@code true}</b>。大球保持 {@code false}：每帧被强制写回
+         * <p>现行默认（第五代：小飞轮独立）：<b>仅小球为 {@code true}</b>，并默认启用
+         * {@code FlywheelDropParams.mode=MODE2_LOCK_DUTY}。大球保持 {@code false}：每帧被强制写回
          * {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL}，控制算法与改动前逐位一致。
          * 这是一个实例开关而不是 Dashboard 字段：大球绝不允许被误切到实验模式。
+         * 自适应 PI 暂不启用。
          */
         public boolean dropModesEnabled = false;
 
@@ -387,8 +391,8 @@ public class Shooter {
         SMALL_PARAMS.preSpeedMax = 1850;
 
         // 大球 M1/M2（实机标定）：
-        //   M1: cot α = 0.010089·R + 0.059100
-        //   M2: s²   = 128.299·R² + 2120782
+        //   M1: cot α = 0.009089·R + 0.059100
+        //   M2: s²   = 128.299·R² + 2119782
         BIG_PARAMS.pitchCot.cotSlope = 0.009089;
         BIG_PARAMS.pitchCot.cotIntercept = 0.059100;
         BIG_PARAMS.speedModel.speedSlope = 128.299;
@@ -418,7 +422,7 @@ public class Shooter {
         SMALL_PARAMS.triggerOnPos = 0.3;
         // 小球俯仰机械行程上限
         SMALL_PARAMS.pitchMax = 0.5;
-        // 小飞轮启用掉速应对模式（大球固定模式一，见 Params#dropModesEnabled）
+        // 第五代默认（小飞轮独立）：小飞轮启用掉速应对模式（默认模式二）；大球固定第 4 代（模式一）
         SMALL_PARAMS.dropModesEnabled = true;
     }
 
@@ -536,8 +540,8 @@ public class Shooter {
 
         // 飞轮速度闭环：参数每帧同步，Dashboard 改动即时生效
         fw.applyTo(calculator);
-        // 掉速应对模式：只有小飞轮会把 Dashboard 上的模式与参数灌进来；
-        // 大飞轮每帧被钉回模式一，控制算法与改动前逐位一致（用户要求：大飞轮不变）。
+        // 第五代默认（小飞轮独立）：只有小飞轮会把 Dashboard 上的模式与参数灌进来（默认模式二）；
+        // 大飞轮每帧被钉回第 4 代模式一，控制算法与改动前逐位一致（大飞轮不变）。
         if (params.dropModesEnabled) {
             FlywheelDropParams.applyTo(calculator);
         } else {

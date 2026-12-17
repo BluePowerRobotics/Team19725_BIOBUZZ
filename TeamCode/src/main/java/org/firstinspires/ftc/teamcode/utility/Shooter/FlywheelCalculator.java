@@ -10,7 +10,14 @@ import static org.firstinspires.ftc.teamcode.utility.Time.seconds;
  * {@code Controllers.Turret.Shooter}），因此本类可离线复算（给一串采样即可回放整条控制轨迹），
  * 也便于单独做数值验证。
  *
- * <p><b>控制律（第 4 代，2026-10-22）</b>：
+ * <p><b>现行默认（第五代：小飞轮独立，2026-12-18 定稿）</b>：本类保留第 4 代基线控制律；
+ * 实机由 {@code Controllers.Turret.Shooter} 按发射器分别配置：大飞轮保持第 4 代
+ * （{@link DropMode#MODE1_ORIGINAL}），小飞轮独立启用掉速应对状态机（默认
+ * {@link DropMode#MODE2_LOCK_DUTY}），即“第五代：小飞轮独立”。自适应 PI 暂不启用。
+ * {@link #mode} 的低层初值仍为 {@link DropMode#MODE1_ORIGINAL}，用于离线复算和第 4 代基线
+ * 逐位对照；实机默认模式由 {@code FlywheelDropParams} 与 {@code Shooter} 显式设置。
+ *
+ * <p><b>第 4 代基线控制律（2026-10-22）</b>：
  * <pre>
  *   e_raw  = ω* - ω
  *   e_f    = ω* - ωf,   ωf = EMA(ω, τ(|e_raw|))          // 误差调度速度滤波
@@ -71,9 +78,11 @@ import static org.firstinspires.ftc.teamcode.utility.Time.seconds;
  * 出现时，误差门在带内不起作用，EMA 会正常跟下去——那已经是电池真没电的工况，本来就该跟。
  * 不要为了这种场景把滞回/超时/重播种三套时序搬回来。
  *
- * <p><b>掉速应对模式（可选，2026-12 按用户要求增补）</b>：{@link #mode} 默认
- * {@link DropMode#MODE1_ORIGINAL}，此时本类行为与上面控制律<b>逐位一致</b>，一行额外分支都不走。
- * 选中其它模式后才会启用「掉速检测状态机」，对发射瞬间的掉速做额外动作：
+ * <p><b>第五代：掉速应对状态机（2026-12 增补，2026-12-18 定稿为小飞轮默认）</b>：
+ * {@link #mode} 的低层初值为 {@link DropMode#MODE1_ORIGINAL}，此时本类行为与第 4 代基线
+ * <b>逐位一致</b>；实机由 {@code Shooter} 设置：大飞轮每帧强制 {@link DropMode#MODE1_ORIGINAL}，
+ * 小飞轮启用 {@code FlywheelDropParams}，现行默认 {@link DropMode#MODE2_LOCK_DUTY}。
+ * 启用掉速模式后会运行「掉速检测状态机」，对发射瞬间的掉速做额外动作：
  * <ol>
  *   <li>{@link DropMode#MODE2_LOCK_DUTY}：判定掉速后把占空比锁定为 {@link #dropLockDuty}，
  *       持续 {@link #dropLockHoldSec} 秒；期间再次掉速会把计时刷回整段。</li>
@@ -82,12 +91,12 @@ import static org.firstinspires.ftc.teamcode.utility.Time.seconds;
  *   <li>{@link DropMode#MODE4_KP_SCHEDULE}：判定掉速后用 {@link #kpAccel}，
  *       误差进到回速带（≤ {@link #recoverFrac}·eBand）后换 {@link #kpDecel}，回速完成后恢复 {@link #kp}。</li>
  * </ol>
- * <b>与「取舍记录」的关系</b>：2026-11-06 删掉的是<b>默认常开、不做任何动作</b>的 inDrop 状态机；
- * 这里是一组<b>默认全关</b>、每个模式都带明确机械动作的可选开关，由上层（{@code Controllers.Turret.Shooter}）
- * 按发射器实例显式开启，属于用户显式要求的增补，不是把旧状态机换个名字加回来。
- * 掉速判据同样不复用「固定误差门限冻结积分」那套，而是按 Dashboard 飞轮事件卡片的语义实现：
+ * <b>与「取舍记录」的关系</b>：2026-11-06 删掉的是第 4 代早期默认常开、不做任何动作的 inDrop 状态机；
+ * 第五代只在小飞轮上显式启用，每个模式都带明确机械动作，不是把旧状态机换个名字加回来。
+ * 掉速判据按 Dashboard 飞轮事件卡片的语义实现：
  * <b>误差超过 {@link #dropMinDepth} 立即算一次掉速</b>，回速过程中误差自最近低点回升
  * 超过 {@link #dropReviveDepth}（速度再次下降）判为下一颗球造成的二次掉速。
+ * 现行参数为 {@code dropMinDepth=50}、{@code dropReviveDepth=15}（见 {@code FlywheelDropParams}）。
  * 到位判据（{@link #isSettled()}）始终按<b>原始目标</b>计算，模式三抬高目标不影响「可发射」判断。
  *
  * <p><b>量纲</b>：所有增益单位均为「占空比」，所以本类不直接读写硬件，调用方负责把
@@ -188,7 +197,7 @@ public class FlywheelCalculator {
      */
     public double busHandoffSec;
 
-    // ==================== 掉速应对模式（可选，默认全关） ====================
+    // ==================== 掉速应对模式（第五代：小飞轮默认模式二） ====================
 
     /**
      * 掉速应对模式枚举。
@@ -198,23 +207,23 @@ public class FlywheelCalculator {
      * 标注 {@code @Deprecated} 的常量会从下拉框里隐藏，这里用来标记不再使用的旧模式（当前无）。
      */
     public enum DropMode {
-        /** 模式一：原算法，逐位不变。（默认） */
+        /** 模式一：第 4 代基线，逐位不变（低层默认；大飞轮固定此模式）。 */
         MODE1_ORIGINAL,
-        /** 模式二：判定掉速后把占空比锁定为 {@link #dropLockDuty}，持续 {@link #dropLockHoldSec} 秒。 */
+        /** 模式二：判定掉速后把占空比锁定为 {@link #dropLockDuty}，持续 {@link #dropLockHoldSec} 秒（小飞轮现行默认——第五代）。 */
         MODE2_LOCK_DUTY,
-        /** 模式三：判定掉速后把目标转速抬 {@link #dropBoostAmount}，回速后撤销。 */
+        /** 模式三：判定掉速后把目标转速抬 {@link #dropBoostAmount}，回速后撤销（实验模式，非现行默认）。 */
         MODE3_BOOST_TARGET,
-        /** 模式四：判定掉速后改用 {@link #kpAccel}，进入回速带后改用 {@link #kpDecel}，回速后恢复 {@link #kp}。 */
+        /** 模式四：判定掉速后改用 {@link #kpAccel}，进入回速带后改用 {@link #kpDecel}，回速后恢复 {@link #kp}（实验模式，非现行默认）。 */
         MODE4_KP_SCHEDULE
     }
 
-    /** 当前模式（默认模式一 = 原算法） */
+    /** 当前模式：低层默认模式一（第 4 代基线）；实机默认由 {@code Shooter} / {@code FlywheelDropParams} 设置 */
     public DropMode mode = DropMode.MODE1_ORIGINAL;
 
     /**
      * 掉速判定门槛 (tick/s)：{@code 目标 − 当前 > dropMinDepth} 立即算一次掉速。
      *
-     * <p>对应 Dashboard 飞轮事件卡片的 {@code DROP_MIN_DEPTH = 80}。这是<b>单帧</b>判据，
+     * <p>现行默认 {@code 50}（见 {@code FlywheelDropParams#dropMinDepth}）。这是<b>单帧</b>判据，
      * 不做「连续 N 帧」确认，也不延后帧数再回算——掉速必须当帧就触发动作。
      */
     public double dropMinDepth;
@@ -421,7 +430,7 @@ public class FlywheelCalculator {
         }
 
         // ---- 掉速应对模式：推进状态机，得到本帧实际使用的控制目标与 kp ----
-        // 模式一（默认）完全跳过：不读任何模式字段，逐位等价于原算法。
+        // 模式一（第 4 代基线；低层默认）完全跳过：不读任何模式字段，逐位等价于原算法。
         double ctrlTarget = targetVel;
         if (mode != lastMode) {
             resetDropState();   // Dashboard 在线切换模式：清干净，避免旧模式动作残留一帧
@@ -454,8 +463,9 @@ public class FlywheelCalculator {
         // 模型里删掉后跌深/回带时间/过冲基本不变。它对电压采样的冻结作用保留了下来，但不需要
         // 状态——updateBusVoltage 直接用 |e| ≥ eBand 判断「不在稳态」，效果与原状态机等效。
         // 这里只剩「带外冻结积分 + iFreezeTimeoutSec 兜底」，没有任何额外状态。
-        // 2026-12：可选的掉速应对模式（mode ≠ MODE1）用的是上面 updateDropState 那套
-        // 「单帧跌幅判据 + 回速拐点」，与此处被删的滞回状态机无关，且默认关闭。
+        // 2026-12：第五代掉速应对状态机（mode ≠ MODE1）用的是上面 updateDropState 那套
+        // 「单帧跌幅判据 + 回速拐点」，与此处被删的滞回状态机无关；小飞轮现行默认启用（模式二），
+        // 大飞轮固定模式一。
 
         // ---- 速度滤波：τ 由原始误差调度（不能用滤波后的误差，否则会自反馈滞回） ----
         tauVUsed = tauForError(Math.abs(errorRaw));
@@ -567,7 +577,7 @@ public class FlywheelCalculator {
      *
      * <p><b>判据（对应 Dashboard 飞轮事件卡片）</b>：
      * <ol>
-     *   <li><b>掉速触发</b>：原始误差 {@code ω*−ω > dropMinDepth}（默认 80 tick/s）。
+     *   <li><b>掉速触发</b>：原始误差 {@code ω*−ω > dropMinDepth}（现行默认 50 tick/s）。
      *       单帧即触发，不要求连续 N 帧、不延后帧数回算——掉速必须当帧就动作。</li>
      *   <li><b>掉速峰（速度谷底）</b>：触发后继续跟踪误差的局部极大值，
      *       误差一旦转头回落（速度开始回升）就进入回速段。</li>
@@ -1029,7 +1039,7 @@ public class FlywheelCalculator {
     // 注：isVoltageFrozen() 随状态机一并删除（2026-11-06）。
     // 调用方遥测列 inDrop / indrop / drop_g4 已同步移除。若 CSV 里还想要这一列，
     // 只能自己按 |e| 判个门限——那就是把已论证过要删的状态机重新加回来，别这么做。
-    // 2026-12：可选掉速应对模式（mode ≠ MODE1）自带状态机，遥测见下方 getDropStateCode()。
+    // 2026-12：第五代掉速应对状态机（mode ≠ MODE1）的自有遥测见下方 getDropStateCode()。
 
     /** @return 积分当前是否在累加（false = 冻结或停机） */
     public boolean isIntegralActive() {
