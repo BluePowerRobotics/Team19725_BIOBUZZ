@@ -1,9 +1,9 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-12-18T02:07:57.177Z",
+  "timestamp": "2026-12-18T04:53:28.005Z",
   "startPoint": {
-    "x": 45,
-    "y": 120,
+    "x": 36,
+    "y": 115,
     "name": "start",
     "locked": false,
     "headingDeg": 90
@@ -33,7 +33,7 @@
           "y": 72
         },
         {
-          "x": 20,
+          "x": 17,
           "y": 44
         }
       ],

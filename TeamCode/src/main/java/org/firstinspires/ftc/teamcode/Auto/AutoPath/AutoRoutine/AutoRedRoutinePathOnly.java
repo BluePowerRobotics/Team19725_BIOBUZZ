@@ -28,7 +28,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>路径与分支逻辑与 {@code AutoRedRoutine} 完全一致，只是所有发射相关动作跳过：
  * <pre>
  *   （开局发射跳过）
- *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 120)
+ *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 115)
  *       ├─ 检测到 HIVE 抬升侧 → （发射跳过）→ path1.pp.json path[2-4]
  *       └─ 未检测到抬升侧 → path3.pp.json 去第一发射点 (48, 24)
  *                            → （发射跳过）→ path3.pp.json 原路返回 → path[2-4]
@@ -43,7 +43,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
     private enum RoutineState {
         /** 起点原地瞄准发射（PathOnly：跳过） */
         START_SHOOT,
-        /** path1.pp.json line[0] + line[1] → 第二发射点 (36, 120) */
+        /** path1.pp.json line[0] + line[1] → 第二发射点 (36, 115) */
         PATH_TO_SHOOT_2,
         /** 到达第二发射点后原地瞄准发射（PathOnly：跳过，仅用于抬升侧分支） */
         AIM_SHOOT_2,
@@ -51,7 +51,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
         PATH_TO_SHOOT_1,
         /** 到达第一发射点后原地瞄准发射（PathOnly：跳过） */
         AIM_SHOOT_1,
-        /** path3.pp.json 原路返回第二发射点 (36, 120) */
+        /** path3.pp.json 原路返回第二发射点 (36, 115) */
         PATH_BACK,
         /** path1.pp.json path[2-3] 继续走到 line[3] 终点 */
         PATH_CONTINUE,

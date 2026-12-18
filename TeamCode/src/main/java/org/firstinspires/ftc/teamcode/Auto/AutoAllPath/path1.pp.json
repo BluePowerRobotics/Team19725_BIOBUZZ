@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-12-18T02:04:54.735Z",
+  "timestamp": "2026-12-18T04:48:39.280Z",
   "startPoint": {
     "x": 59,
     "y": 8.81968504,
@@ -10,8 +10,15 @@
   },
   "lines": [
     {
-      "kind": "atomic",
       "id": "line-mxscdvmo-23u74w",
+      "color": "#e15759",
+      "name": "",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 2500,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
       "endPoint": {
         "x": 13.11,
         "y": 48
@@ -46,13 +53,7 @@
             }
           ]
         }
-      },
-      "color": "#e15759",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": ""
+      }
     },
     {
       "id": "line-mxre8802-a8me6t",
@@ -60,13 +61,13 @@
       "name": "Pen Stroke",
       "locked": false,
       "waitBeforeMs": 0,
-      "waitAfterMs": 0,
+      "waitAfterMs": 3000,
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
         "x": 36,
-        "y": 120
+        "y": 115
       },
       "controlPoints": [],
       "heading": {
@@ -85,7 +86,7 @@
               "continueFromPrevious": false,
               "parameters": {
                 "startDeg": 180,
-                "endDeg": -90
+                "endDeg": -70
               }
             }
           ]
@@ -98,13 +99,13 @@
       "name": "",
       "locked": false,
       "waitBeforeMs": 0,
-      "waitAfterMs": 0,
+      "waitAfterMs": 2500,
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
         "x": 48,
-        "y": 130.88897638
+        "y": 128
       },
       "controlPoints": [],
       "heading": {
@@ -136,18 +137,18 @@
       "name": "",
       "locked": false,
       "waitBeforeMs": 0,
-      "waitAfterMs": 0,
+      "waitAfterMs": 3000,
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
         "x": 48,
-        "y": 120
+        "y": 113
       },
       "controlPoints": [],
       "heading": {
-        "type": "linear",
-        "reverse": false,
+        "type": "piecewise",
+        "reverse": true,
         "degrees": -90,
         "startDeg": 90,
         "endDeg": -70,
@@ -161,7 +162,7 @@
               "continueFromPrevious": false,
               "parameters": {
                 "startDeg": 90,
-                "endDeg": -90
+                "endDeg": -75
               }
             }
           ]
@@ -179,13 +180,13 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 8.54330709,
+        "x": 8.84,
         "y": 96
       },
       "controlPoints": [
         {
           "x": 34,
-          "y": 106
+          "y": 102
         },
         {
           "x": 24,
@@ -193,7 +194,7 @@
         }
       ],
       "heading": {
-        "type": "constant",
+        "type": "tangential",
         "reverse": true,
         "degrees": 0,
         "startDeg": -70,

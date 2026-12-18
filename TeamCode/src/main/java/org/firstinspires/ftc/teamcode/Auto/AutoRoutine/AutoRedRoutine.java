@@ -31,10 +31,10 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p><b>路线取自 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3.pp.json}</b>：
  * <pre>
  *   开局原地瞄准发射 × START_SHOTS
- *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 120)
+ *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 115)
  *       ├─ 检测到 HIVE 抬升侧 → 原地瞄准发射 → path1.pp.json path[2-4]
  *       └─ 未检测到抬升侧 → path3.pp.json 去第一发射点 (48, 24) → 原地瞄准发射
- *                            → path3.pp.json 原路返回 (36, 120) → path1.pp.json path[2-4]
+ *                            → path3.pp.json 原路返回 (36, 115) → path1.pp.json path[2-4]
  *     → 停靠
  * </pre>
  *
@@ -48,7 +48,7 @@ public class AutoRedRoutine extends LinearOpMode {
     private enum RoutineState {
         /** 起点原地瞄准发射 */
         START_SHOOT,
-        /** path1.pp.json line[0] + line[1] → 第二发射点 (36, 120) */
+        /** path1.pp.json line[0] + line[1] → 第二发射点 (36, 115) */
         PATH_TO_SHOOT_2,
         /** 到达第二发射点后原地瞄准发射 */
         AIM_SHOOT_2,
@@ -56,7 +56,7 @@ public class AutoRedRoutine extends LinearOpMode {
         PATH_TO_SHOOT_1,
         /** 到达第一发射点后原地瞄准发射 */
         AIM_SHOOT_1,
-        /** path3.pp.json 原路返回第二发射点 (36, 120) */
+        /** path3.pp.json 原路返回第二发射点 (36, 115) */
         PATH_BACK,
         /** path1.pp.json path[2-3] 继续走到 line[3] 终点 */
         PATH_CONTINUE,
@@ -100,7 +100,7 @@ public class AutoRedRoutine extends LinearOpMode {
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
-        telemetry.addData("Route", "path1.pp.json: shoot → path[0-1] → (36,120) 分支 → path[2-4] → park");
+        telemetry.addData("Route", "path1.pp.json: shoot → path[0-1] → (36,115) 分支 → path[2-4] → park");
         telemetry.addData("Start Pose", "(" + startPose.position.x + "," + startPose.position.y
                 + ") heading=" + Math.toDegrees(startPose.heading.toDouble()) + "°");
         telemetry.update();
