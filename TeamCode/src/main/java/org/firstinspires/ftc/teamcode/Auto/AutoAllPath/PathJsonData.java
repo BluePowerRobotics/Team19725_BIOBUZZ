@@ -1,17 +1,12 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoAllPath;
 
 import com.acmerobotics.roadrunner.Action;
-import com.acmerobotics.roadrunner.AngularVelConstraint;
-import com.acmerobotics.roadrunner.MinVelConstraint;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.TrajectoryActionBuilder;
 import com.acmerobotics.roadrunner.Vector2d;
-import com.acmerobotics.roadrunner.VelConstraint;
 
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
-
-import java.util.Arrays;
 
 /**
  * 由 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3.pp.json} 导出的路径数据。
@@ -55,32 +50,16 @@ public final class PathJsonData {
             new Pose2d(72 - 24, 48 - 72, Math.toRadians(75 + 90));
 
     /** 每段路径结束后的停顿时间（秒）：让定位收敛、机械结构到位后再走下一段 */
-    private static final double SEGMENT_WAIT_SEC = 1.0;
-
-    /** 移动速度上限（in/s）：相对默认 60 降低，使每段移动时间延长约 1.5 秒 */
-    private static final double MOVE_VEL_LIMIT = 35.0;
+    private static final double SEGMENT_WAIT_SEC = 1.7;
 
     private PathJsonData() {
     }
 
-    /**
-     * 从当前位姿创建 builder。
-     *
-     * <p>默认速度约束在 drive 构造时固化，因此这里通过每个 {@code strafeToLinearHeading}
-     * 的 {@code velOverride} 参数施加 {@link #MOVE_VEL_LIMIT} 的低速约束。
-     */
+    /** 从当前位姿创建 builder（末速 0）。 */
     private static TrajectoryActionBuilder builder() {
         Pose2d start = RobotPosition.getInstance().getPose2d();
         return RobotPosition.getInstance().getDrive()
                 .actionBuilder(start, MecanumDrive.PARAMS.maxWheelVel);
-    }
-
-    /** 构造低速速度约束（速度上限 {@link #MOVE_VEL_LIMIT}，角速度保持默认）。 */
-    private static VelConstraint slowVelConstraint() {
-        MecanumDrive drive = RobotPosition.getInstance().getDrive();
-        return new MinVelConstraint(Arrays.asList(
-                drive.kinematics.new WheelVelConstraint(MOVE_VEL_LIMIT),
-                new AngularVelConstraint(MecanumDrive.PARAMS.maxAngVel)));
     }
 
     // =====================================================================
@@ -98,13 +77,13 @@ public final class PathJsonData {
     public static Action buildPathToSecondShoot() {
         return builder()
                 // 控制点 1 (48, 30)，航向取 90°→180° 中点的转换值 ≈ -135°
-                .strafeToLinearHeading(new Vector2d(72 - 30, 48 - 72), Math.toRadians(-135), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 30, 48 - 72), Math.toRadians(-135))
                 // 控制点 2 (36, 35)，航向过渡 ≈ -110°
-                .strafeToLinearHeading(new Vector2d(72 - 35, 36 - 72), Math.toRadians(-110), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 35, 36 - 72), Math.toRadians(-110))
                 // line[0] 终点 (13.11, 48)，航向 180°→270°（即 -90°）
-                .strafeToLinearHeading(new Vector2d(72 - 48, 13.11 - 72), Math.toRadians(-90), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 48, 13.11 - 72), Math.toRadians(-90))
                 // line[1] 终点 (36, 120) = 第二发射点，航向 -90°→0°
-                .strafeToLinearHeading(SECOND_SHOOT_POSE.position, SECOND_SHOOT_POSE.heading.toDouble(), slowVelConstraint())
+                .strafeToLinearHeading(SECOND_SHOOT_POSE.position, SECOND_SHOOT_POSE.heading.toDouble())
                 .waitSeconds(SEGMENT_WAIT_SEC)
                 .build();
     }
@@ -120,9 +99,9 @@ public final class PathJsonData {
     public static Action buildPathContinue() {
         return builder()
                 // line[2] 终点 (48, 130.89)，航向 90°→180°
-                .strafeToLinearHeading(new Vector2d(72 - 130.88897638, 48 - 72), Math.toRadians(180), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 130.88897638, 48 - 72), Math.toRadians(180))
                 // line[3] 终点 (48, 120)，航向 180°→0°
-                .strafeToLinearHeading(new Vector2d(72 - 120, 48 - 72), Math.toRadians(0), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 120, 48 - 72), Math.toRadians(0))
                 .waitSeconds(SEGMENT_WAIT_SEC)
                 .build();
     }
@@ -139,11 +118,11 @@ public final class PathJsonData {
     public static Action buildPathParking() {
         return builder()
                 // 控制点 1 (34, 106) 作折线必经点，航向过渡 ≈ 45°
-                .strafeToLinearHeading(new Vector2d(72 - 106, 34 - 72), Math.toRadians(45), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 106, 34 - 72), Math.toRadians(45))
                 // 控制点 2 (24, 96) 作折线必经点，航向过渡 ≈ 70°
-                .strafeToLinearHeading(new Vector2d(72 - 96, 24 - 72), Math.toRadians(70), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 96, 24 - 72), Math.toRadians(70))
                 // line[4] 终点 (8.54, 96)，航向 0°→90°
-                .strafeToLinearHeading(PATH_END_POSE.position, PATH_END_POSE.heading.toDouble(), slowVelConstraint())
+                .strafeToLinearHeading(PATH_END_POSE.position, PATH_END_POSE.heading.toDouble())
                 .waitSeconds(SEGMENT_WAIT_SEC)
                 .build();
     }
@@ -162,13 +141,13 @@ public final class PathJsonData {
     public static Action buildPath3ToFirstShoot() {
         return builder()
                 // 控制点 1 (20, 96)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(165), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(165))
                 // 控制点 2 (12, 72)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(165), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(165))
                 // 控制点 3 (20, 44)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 44, 20 - 72), Math.toRadians(165), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 44, 20 - 72), Math.toRadians(165))
                 // 终点 (48, 24) = 第一发射点，航向 165°
-                .strafeToLinearHeading(FIRST_SHOOT_POSE.position, FIRST_SHOOT_POSE.heading.toDouble(), slowVelConstraint())
+                .strafeToLinearHeading(FIRST_SHOOT_POSE.position, FIRST_SHOOT_POSE.heading.toDouble())
                 .waitSeconds(SEGMENT_WAIT_SEC)
                 .build();
     }
@@ -179,13 +158,13 @@ public final class PathJsonData {
     public static Action buildPath3BackToSecondShoot() {
         return builder()
                 // 控制点 3 (20, 44)，航向过渡 ≈ 110°
-                .strafeToLinearHeading(new Vector2d(72 - 44, 20 - 72), Math.toRadians(110), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 44, 20 - 72), Math.toRadians(110))
                 // 控制点 2 (12, 72)，航向过渡 ≈ 55°
-                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(55), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(55))
                 // 控制点 1 (20, 96)，航向过渡 ≈ 0°
-                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(0), slowVelConstraint())
+                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(0))
                 // 回到第二发射点，航向 0°
-                .strafeToLinearHeading(SECOND_SHOOT_POSE.position, SECOND_SHOOT_POSE.heading.toDouble(), slowVelConstraint())
+                .strafeToLinearHeading(SECOND_SHOOT_POSE.position, SECOND_SHOOT_POSE.heading.toDouble())
                 .waitSeconds(SEGMENT_WAIT_SEC)
                 .build();
     }
