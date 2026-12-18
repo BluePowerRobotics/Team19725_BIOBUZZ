@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.PathJsonData;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.AutoRoutine_PathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
@@ -79,7 +79,7 @@ public class AutoRedRoutine extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** path1.pp.json 起点（替代 HypParams.startPoseRed） */
-    private final Pose2d startPose = PathJsonData.START_POSE;
+    private final Pose2d startPose = AutoRoutine_PathJsonData.START_POSE;
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
@@ -90,6 +90,9 @@ public class AutoRedRoutine extends LinearOpMode {
     @Override
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+
+        // 实际程序：每段路径终点不停顿，直接接下一个 Action（自动瞄准发射等）
+        AutoRoutine_PathJsonData.WAIT_AT_SEGMENT_END = false;
 
         actionRunner = new ActionRunner();
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
@@ -160,7 +163,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         break;
 
                     case PATH_TO_SHOOT_2:
-                        actionRunner.add(PathJsonData.buildPathToSecondShoot());
+                        actionRunner.add(AutoRoutine_PathJsonData.buildPathToSecondShoot());
                         currentState = RoutineState.AIM_SHOOT_2;
                         break;
 
@@ -181,7 +184,7 @@ public class AutoRedRoutine extends LinearOpMode {
                     }
 
                     case PATH_TO_SHOOT_1:
-                        actionRunner.add(PathJsonData.buildPath3ToFirstShoot());
+                        actionRunner.add(AutoRoutine_PathJsonData.buildPath3ToFirstShoot());
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
 
@@ -192,12 +195,12 @@ public class AutoRedRoutine extends LinearOpMode {
                         break;
 
                     case PATH_BACK:
-                        actionRunner.add(PathJsonData.buildPath3BackToSecondShoot());
+                        actionRunner.add(AutoRoutine_PathJsonData.buildPath3BackToSecondShoot());
                         currentState = RoutineState.PATH_CONTINUE;
                         break;
 
                     case PATH_CONTINUE:
-                        actionRunner.add(PathJsonData.buildPathContinue());
+                        actionRunner.add(AutoRoutine_PathJsonData.buildPathContinue());
                         currentState = RoutineState.PARKING;
                         break;
 
@@ -253,7 +256,7 @@ public class AutoRedRoutine extends LinearOpMode {
         sweeper.setStop();
         sweeper.update();
         actionRunner.clear();
-        actionRunner.add(PathJsonData.buildPathParking());
+        actionRunner.add(AutoRoutine_PathJsonData.buildPathParking());
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }
