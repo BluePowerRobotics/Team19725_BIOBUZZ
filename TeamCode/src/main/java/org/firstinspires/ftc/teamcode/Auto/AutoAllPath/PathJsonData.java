@@ -9,7 +9,7 @@ import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 
 /**
- * 由 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3.pp.json} 导出的路径数据。
+ * 由 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3new.pp.json} 导出的路径数据。
  *
  * <p>两个 JSON 均为 <b>Pedro Pathing</b> 坐标系（原点场地左下、144×144 in），本类按
  * {@code Auto/PedroPaths.md} 的约定在<b>构造期就转换为 Road Runner 场坐标系</b>：
@@ -48,23 +48,33 @@ public final class PathJsonData {
     public static final Pose2d PATH_END_POSE =
             new Pose2d(72 - 96, 8.84 - 72, Math.toRadians(90));
 
-    /** 第一发射点 = path3.pp.json line[0] 终点：(48, 24, 75°) */
+    /** 第一发射点 = path3new.pp.json line[0] 终点：(45, 21, 75°) */
     public static final Pose2d FIRST_SHOOT_POSE =
-            new Pose2d(72 - 24, 48 - 72, Math.toRadians(75 + 90));
+            new Pose2d(72 - 21, 45 - 72, Math.toRadians(75 + 90));
 
     /** line[0] / line[2] 的 waitAfterMs（2500ms）对应的等待秒数 */
     private static final double WAIT_2500_SEC = 2.5;
     /** line[1] / line[3] 的 waitAfterMs（3000ms）对应的等待秒数 */
     private static final double WAIT_3000_SEC = 3.0;
 
+    /** 长路径速度上限 (in/s)：path3new、line[0]/line[1]/line[4] */
+    private static final double LONG_PATH_MAX_VEL = 54;
+    /** 短路径速度上限 (in/s)：line[2]/line[3] */
+    private static final double SHORT_PATH_MAX_VEL = 47;
+
     private PathJsonData() {
     }
 
-    /** 从当前位姿创建 builder（末速 0）。 */
-    private static TrajectoryActionBuilder builder() {
+    /**
+     * 从当前位姿创建 builder：末速 0，走<b>时间最优梯形速度曲线</b>——
+     * 以最大加速度升到最大速度、再以最大反向加速度减速到停止，使单段路径移动时间最短。
+     *
+     * @param maxVel 本路径的轮速上限 (in/s)
+     */
+    private static TrajectoryActionBuilder builder(double maxVel) {
         Pose2d start = RobotPosition.getInstance().getPose2d();
         return RobotPosition.getInstance().getDrive()
-                .actionBuilder(start, MecanumDrive.PARAMS.maxWheelVel);
+                .actionBuilder(start, 0.0, maxVel);
     }
 
     // =====================================================================
@@ -75,16 +85,16 @@ public final class PathJsonData {
      * path1.pp.json line[0] + line[1]：起点 → 第二发射点 (36, 115)。
      *
      * <pre>
-     *   line[0]: control(48,30) → control(36,35) → end(13.11,48)   heading 90°→180°，waitAfter 2500ms
+     *   line[0]: control(44,27) → control(34,37) → end(13.11,48)   heading 90°→180°，waitAfter 2500ms
      *   line[1]: Pen Stroke end(36,115)                            heading 180°→-70°，waitAfter 3000ms
      * </pre>
      */
     public static Action buildPathToSecondShoot() {
-        return builder()
-                // 控制点 1 (48, 30)，航向取 90°→180° 中点的转换值 ≈ -135°
-                .strafeToLinearHeading(new Vector2d(72 - 30, 48 - 72), Math.toRadians(-135))
-                // 控制点 2 (36, 35)，航向过渡 ≈ -110°
-                .strafeToLinearHeading(new Vector2d(72 - 35, 36 - 72), Math.toRadians(-110))
+        return builder(LONG_PATH_MAX_VEL)
+                // 控制点 1 (44, 27)，航向取 90°→180° 中点的转换值 ≈ -135°
+                .strafeToLinearHeading(new Vector2d(72 - 27, 44 - 72), Math.toRadians(-135))
+                // 控制点 2 (34, 37)，航向过渡 ≈ -110°
+                .strafeToLinearHeading(new Vector2d(72 - 37, 34 - 72), Math.toRadians(-110))
                 // line[0] 终点 (13.11, 48)，航向 180°→270°（即 -90°）
                 .strafeToLinearHeading(new Vector2d(72 - 48, 13.11 - 72), Math.toRadians(-90))
                 // line[0] waitAfterMs = 2500ms
@@ -105,7 +115,7 @@ public final class PathJsonData {
      * </pre>
      */
     public static Action buildPathContinue() {
-        return builder()
+        return builder(SHORT_PATH_MAX_VEL)
                 // line[2] 终点 (48, 128)，航向 90°→180°
                 .strafeToLinearHeading(new Vector2d(72 - 128, 48 - 72), Math.toRadians(180))
                 // line[2] waitAfterMs = 2500ms
@@ -121,15 +131,15 @@ public final class PathJsonData {
      * path1.pp.json line[4]：停靠段（最后一段）。
      *
      * <pre>
-     *   line[4]: (48,113) → (8.84,96)   tangential（reverse，忽略），控制点 (34,102)、(24,96)
+     *   line[4]: (48,113) → (8.84,96)   tangential（reverse，忽略），控制点 (34,100)、(24,96)
      * </pre>
      *
      * <p>终点即 {@link #PATH_END_POSE}（path1.pp.json 的最终停靠位姿）。waitAfterMs=0，无额外停顿。
      */
     public static Action buildPathParking() {
-        return builder()
-                // 控制点 1 (34, 102) 作折线必经点，航向过渡 ≈ 45°
-                .strafeToLinearHeading(new Vector2d(72 - 102, 34 - 72), Math.toRadians(45))
+        return builder(LONG_PATH_MAX_VEL)
+                // 控制点 1 (34, 100) 作折线必经点，航向过渡 ≈ 45°
+                .strafeToLinearHeading(new Vector2d(72 - 100, 34 - 72), Math.toRadians(45))
                 // 控制点 2 (24, 96) 作折线必经点，航向过渡 ≈ 70°
                 .strafeToLinearHeading(new Vector2d(72 - 96, 24 - 72), Math.toRadians(70))
                 // line[4] 终点 (8.84, 96)，航向 90°
@@ -138,40 +148,42 @@ public final class PathJsonData {
     }
 
     // =====================================================================
-    // path3.pp.json（第二发射点 ↔ 第一发射点，往返）
+    // path3new.pp.json（第二发射点 ↔ 第一发射点，往返）
+    // 用途：第一次到达第二发射点时，若 Limelight 判定 HIVE 不在抬升侧，
+    //       则走此路径「不经过 HIVE 底部」绕行前往第一发射点发射。
     // =====================================================================
 
     /**
-     * path3.pp.json line[0]：第二发射点 (36,115) → 第一发射点 (48,24)。
+     * path3new.pp.json line[0]：第二发射点 (36,115) → 第一发射点 (45,21)。
      *
      * <pre>
-     *   control (20,96) → control (12,72) → control (17,44) → end (48,24)   constant 75°
+     *   control (26,93) → control (24,66) → control (15,42) → end (45,21)   constant 75°
      * </pre>
      */
     public static Action buildPath3ToFirstShoot() {
-        return builder()
-                // 控制点 1 (20, 96)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(165))
-                // 控制点 2 (12, 72)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(165))
-                // 控制点 3 (17, 44)，constant 航向 165°
-                .strafeToLinearHeading(new Vector2d(72 - 44, 17 - 72), Math.toRadians(165))
-                // 终点 (48, 24) = 第一发射点，航向 165°
+        return builder(LONG_PATH_MAX_VEL)
+                // 控制点 1 (26, 93)，constant 航向 165°
+                .strafeToLinearHeading(new Vector2d(72 - 93, 26 - 72), Math.toRadians(165))
+                // 控制点 2 (24, 66)，constant 航向 165°
+                .strafeToLinearHeading(new Vector2d(72 - 66, 24 - 72), Math.toRadians(165))
+                // 控制点 3 (15, 42)，constant 航向 165°
+                .strafeToLinearHeading(new Vector2d(72 - 42, 15 - 72), Math.toRadians(165))
+                // 终点 (45, 21) = 第一发射点，航向 165°
                 .strafeToLinearHeading(FIRST_SHOOT_POSE.position, FIRST_SHOOT_POSE.heading.toDouble())
                 .build();
     }
 
     /**
-     * path3.pp.json 原路返回：第一发射点 (48,24) → 第二发射点 (36,115)。
+     * path3new.pp.json 原路返回：第一发射点 (45,21) → 第二发射点 (36,115)。
      */
     public static Action buildPath3BackToSecondShoot() {
-        return builder()
-                // 控制点 3 (17, 44)，航向过渡 ≈ 110°
-                .strafeToLinearHeading(new Vector2d(72 - 44, 17 - 72), Math.toRadians(110))
-                // 控制点 2 (12, 72)，航向过渡 ≈ 60°
-                .strafeToLinearHeading(new Vector2d(72 - 72, 12 - 72), Math.toRadians(60))
-                // 控制点 1 (20, 96)，航向过渡 ≈ 20°
-                .strafeToLinearHeading(new Vector2d(72 - 96, 20 - 72), Math.toRadians(20))
+        return builder(LONG_PATH_MAX_VEL)
+                // 控制点 3 (15, 42)，航向过渡 ≈ 110°
+                .strafeToLinearHeading(new Vector2d(72 - 42, 15 - 72), Math.toRadians(110))
+                // 控制点 2 (24, 66)，航向过渡 ≈ 60°
+                .strafeToLinearHeading(new Vector2d(72 - 66, 24 - 72), Math.toRadians(60))
+                // 控制点 1 (26, 93)，航向过渡 ≈ 20°
+                .strafeToLinearHeading(new Vector2d(72 - 93, 26 - 72), Math.toRadians(20))
                 // 回到第二发射点，航向 20°
                 .strafeToLinearHeading(SECOND_SHOOT_POSE.position, SECOND_SHOOT_POSE.heading.toDouble())
                 .build();

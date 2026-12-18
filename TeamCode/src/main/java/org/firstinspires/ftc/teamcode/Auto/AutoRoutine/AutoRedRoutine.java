@@ -28,13 +28,13 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 /**
  * 红队自动阶段 —— 规定路线（AutoRoutine）。
  *
- * <p><b>路线取自 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3.pp.json}</b>：
+ * <p><b>路线取自 {@code Auto/AutoAllPath/path1.pp.json} 与 {@code path3new.pp.json}</b>：
  * <pre>
  *   开局原地瞄准发射 × START_SHOTS
  *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 115)
  *       ├─ 检测到 HIVE 抬升侧 → 原地瞄准发射 → path1.pp.json path[2-4]
- *       └─ 未检测到抬升侧 → path3.pp.json 去第一发射点 (48, 24) → 原地瞄准发射
- *                            → path3.pp.json 原路返回 (36, 115) → path1.pp.json path[2-4]
+ *       └─ 未检测到抬升侧 → path3new.pp.json 去第一发射点 (45, 21) → 原地瞄准发射
+ *                            → path3new.pp.json 原路返回 (36, 115) → path1.pp.json path[2-4]
  *     → 停靠
  * </pre>
  *
@@ -52,11 +52,11 @@ public class AutoRedRoutine extends LinearOpMode {
         PATH_TO_SHOOT_2,
         /** 到达第二发射点后原地瞄准发射 */
         AIM_SHOOT_2,
-        /** path3.pp.json → 第一发射点 (48, 24) */
+        /** path3new.pp.json → 第一发射点 (45, 21) */
         PATH_TO_SHOOT_1,
         /** 到达第一发射点后原地瞄准发射 */
         AIM_SHOOT_1,
-        /** path3.pp.json 原路返回第二发射点 (36, 115) */
+        /** path3new.pp.json 原路返回第二发射点 (36, 115) */
         PATH_BACK,
         /** path1.pp.json path[2-3] 继续走到 line[3] 终点 */
         PATH_CONTINUE,
@@ -174,7 +174,7 @@ public class AutoRedRoutine extends LinearOpMode {
                             actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
                             currentState = RoutineState.PATH_CONTINUE;
                         } else {
-                            // 非抬升侧：绕去 path3.pp.json 的第一发射点
+                            // 非抬升侧：绕去 path3new.pp.json 的第一发射点
                             currentState = RoutineState.PATH_TO_SHOOT_1;
                         }
                         break;

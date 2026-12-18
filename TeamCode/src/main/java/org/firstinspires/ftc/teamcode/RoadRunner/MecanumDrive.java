@@ -924,4 +924,35 @@ public final class MecanumDrive {
                 defaultVelConstraint, defaultAccelConstraint
         );
     }
+
+    /**
+     * 创建轨迹动作构建器，指定自定义最大轮速（覆盖 {@link PARAMS#maxWheelVel}）。
+     *
+     * <p>用于「长路径 / 短路径」使用不同速度上限的场景：只替换平移速度约束，
+     * 角速度与加速度约束仍沿用默认值。
+     *
+     * @param beginPose   起始位姿
+     * @param beginEndVel 轨迹首尾速度 (in/s)
+     * @param maxWheelVel 本轨迹的轮速上限 (in/s)
+     * @return 轨迹动作构建器
+     */
+    public TrajectoryActionBuilder actionBuilder(Pose2d beginPose, double beginEndVel, double maxWheelVel) {
+        VelConstraint velConstraint = new MinVelConstraint(Arrays.asList(
+                kinematics.new WheelVelConstraint(maxWheelVel),
+                new AngularVelConstraint(PARAMS.maxAngVel)
+        ));
+        return new TrajectoryActionBuilder(
+                TurnAction::new,
+                FollowTrajectoryAction::new,
+                new TrajectoryBuilderParams(
+                        1e-6,
+                        new ProfileParams(
+                                0.25, 0.1, 1e-2
+                        )
+                ),
+                beginPose, beginEndVel,
+                defaultTurnConstraints,
+                velConstraint, defaultAccelConstraint
+        );
+    }
 }
