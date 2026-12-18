@@ -28,10 +28,10 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>路径与分支逻辑与 {@code AutoRedRoutine} 完全一致，只是所有发射相关动作跳过：
  * <pre>
  *   （开局发射跳过）
- *     → path.pp.json path[0]+[1] 到第二发射点 (45, 120)
- *       ├─ 检测到 HIVE 抬升侧 → （发射跳过）→ path.pp.json path[2-4]
- *       └─ 未检测到抬升侧 → path2.pp.json 去第一发射点 (56, 18)
- *                            → （发射跳过）→ path2.pp.json 原路返回 → path[2-4]
+ *     → path1.pp.json path[0]+[1] 到第二发射点 (36, 120)
+ *       ├─ 检测到 HIVE 抬升侧 → （发射跳过）→ path1.pp.json path[2-4]
+ *       └─ 未检测到抬升侧 → path3.pp.json 去第一发射点 (48, 24)
+ *                            → （发射跳过）→ path3.pp.json 原路返回 → path[2-4]
  *     → 停靠
  * </pre>
  */
@@ -43,19 +43,19 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
     private enum RoutineState {
         /** 起点原地瞄准发射（PathOnly：跳过） */
         START_SHOOT,
-        /** path.pp.json path[0]+[1] → 第二发射点 (45, 120) */
+        /** path1.pp.json line[0] + line[1] → 第二发射点 (36, 120) */
         PATH_TO_SHOOT_2,
         /** 到达第二发射点后原地瞄准发射（PathOnly：跳过，仅用于抬升侧分支） */
         AIM_SHOOT_2,
-        /** path2.pp.json → 第一发射点 (56, 18) */
+        /** path3.pp.json → 第一发射点 (48, 24) */
         PATH_TO_SHOOT_1,
         /** 到达第一发射点后原地瞄准发射（PathOnly：跳过） */
         AIM_SHOOT_1,
-        /** path2.pp.json 原路返回第二发射点 (45, 120) */
+        /** path3.pp.json 原路返回第二发射点 (36, 120) */
         PATH_BACK,
-        /** path.pp.json path[2-4] 继续走到终点 */
+        /** path1.pp.json path[2-3] 继续走到 line[3] 终点 */
         PATH_CONTINUE,
-        /** 前往固定停靠位姿 */
+        /** 沿 path1.pp.json line[4] 停靠 */
         PARKING,
         /** 结束 */
         STOP
@@ -70,10 +70,8 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
 
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
-    /** path.pp.json 起点（替代 HypParams.startPoseRed） */
+    /** path1.pp.json 起点（替代 HypParams.startPoseRed） */
     private final Pose2d startPose = PathJsonData.START_POSE;
-    /** 红队固定停靠位姿 */
-    private final Pose2d stopPose = HypParams.StopPoseRed;
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private boolean parkScheduled = false;
@@ -90,7 +88,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
 
         telemetry.addData("Status", "Initialized (PathOnly)");
         telemetry.addData("Team", teamColor);
-        telemetry.addData("Route", "path.pp.json [PATH ONLY]");
+        telemetry.addData("Route", "path1.pp.json [PATH ONLY]");
         telemetry.addData("Start Pose", "(" + startPose.position.x + "," + startPose.position.y
                 + ") heading=" + Math.toDegrees(startPose.heading.toDouble()) + "°");
         telemetry.update();
@@ -156,7 +154,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
                     }
 
                     case PATH_TO_SHOOT_1:
-                        actionRunner.add(PathJsonData.buildPath2ToFirstShoot());
+                        actionRunner.add(PathJsonData.buildPath3ToFirstShoot());
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
 
@@ -166,7 +164,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
                         break;
 
                     case PATH_BACK:
-                        actionRunner.add(PathJsonData.buildPath2BackToSecondShoot());
+                        actionRunner.add(PathJsonData.buildPath3BackToSecondShoot());
                         currentState = RoutineState.PATH_CONTINUE;
                         break;
 
@@ -206,12 +204,10 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
         chassis.update(0, 0, 0);
     }
 
-    /** 清空动作队列并前往固定停靠位姿（只执行一次）。 */
+    /** 清空动作队列并沿 path1.pp.json 最后一段（line[4]）停靠（只执行一次）。 */
     private void startParking() {
         actionRunner.clear();
-        actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
-                RoutineRoutes.outerLaneVia(teamColor,
-                        RobotPosition.getInstance().getPose2d(), stopPose)));
+        actionRunner.add(PathJsonData.buildPathParking());
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }
