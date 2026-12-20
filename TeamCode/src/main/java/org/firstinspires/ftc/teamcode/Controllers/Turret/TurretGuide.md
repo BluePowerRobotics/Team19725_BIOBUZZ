@@ -596,7 +596,7 @@ OpMode：`TurretManualTest`
 | GP2 十字键 上/下 | 大球转速 ±`speedStep = 100` |
 | GP2 十字键 左/右 | 小球转速 ±`speedStep` |
 | GP2 RB / LB | 大球 / 小球扳机 |
-| GP2 RT | intake（`sweeperMotor`）直通 |
+| GP2 RT | intake（`sweeperMotor`）直通（`TurretManualTest` 直接取硬件，与 `Sweeper` 无关） |
 
 检查项：摇杆打到限位时是否**停住而不是绕整圈**、`Fire ready big/small` 是否随转速到位变真、电池电压跌落时飞轮是否仍能到位。
 
@@ -770,10 +770,13 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 
 **送球联动优先级**（单人模式，从高到低）：
 
-1. 发射中（`turretBig.isFiring() || turretSmall.isFiring()`，或手动路径 `fireKey`）→ `sweeper.setGiveBall()`
-2. **B 长按吐球** → `sweeper.setOutput()`
-3. **LT 按住吸球**（且 RT 未发射）→ `sweeper.setEat()`
-4. 以上都没有 → `sweeper.setStop()`
+1. 发射中（`turretBig.isFiring() || turretSmall.isFiring()`，或手动路径 `fireKey`）→ `sweeper.setGiveBall()`（**只转 transfer**）
+2. **B 长按吐球** → `sweeper.setOutput()`（intake + transfer 同时反转）
+3. **LT 按住吸球**（且 RT 未发射）→ `sweeper.setEat()`（intake + transfer 同时转）
+4. 以上都没有 → `sweeper.setStop()`（两台都停）
+
+> 集球器现为**两台电机**（`intake` 进料辊 / `transfer` 传球辊），动作与电机的对应关系见
+> `Controllers/Sweeper/Sweeper.java` 类 Javadoc 的表格。发球时 intake 停、只转 transfer。
 
 **扳机武装**：与双人模式同构 —— RT 必须松开过一次（`gamepad1.right_trigger <= 0.5`）才允许发射，避免切模式瞬间残留按压直接开扳机。
 

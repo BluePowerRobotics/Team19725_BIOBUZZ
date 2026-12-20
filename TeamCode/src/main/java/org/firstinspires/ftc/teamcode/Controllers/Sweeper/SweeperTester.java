@@ -8,18 +8,19 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 @TeleOp(name="SweeperTester", group="Tests")
 public class SweeperTester extends LinearOpMode {
     Sweeper sweeper;
-    
+
     @Override
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
-        
+
         sweeper = new Sweeper(hardwareMap, telemetry);
         sweeper.setStop();
-        telemetry.addLine("A: Eat | B: GiveArtifact | Y: Output | X: Stop");
+        telemetry.addLine("A: Eat (intake+transfer) | B: GiveBall (transfer only)");
+        telemetry.addLine("Y: Output (both reverse) | X: Stop");
         telemetry.addLine("Dpad Up: Shovel Up | Dpad Down: Shovel Down");
         telemetry.update();
         waitForStart();
-        
+
         while (opModeIsActive()) {
             if (gamepad1.aWasPressed()) {
                 sweeper.setEat();
@@ -30,17 +31,18 @@ public class SweeperTester extends LinearOpMode {
             } else if (gamepad1.xWasPressed()) {
                 sweeper.setStop();
             }
-            
+
             // 铲子升降：在两个已知角度间切换
             if (gamepad1.dpadUpWasPressed()) {
                 sweeper.setShovelUp();
             } else if (gamepad1.dpadDownWasPressed()) {
                 sweeper.setShovelDown();
             }
-            
+
             sweeper.update();
             sweeper.setTelemetry();
-            telemetry.addData("Shovel Pos", "%.3f", sweeper.getShovelPosition());
+            telemetry.addData("Shovel Pos L", "%.3f", sweeper.getShovelPosition());
+            telemetry.addData("Shovel Pos R", "%.3f", sweeper.getShovelPositionR());
             telemetry.update();
         }
     }
