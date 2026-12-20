@@ -305,17 +305,22 @@ public final class TuningOpModes {
         manager.register(metaForClass(OTOSHeadingOffsetTuner.class), new OTOSHeadingOffsetTuner(dvf));
         manager.register(metaForClass(OTOSPositionOffsetTuner.class), new OTOSPositionOffsetTuner(dvf));
 
-        FtcDashboard.getInstance().withConfigRoot(configRoot -> {
-            for (Class<?> c : Arrays.asList(
-                    AngularRampLogger.class,
-                    ForwardRampLogger.class,
-                    LateralRampLogger.class,
-                    ManualFeedforwardTuner.class,
-                    MecanumMotorDirectionDebugger.class,
-                    ManualFeedbackTuner.class
-            )) {
-                configRoot.putVariable(c.getSimpleName(), ReflectionConfig.createVariableFromClass(c));
-            }
-        });
+        // Sinister/Pedro 的 OpModeRegistrar 扫描可能早于 FtcDashboard 的 @OnCreate 初始化，
+        // 此时 getInstance() 会返回 null；直接调用会抛 NPE 并中断整个 OpMode 注册流程。
+        FtcDashboard dashboard = FtcDashboard.getInstance();
+        if (dashboard != null) {
+            dashboard.withConfigRoot(configRoot -> {
+                for (Class<?> c : Arrays.asList(
+                        AngularRampLogger.class,
+                        ForwardRampLogger.class,
+                        LateralRampLogger.class,
+                        ManualFeedforwardTuner.class,
+                        MecanumMotorDirectionDebugger.class,
+                        ManualFeedbackTuner.class
+                )) {
+                    configRoot.putVariable(c.getSimpleName(), ReflectionConfig.createVariableFromClass(c));
+                }
+            });
+        }
     }
 }
