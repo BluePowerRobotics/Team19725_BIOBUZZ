@@ -342,7 +342,7 @@ nearestShootAreaTargetPose(teamColor, int areaIndex, Pose2d goal)
 - 小球 `turretSmall.update(allowFire, preload, false)`：负责自动瞄准并扣扳机；
 - 各实例内部从 `RobotPosition.getGoalPose()` 读取球门（已由 HIVE 抬升侧自动选择 Up/Down），
   平转各自指向「本炮台位置 → 球门两端点」方向的角平分线；
-- 平转到位 + 飞轮到位 + 俯仰到位时，由单侧 `TriggerGate` 自动扣扳机并保持 `fireHoldTime`；
+- 平转到位（**按舵机行程时间开环估计**，舵机无位置反馈）+ 飞轮到位 + 俯仰到位时，由单侧 `TriggerGate` 自动扣扳机并保持 `fireHoldTime`；
 - 返回值表示该实例是否具备发射条件（`bigReady` / `smallReady`，就绪判据取 `smallReady`）。
 
 **完成条件**（任一满足即返回 `false`）：

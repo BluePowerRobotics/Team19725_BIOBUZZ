@@ -9,17 +9,22 @@
 | 部件 | 文件 | 职责 |
 | --- | --- | --- |
 | `Turret` | [Turret.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Turret.java) | **单侧**炮台控制器（`Side.BIG` / `Side.SMALL`）：汇总额外目标，分发平转与发射器，决定扳机释放；调用方持有 `turretBig` / `turretSmall` 两个实例 |
-| `YawController` | [YawController.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/YawController.java) | 单侧平转：舵机位置直写 + 电位器反馈到位判定 |
+| `YawController` | [YawController.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/YawController.java) | 单侧平转：舵机位置直写 + 舵机行程时间开环位置估计到位判定 |
+| `YawTravelEstimator` | [YawTravelEstimator.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/YawTravelEstimator.java) | 纯逻辑：按"舵机转全行程所需时间"线性推进估计位置（无硬件依赖，可单测） |
 | `Shooter` | [Shooter.java](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Controllers/Turret/Shooter.java) | 单发射器：飞轮速度环、俯仰舵机、扳机舵机；以及自动瞄准反解 |
 | `FlywheelParams` / `FlywheelCalculator` | `utility/Shooter/` | 飞轮速度环参数与计算、稳态判据 |
 | `RobotPosition` | `Processors/RobotPosition/` | 提供车辆位姿 `Pose2d` 与当前球门 `getGoalPose()` |
 
-机械结构：**大球炮台 + 小球炮台为两个独立平转机构**，每个炮台各有一个平转舵机、一个电位器、一个飞轮、一个俯仰舵机、一个扳机舵机。两个 `Turret` 实例（`turretBig` / `turretSmall`）各自独立瞄准、独立驱动。
+机械结构：**大球炮台 + 小球炮台为两个独立平转机构**，每个炮台各有一个平转舵机、一个飞轮、一个俯仰舵机、一个扳机舵机。两个 `Turret` 实例（`turretBig` / `turretSmall`）各自独立瞄准、独立驱动。
+
+> **平转无位置反馈**：舵机没有位置传感器（电位器装不上），因此"实际转到了哪里"无法测量。
+> 本方案按**舵机行程时间**开环估计实际位置：舵机与炮台完全耦合、位置绝对，
+> 所以只需标定"炮台 0° 对应的舵机位置"与"舵机转全行程所需时间"，即可把目标角与估计角放在同一空间比较。
 
 器件名（HardwareMap 配置必须一致）：
 
-- 大炮台：平转 `yawBig` / `encoderBig`，发射器 `shooterBig` / `pitchBig` / `triggerBig`
-- 小炮台：平转 `yawSmall` / `encoderSmall`，发射器 `shooterSmall` / `pitchSmall` / `triggerSmall`
+- 大炮台：平转 `yawBig`，发射器 `shooterBig` / `pitchBig` / `triggerBig`
+- 小炮台：平转 `yawSmall`，发射器 `shooterSmall` / `pitchSmall` / `triggerSmall`
 
 `Turret`（单实例）的 `update` / `updateManual` 重载语义：
 
@@ -39,10 +44,10 @@
 - 场地坐标系：原点在场地某固定点，`x`、`y` 为英寸，`heading`（记作 θ）为**车头朝向**，逆时针为正。
 - 车体相对坐标系：`x` 指向**车头**，`y` 指向**车体左侧**。
 - 平转角 `yaw`：`yaw = 0` 表示两个发射器朝向车头方向，**逆时针为正**。
-- 平转机械行程：`yaw ∈ [-yawRange, +yawRange]`，默认 `yawRange = π/2`（即 **±90°**）。任一朝向在该区间内的表示是唯一的，所以代码中**不叠加 2π 分支**。
+- 平转机械行程：`yaw ∈ [-yawRange, +yawRange]`，默认 `yawRange = 3π/8`（即 **±67.5°**，对应舵机行程 0→1）。任一朝向在该区间内的表示是唯一的，所以代码中**不叠加 2π 分支**。
 - 角度归一化：`Vector2D.normalizeAngle(a)` 把角度折算到 `(-π, π]`。
 
-因为硬限位在 ±90°，超出部分会被饱和钳制（而不是折到另一侧）；`+90°` 与 `−90°` 是相反朝向而非同一朝向，因此跨缝（`±π`）抑制逻辑在默认行程下不会触发。
+因为硬限位在 ±67.5°，超出部分会被饱和钳制（而不是折到另一侧）；`+67.5°` 与 `−67.5°` 是相反朝向而非同一朝向，因此跨缝（`±π`）抑制逻辑在默认行程下不会触发。
 
 ---
 
@@ -264,7 +269,7 @@ boolean canFire = autoYawFeasible && yawReady && mechReady && sol.rangeValid;
 
 即"可发射"必须同时满足：**指向可达** + **平转到位** + **飞轮与俯仰到位** + **射程有效**。其中：
 
-- `yawReady`：`YawController` 的到位判据（电位器实测误差连续帧数，见第 6 节）；
+- `yawReady`：`YawController` 的到位判据（按舵机行程时间估计的位置误差连续帧数，见第 7 节）；
 - `mechReady`：`Shooter.updateMechanisms(...)` 的返回值 = `isReady()`，即
   `targetSpeed > 0 && calculator.isSettled() && (now − pitchCommandTime) ≥ pitchSettleTime`。
   俯仰舵机无位置反馈，只能用"目标变更后经过 `pitchSettleTime`（0.25 s）"近似到位；飞轮用误差带稳态判据（连续 10 帧）。
@@ -333,7 +338,9 @@ manualAngle \mathrel{+}= \omega \cdot \Delta t
 ```
 
 - `dt = now − lastManualTime`；首帧（`lastManualTime == 0`）、`dt ≤ 0` 或 `dt > 0.1 s` 时用标称值 **0.02 s**，防止一次积分大跳变。
-- 首帧先用电位器实测角初始化（`rebaseManualAngle(measuredYaw(), ...)`），保证**上电瞬间目标 = 当前实际角度**，不会猛转。
+- 首帧先用**指令角**初始化（`rebaseManualAngle(commandedYaw(), ...)`，即最近一次下发的目标角）。
+  舵机是位置控制，指令位置即舵机当前保持的位置，故"目标 = 指令角"意味着炮台**继续朝原目标走**而不会中途反向。
+  （若改用按行程时间推算的估计角，平转途中切回手动会让炮台反向回摆。）
 - 摇杆回中 → `ω = 0` → 角度保持不变（与底盘的速度控制同构）。TeleOp 中 `ω = −stickX × maxYawRate(120°/s)`。
 
 ### 6.2 三种模式
@@ -376,18 +383,24 @@ manualAngle \mathrel{+}= \omega \cdot \Delta t
 
 ---
 
-## 7. 平转控制 `YawController`（舵机直写 + 电位器反馈）
+## 7. 平转控制 `YawController`（舵机直写 + 行程时间开环位置估计）
 
 ### 7.1 硬件与换算
 
-每个 `YawController` 对应一侧，构造 `(HardwareMap, Telemetry, Turret.Side)`：
+每个 `YawController` 对应一侧，构造 `(HardwareMap, Telemetry, Turret.Side)`，只取一个舵机：
+`yawBig` / `yawSmall`。**没有位置传感器**。
 
-- 舵机：`yawBig` / `yawSmall`；
-- 电位器：`encoderBig` / `encoderSmall`（`Potentiometer`，电压 → [0,2π) 角度 → 环绕展开增量 → EMA 滤波）。
+**机械标定（默认值）**：
+
+| 舵机位置 | 炮台 yaw |
+|---|---|
+| 0.0 | +67.5° |
+| 0.5（零位） | 0° |
+| 1.0 | −67.5° |
 
 换算公式（每帧 `update(targetYaw)`）：
 
-1. **钳制**：`targetYaw` 钳到 `±yawRange`（默认 π/2）；
+1. **钳制**：`targetYaw` 钳到 `±yawRange`（默认 3π/8 = ±67.5°）；
 2. **目标死区**：与已保持目标 `heldTargetYaw` 比较，变化 < `targetDeadbandRad`（默认 0.005 rad）
    时沿用旧目标，抑制舵机高频抖动；首次调用直接建立基准；
 3. **目标角度 → 舵机位置**：
@@ -400,17 +413,54 @@ pos = \operatorname{clamp}(rawPos,\ lo,\ hi)
    `lo = max(0, min(servoMinPos, servoMaxPos))`、`hi = min(1, max(servoMinPos, servoMaxPos))`；
    `servoRadPerPos` 绝对值过小时按 1.0 保护。每帧 `servo.setPosition(pos)`，
    位置保持由舵机内部完成；
-4. **电位器 → 实测 yaw**：先 `encoder.setAlpha(encoderAlpha)` 再 `encoder.update()` 采样一次，
+   当前默认 `servoRadPerPos = −3π/4`（舵机 +1 → 炮台 −135°），`servoZeroPos = 0.5`；
+4. **行程时间推进估计位置**（替代电位器采样），见 §7.2；
+5. **到位误差**：`error = normalizeAngle(targetYaw − estimatedYaw)`。
+
+### 7.2 行程时间开环位置估计（`YawTravelEstimator`）
+
+**前提**：舵机与炮台完全耦合、位置绝对（无回差、无丢步）→ 舵机位置唯一决定炮台角度。
+
+每帧按"舵机转全行程所需时间"线性推进一个估计位置 `estPos`（舵机位置 0..1）：
 
 ```math
-measuredYaw = \operatorname{normalizeAngle}\!\left(
-\frac{encoderDir\cdot(encAngle - encoderZeroRad)}{encoderRadPerYaw}\right)
+step = dt \cdot \frac{scale}{fullTravelTime}
 ```
 
-   `encoderRadPerYaw` 接近 0 时按 1.0 保护；
-5. **到位误差**：`error = normalizeAngle(targetYaw − measuredYaw)`（自然处理 ±π 环绕）。
+```java
+if (|targetPos − estPos| ≤ step)  estPos = targetPos;      // 认为已到位，吸附到目标
+else                               estPos += sign(targetPos − estPos) · step;
+```
 
-### 7.2 到位判据
+- `fullTravelTime`：本侧舵机**转全行程（0→1）所需时间**（秒），实测填入
+  （`bigFullTravelTime` / `smallFullTravelTime`）；
+- `scale`：`travelTimeScale`（默认 0.85），**保守系数**。估计速度 = `scale / fullTravelTime`，
+  小于 1 表示估计**慢于**真实行程 → 到位判据**偏晚**（偏安全：宁可晚判到位，也不要没转到位就开火）；
+- `dt`：距上一帧的时长（秒），用单调时钟 `Time.seconds()`；`dt ≤ 0` 或 `> 0.1` 时按 0.02 s 兜底
+  （与 `Turret.updateManual` 同惯例）。
+
+**估计角换算**：
+
+```math
+estimatedYaw = (estimatedPos − servoZeroPos) · servoRadPerPos
+```
+
+**收敛性**：每帧最终收敛到"当前下发的位置"，因此估计误差不会累积。
+
+**初始基准（启动同步）**：舵机上电时的真实位置**未知**，若直接假定"已在目标位置"，
+会在炮台还在转动时就判到位并开火。因此首次 `update()` 时按**最坏情况**建立基准：
+假定舵机停在**离目标最远的一端**（`servoPos ≤ 0.5` 时取 1.0，否则取 0.0），
+估计器必须走完一整段行程才可能判到位。真实行程 ≤ 满行程，故该基准只会让到位判得**偏晚**（偏安全）。
+`stop()` 会作废该同步，下次 `update()` 重新按最坏情况建立基准。
+
+> 因此**不要求**上电后先做收纳/归零：最坏情况基准已经覆盖了"起始朝向未知"的情形。
+> 代价是每次启动后的**第一次**大幅平转要多等约一个满行程时间才判到位。
+
+> ⚠️ **已知局限（务必知悉）**：本估计器**不测量**真实位置。舵机卡死、被外力推偏或速度显著偏离假设时，
+> "到位"判据仍会判 true → 可能带着偏差开火。这是无反馈方案的固有代价，只能靠
+> 保守系数 + 去抖 + 赛前复核行程时间缓解。比赛前应确认 `fullTravelTime` 与 `travelTimeScale`。
+
+### 7.3 到位判据
 
 ```java
 if (|error| <= onTargetToleranceRad) onTargetCount++; else onTargetCount = 0;
@@ -418,17 +468,21 @@ onTarget = onTargetCount >= onTargetFrames;
 ```
 
 - `onTargetToleranceRad = 0.03 rad`（≈1.7°）、`onTargetFrames = 3`。
-- 连续 3 帧去抖：防止舵机扫过目标瞬间在容差带内误判到位。
-- 与旧版不同：不再判定角速度、没有折返抑制（电位器直接测实际角，且 `|encoderRadPerYaw·yawRange| ≤ π`
-  约束下单圈内无歧义）。
+- 连续 3 帧去抖：防止估计位置扫过目标瞬间在容差带内误判到位。
+- 不判定角速度、没有折返抑制（行程 ±67.5° 单调，不跨 ±π）。
 
-### 7.3 生命周期
+### 7.4 生命周期
 
 - `update(targetYaw)`：每帧调用一次，返回 `onTarget`；
-- `getMeasuredYaw()`：立即采样电位器并返回实测 yaw（手动模式首帧初始化用）；
-- `stop()`：清空到位计数/误差状态，**不**向舵机写位置（舵机保持最后指令；停靠前应先 `updateStow()` 把目标写回 0）；
-- `setTelemetry()`：输出 `Yaw target (deg)`、`Yaw current (deg)`、`Yaw error (deg)`、`Yaw on target`、
-  `Yaw servo pos`、`Yaw encoder (deg)`。
+- `getEstimatedYaw()` / `getCurrentYaw()`：返回**估计**的实际 yaw（rad，(-π, π]）。
+  **注意是估计值，不是测量值**；
+- `getEstimatedServoPos()`：返回**估计**的实际舵机位置（0..1），用于"就地零位"标定；
+- `stop()`：清空到位计数/误差状态、把估计基准重置到 `servoZeroPos`，**不**向舵机写位置
+  （舵机保持最后指令；停靠前应先 `updateStow()` 把目标写回 0）；
+- `setTelemetry()`：输出 `Big/Small Yaw target (deg)`、`Big/Small Yaw est (deg)`、
+  `Big/Small Yaw error (deg)`、`Big/Small Yaw on target`、`Big/Small Yaw servo pos`、
+  `Big/Small Yaw est pos`、`Big/Small Yaw travel (s)`。
+  （带侧别前缀，两实例可同时观察，不再互相覆盖。）
 
 ---
 
@@ -474,42 +528,62 @@ onTarget = onTargetCount >= onTargetFrames;
 
 OpMode：`TurretPanCalibration`（[文件](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/OpModes/TurretPanCalibration.java)）
 
-`@Config @TeleOp(name="TurretPanCalibration", group="Tests")`，直接取硬件 `Servo yawBig/yawSmall` 与
-`Potentiometer encoderBig/encoderSmall`（与 `YawController` 使用同一电压标定与 `encoderAlpha`），
+`@Config @TeleOp(name="TurretPanCalibration", group="Tests")`，直接取硬件 `Servo yawBig/yawSmall`，
 不实例化完整 `Turret`（避免飞轮/扳机干扰）。
+
+**模式一：舵机位置标定**（`measureTravelTime = false`）
 
 - Dashboard 参数：`bigTestPos`、`smallTestPos`（0..1，每帧写入对应舵机）；也可用 gamepad1 摇杆 X 微调
   这两个值并回写静态字段；
-- 遥测：每侧舵机位置、电位器电压、电位器角度 (rad/deg)、按当前 `YawController` 静态参数换算的实测 yaw (deg)，
-  以及按当前参数把测试位置换算出的期望 yaw (deg)。
+- 遥测：每侧舵机位置、按当前 `YawController` 静态参数换算的期望 yaw (deg)、
+  行程时间估计器给出的估计位置与估计 yaw (deg)、本侧 `T_full`。
 
 标定步骤（同时写入类 Javadoc）：
 
-1. **零位**：小幅摆动找到 yaw = 0（炮台朝车头）的舵机位置 → 填 `bigServoZeroPos` / `smallServoZeroPos`，
-   读该处电位器角 → 填 `bigEncoderZeroRad` / `smallEncoderZeroRad`；
-2. **传动比与方向**：给一侧舵机一个已知位置增量（如 0.25），读电位器角度变化，求
-   `servoRadPerPos`（实际转角 ÷ 位置增量）与 `encoderRadPerYaw`（电位器转角 ÷ 实际转角），
-   方向不对则取负 `servoRadPerPos` 或改 `encoderDir`；
+1. **零位**：小幅摆动找到 yaw = 0（炮台朝车头）的舵机位置 → 填 `bigServoZeroPos` / `smallServoZeroPos`；
+   当前机械实测：**舵机 0.5 处为炮台 0°**；
+2. **传动比与方向**：给一侧舵机一个已知位置增量（如 0.25），读实际转角，求
+   `servoRadPerPos`（实际转角 ÷ 位置增量），方向不对则取负；
+   当前机械实测：**舵机 0→1 时炮台 +67.5°→−67.5°（135°）**，
+   故 `servoRadPerPos = −3π/4`、`yawRange = 3π/8`；
 3. **安全限位**：设定 `servoMinPos` / `servoMaxPos` 为机械安全区间，在 Dashboard 改参实时核对遥测角度。
 4. **俯仰/扳机舵机行程**：扫俯仰舵机全行程记录 `pitchMin` / `pitchMax`；扫扳机舵机记录
    `triggerOnPos` / `triggerOffPos`（完全释放与完全挡住两端）。
 
 > 旧电机 PID 标定类 `TurretTickTest` / `TurretYawTest` / `TickPerRadCalibration` 已随单电机方案删除。舵机**没有位置反馈**，俯仰/扳机仍靠目视 + 试射确认。
 
-### 第 2 步：平转闭环验收 —— `YawController` 静态参数
+**模式二：满行程时间测量**（`measureTravelTime = true`）
+
+无反馈方案的核心标定量——**舵机转全行程（0→1）所需时间**：
+
+1. 用一操十字键左右选择要测的一侧（Big / Small），另一侧舵机保持零位不动；
+2. 按 **A**：下发位置到行程一端并**开始计时**（两端交替：先 0.0 后 1.0）；
+3. 炮台转到头后按 **B**：**停止计时**，记录本方向耗时；
+4. 按 **X**：把已记录各方向的**最小值**写入本侧 `bigFullTravelTime` / `smallFullTravelTime`
+   （本次会话立即生效），并提示抄回 Dashboard 以便下次 Init 保留；
+5. **至少做 3 个来回循环**，取最小值。
+
+> 为什么取最小值：操作手按键有 ~0.2~0.3 s 反应时间，会让测得时间**偏长**；
+> 时间偏长 ⇒ 估计偏慢 ⇒ 到位判得偏晚 ⇒ **偏安全**。取最小值可减小该偏差，
+> 再叠加 `travelTimeScale = 0.85` 的保守系数作为第二重保险。
+>
+> 建议在**接近比赛的低电量**条件下复测一遍（电池电压影响舵机速度）。
+
+### 第 2 步：平转验收 —— `YawController` 静态参数
 
 `YawController` 不再有 PID 整定项，只需在 Dashboard / 静态默认值里核对：
 
-- `yawRange`：平转目标钳制范围（默认 π/2，即 ±90°）；
+- `yawRange`：平转目标钳制范围（默认 3π/8，即 ±67.5°）；
+- `bigFullTravelTime` / `smallFullTravelTime`：本侧舵机转全行程所需时间（秒），**必须实机实测**；
+- `travelTimeScale`：保守系数（默认 0.85），越小估计越慢、到位判得越晚；
 - `targetDeadbandRad`：目标死区（默认 0.005 rad），抑制舵机逐帧微抖；
 - `onTargetToleranceRad`：到位容差（默认 0.03 rad ≈ 1.7°）；
-- `onTargetFrames`：连续满足容差的帧数（默认 3）；
-- `encoderAlpha`：电位器内置 EMA 系数（默认 0.8）；
-- 约束 `|encoderRadPerYaw · yawRange| ≤ π`，否则电位器多圈卷绕产生歧义。
+- `onTargetFrames`：连续满足容差的帧数（默认 3）。
 
-用遥测 `Yaw target/current/error (deg)`、`Yaw on target`、`Yaw servo pos`、`Yaw encoder (deg)` 验证：
-目标阶跃后 `Yaw on target` 应稳定变 true，且不在 true/false 间长期抖动；若角度换算正确但总差固定偏置，
-重做第 1 步零位/方向标定。
+用遥测 `Big/Small Yaw target (deg)`、`Big/Small Yaw est (deg)`、`Big/Small Yaw error (deg)`、
+`Big/Small Yaw on target`、`Big/Small Yaw est pos` 验证：
+目标阶跃后 `Yaw est (deg)` 应单调趋近 `Yaw target (deg)`，`Yaw on target` 在其后才变 true，
+且不在 true/false 间长期抖动；若估计角与目标角差一个固定偏置，重做第 1 步零位标定。
 
 ### 第 3 步：手动联调 —— `TurretManualTest`
 
@@ -721,10 +795,13 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 
 | 字段 | 含义 |
 | --- | --- |
-| `Yaw target / current / error (deg)` | 平转目标 / 电位器实测 / 误差（`YawController` 输出，两实例键名相同） |
-| `Yaw on target` | 到位判据（连续 `onTargetFrames` 帧在容差内） |
-| `Yaw servo pos` | 本帧写入舵机的位置 [0,1] |
-| `Yaw encoder (deg)` | 电位器原始角度（deg） |
+| `Big/Small Yaw target (deg)` | 下发的平转目标角 |
+| `Big/Small Yaw est (deg)` | **估计**的实际角（按行程时间推算，非测量值） |
+| `Big/Small Yaw error (deg)` | 目标 − 估计 |
+| `Big/Small Yaw on target` | 到位判据（连续 `onTargetFrames` 帧在容差内） |
+| `Big/Small Yaw servo pos` | 本帧写入舵机的位置 [0,1]（指令值） |
+| `Big/Small Yaw est pos` | **估计**的实际舵机位置 [0,1] |
+| `Big/Small Yaw travel (s)` | 本侧满行程时间 `T_full` |
 | `Aim mode` | 操作手选择的瞄准模式（`TeleOpMainBase.AimMode`：BIG/SMALL/BOTH，只决定允许发射侧）；TeleOp 遥测中前缀为 `Auto aim mode` |
 | `<Big/Small> AutoYaw target (deg)` | 该炮台平分线自动平转目标 |
 | `<Big/Small> AutoYaw feasible` | 目标是否在 ±`yawRange` 内且解算有效 |
@@ -739,8 +816,8 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 > **`<设备名> speed target` 是"死区锁存后"的目标值，不是本帧解算值**：`Shooter.update` 只在变化超过 `speedDeadband` 时才刷新它。因此 `Auto speed`（解算）与 `<设备名> speed target`（实际下发）最多可永久相差一个死区（约 20 tick/s）。排查"目标转速与射程对不上"时以 `Auto speed` 为准。
 >
 > `Manual …` 行只在手动模式下出现；`Auto …` 段只在自动模式下出现（两者由同一个 `aimSource` 枚举 `NONE / AUTO / MANUAL` 互斥控制）。
-> `YawController.setTelemetry()` / `Shooter.setTelemetry()` 仍使用通用键名（两实例依次调用时后者覆盖前者）；
-> 需要区分两侧时以 `Auto fired` 等带 `Big `/`Small ` 前缀的炮台级键或分屏查看 Dashboard 为准（待优化项）。
+> `YawController.setTelemetry()` 的平转键已带 `Big `/`Small ` 前缀，两实例不再互相覆盖；
+> `Shooter.setTelemetry()` 仍使用通用键名（两实例依次调用时后者覆盖前者），需要区分两侧时用带前缀的炮台级键。
 
 ---
 
@@ -750,10 +827,12 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | --- | --- | --- |
 | 按住 A 但扳机不动 | `isReady()` 恒假：`targetSpeed == 0`（模型未标定或 `speedMax` 为 0）；飞轮 `isSettled()` 不成立；`pitchSettleTime` 被逐帧重置 | 先看遥测 `Auto ... speed`；检查 6 个模型是否都已标定；调 `speedDeadband` / 飞轮参数 |
 | 扳机一开一合、球被卡住 | `fireHoldTime` 小于舵机行程；俯仰目标量化步长太小导致逐帧跳变 | 加大 `fireHoldTime`（≥ 舵机动作时间）、`pitchQuantStep` |
-| 炮台朝反方向转 / 越转越偏 | `servoRadPerPos` 或 `bigEncoderDir` / `smallEncoderDir` 符号错 | 在 `TurretPanCalibration` 中核对方向后改符号 |
-| 目标角正确但机械停歪 | 舵机零位 / 电位器零位 / 传动比标定错（`servoZeroPos`、`servoRadPerPos`、`encoderZeroRad`、`encoderRadPerYaw`） | 重做第 1 步 |
+| 炮台朝反方向转 / 越转越偏 | `servoRadPerPos` 符号错 | 在 `TurretPanCalibration` 中核对方向后改符号 |
+| 目标角正确但机械停歪 | 舵机零位 / 传动比标定错（`servoZeroPos`、`servoRadPerPos`） | 重做第 1 步 |
 | 舵机顶到机械限位 / 角度超出 [0,1] | `servoMinPos` / `servoMaxPos` 未按机械行程设置 | 收紧限位区间，核对遥测 `Yaw servo pos` |
-| 炮台"偏着"却判到位并自动发射 | `onTargetToleranceRad` 过大，或电位器换算方向/传动比错导致实测角失真 | 看 `Yaw current/error (deg)`；容差不要超过 0.03 rad |
+| 炮台"偏着"却判到位并自动发射 | **无位置反馈方案的固有局限**：估计器不测量真实位置，舵机卡死或被推偏无法察觉 | 调低 `travelTimeScale`（更保守）、加大 `onTargetFrames`；赛前复核 `T_full`；必要时人工目视确认 |
+| 到位判得太早（炮台还在转就开火） | `bigFullTravelTime` / `smallFullTravelTime` 偏小，或 `travelTimeScale` 偏大 | 用 `TurretPanCalibration` 重新实测 `T_full`（多轮取最小），并调低 `travelTimeScale` |
+| 到位判得太晚（迟迟不开火） | `T_full` 偏大（如低电量下测得） | 重新实测 `T_full`（建议接近比赛电量），或调高 `travelTimeScale`（勿超过 1.0） |
 | 近/远距离总是差一点 | `RelPosBig/Small` 未标定；M1/M2/M4/M5 系数或 M3/M6 标定点未回归 | 做第 4、5 步 |
 | 电池电压低时飞轮不到位 | 电压归一化限幅 `vScaleMin` 太严或 `kff` 偏小 | 查 `telemetryDetailed` 的 duty 分解，必要时放宽 `vScaleMin` |
 | 自动/手动切换瞬间炮台猛转 | 手动状态未重新初始化（代码已处理：`manualInitialized = false`） | 若仍出现，检查是否绕过 `Turret` 直接调 `YawController` |
@@ -774,10 +853,11 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | --- | --- | --- | --- |
 | 1 | 球门选择曾有两套相反规则：`RobotPosition` 的 `MIDDLE` 取上次抬升侧的**相反侧**，`AutoAimAction` 的 `MIDDLE` **保持上次锁定侧** | `RobotPosition.java`、`AutoAimAction.java:153-168` | **已修**：`RobotPosition` 统一为"抬升侧=同侧，`MIDDLE`/无读数保持上次选择（含 GP2.LT/RT 手动输入），本帧非 MIDDLE 观测优先"。`AutoAimAction` 仍是独立实现（自动阶段尚未接入 `Turret`，故当前不冲突）；待办：`AutoAimAction` 改为直接读 `RobotPosition.getGoalPose()` |
 | 2 | `AutoAimAction` 的超时与成功都 `return false`，只有遥测 `AutoAim=Timeout` 能区分 | `AutoAimAction.java:135-137,171-180` | 用 `SequentialAction` / `ActionRunner` 无法做"对齐成功才允许发射"的门控 |
-| 3 | 平转 SVA 前馈取 setpoint 差分 | `PIDSVAController.java:116-134` | **已随双舵机改造废止**：`YawController` 改为舵机位置直写 + 电位器到位判定，不再使用 PIDSVA；`targetDeadbandRad` 仍保留用于抑制舵机逐帧微抖 |
-| 4 | `autoYawFeasible` 分支需 `|平分角| > yawRange` 才触发；默认 `yawRange = π/2` 后可正常触发（目标超 ±90° 即判不可行） | `Turret.java` | 默认行程 ±90° 下该安全通路仍生效（超限判不可行、保持上一目标、不发射）；目标由 `AimGeometry.bisectorToGoalYaw` 计算 |
+| 3 | 平转 SVA 前馈取 setpoint 差分 | `PIDSVAController.java:116-134` | **已随双舵机改造废止**：`YawController` 改为舵机位置直写 + 行程时间开环位置估计，不再使用 PIDSVA；`targetDeadbandRad` 仍保留用于抑制舵机逐帧微抖 |
+| 4 | `autoYawFeasible` 分支需 `|平分角| > yawRange` 才触发；默认 `yawRange = 3π/8` 后可正常触发（目标超 ±67.5° 即判不可行） | `Turret.java` | 默认行程 ±67.5° 下该安全通路仍生效（超限判不可行、保持上一目标、不发射）；目标由 `AimGeometry.bisectorToGoalYaw` 计算 |
 | 5 | 自动模式每帧对扳机写两次（先 `update(..., false)`，后 `setTrigger(true)`） | `Shooter.updateMechanisms` + `Turret.update` 末尾统一写一次 | **已修**：机构更新与扳机分离，每帧只写一次；末次生效语义不变 |
-| 6 | `Turret.measuredYaw()` 直接读电机编码器，绕过"硬件只在 update 内采样"的约定 | `YawController.getMeasuredYaw()` | **已适配双舵机**：`getMeasuredYaw()` 采样 `Potentiometer` 后按 `encoderDir/(encoderRadPerYaw)` 换算，`getEncoderAngle()` 提供原始电位器角度（用于就地零位） |
+| 6 | `Turret` 手动模式首帧需要"当前角"来防止猛转 | `Turret.commandedYaw()` → `YawController.getTargetYaw()` | **已适配去电位器改造**：改用**指令角**（最近一次下发的目标）。舵机是位置控制，指令位置即当前保持位置 → 炮台继续朝原目标走，不会中途反向（用估计角会导致平转途中切手动时反向回摆） |
+| 10 | 平转**无位置反馈**，"到位"只是"按行程时间推算应该已转到位" | `YawController`（`YawTravelEstimator`） | **固有局限**：舵机卡死 / 被外力推偏无法察觉，可能带着偏差开火。缓解：保守系数 `travelTimeScale`（默认 0.85）使判据偏晚、`onTargetFrames` 去抖、启动时按**最坏情况基准**（假定在最远端）建立、赛前用 `TurretPanCalibration` 复核 `T_full` |
 | 7 | `Vector2D.normalizeAngle` 用 while 循环逐次 ±2π，末尾还有一次 `fromPolar(...).getRadian()` 冗余往返 | `Vector2D.java:178-190` | 当前所有调用点输入有界，暂不触发；若把未限幅的积分量传进来，极小概率长时间空转 |
 | 8 | ~~`getMinPitch()` / `getMaxPitch()` 依赖档位表按 `pitchPos` 升序，无校验~~ | `Shooter.java`（`getMinPitch` / `getMaxPitch` / `clampPitch`） | **已修（2026-11）**：取全表最小/最大值，不再依赖顺序；`pitchPos` 统一钳进 `[pitchMin, pitchMax]`（机械行程 0~1），越界填错不再下发到舵机 |
 | 9 | TeleOp 球门有三条入口：MT1 非 MIDDLE 观测、GP2.LT/RT 手动设置、GP1.LT/RT 车头独立选门 | `RobotPosition.java`、`TeleOpMainBase.java` | 前两者写入同一个共享球门（MT1 本帧观测优先，否则保持含手动输入）；**双人模式**下 GP1 只在按住扳机时改车头目标、不写回共享球门，故车头/炮口可暂时指向不同门（有意设计）；**单人模式**下 GP1.LT/RT 同时写共享球门并同步车头（见 §10.3） |
@@ -790,7 +870,24 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 - `AutoAimPrompt.md`：补 `speedDeadband`、`pitchQuantStep` 的必要性、模型未标定的后果、α↔pos 插值表顺序契约。
 - `TurretTestPrompt.md`：`TurretManualTest` 的仰角改为 Dashboard 设置（与代码一致），补 右 trigger = intake。
 
-### 2026-12 双舵机双电位器独立平转改造（当前版本）
+### 2026-12 炮台平转去电位器：舵机行程时间开环位置估计（当前版本）
+
+| 类型 | 变更 | 实现 | 涉及文件 |
+| --- | --- | --- | --- |
+| 重构 | 平转由「舵机位置直写 + 电位器反馈」改为「舵机位置直写 + **行程时间开环位置估计**」（电位器装不上） | 新增纯逻辑类 `YawTravelEstimator`：按 `step = dt · scale / fullTravelTime` 线性推进估计舵机位置，剩余距离 ≤ step 时吸附到目标；`YawController` 用它换算估计角并做连续帧到位判定 | `YawTravelEstimator.java`、`YawController.java` |
+| 参数 | 新增 `bigFullTravelTime` / `smallFullTravelTime`（本侧舵机转全行程 0→1 所需时间，秒）、`travelTimeScale`（保守系数，默认 0.85）；删除电位器相关的 9 个 `@Config` 字段与 `ENCODER_BIG/ENCODER_SMALL` 设备名 | 满行程时间由 `TurretPanCalibration` 新增的「满行程时间测量」模式**人工计时**实测（多轮取最小值） | `YawController.java`、`TurretPanCalibration.java` |
+| 变更 | 「就地零位」语义由"读电位器绝对角写 `encoderZeroRad`"改为"把**估计**舵机位置写 `servoZeroPos`" | 四处 `zeroTurretHere()` 统一改写 | `TeleOpRedCalibrated`、`TeleOpBlueCalibrated`、`AimModelCalibrationTuner`、`AimModelCalibrationTunerSimple` |
+| 变更 | `getMeasuredYaw()` / `getEncoderAngle()` 删除；新增 `getEstimatedYaw()` / `getEstimatedServoPos()`；`getCurrentYaw()` 改为返回**估计**角 | `Turret` 手动模式首帧改用**指令角** `getTargetYaw()`（舵机位置控制，指令位置即当前保持位置 → 不会中途反向） | `YawController.java`、`Turret.java` |
+| 变更 | 启动同步：起始朝向未知时按**最坏情况基准**建立估计（假定舵机停在离目标最远的一端），必须走完一整段行程才可能判到位 | `YawController.update()` 首次调用时初始化；`stop()` 作废该同步 | `YawController.java` |
+| 遥测 | 平转键加 `Big `/`Small ` 前缀并改名（`Yaw est (deg)` / `Yaw est pos` / `Yaw travel (s)`），删除 `Yaw encoder (deg)`；两实例不再互相覆盖 | `YawController.setTelemetry()` | `YawController.java` |
+| 测试 | 新增 `YawTravelEstimator` 单元测试（7 个用例）；`TurretPanCalibration` 新增行程时间测量模式 | 见 §9 第 1 步 | `YawTravelEstimatorTest.java`、`TurretPanCalibration.java` |
+| 清理 | 删除 `OpModes/PotentiometerTest.java`（唯一使用者消失）；`Processors/Sensors/Potentiometer.java` **保留**作为通用工具（将来加装可直接复用） | — | `PotentiometerTest.java` |
+
+> ⚠️ 本改造的**固有局限**：平转不再有任何位置校验能力，详见 §7.2 的"已知局限"与 §13 第 10 条。
+> 舵机侧参数（`servoZeroPos` / `servoRadPerPos` / `servoMinPos/MaxPos` / `yawRange`）**全部保留**，
+> 只作废了电位器侧的四组参数。
+
+### 2026-12 双舵机双电位器独立平转改造（已被去电位器改造取代）
 
 | 类型 | 变更 | 实现 | 涉及文件 |
 | --- | --- | --- | --- |
@@ -799,7 +896,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | 功能 | 每个炮台独立瞄准：指向“本炮台位置 → 球门两端点”两条方向角的平分线；端点方向夹角约 180°（单位向量和退化）时取垂直于球门线段、指向场地中心 `(0,0)` 所在半侧的方向 | `AimGeometry.bisectorToGoalYaw` | `AimGeometry.java`、`Turret.java` |
 | 移除 | 废弃 `Turret.AimMode` 组合模式、`toeInDeg` 内收差角、`maxShooterYawSpread`、BOTH 双束可行判定、`FireReady`、`isBigFiring/isSmallFiring` | `TeleOpMainBase.AimMode (BIG/SMALL/BOTH)` 仅决定允许发射侧（`allowedBig = mode != SMALL`，`allowedSmall = mode != BIG`） | `Turret.java`、`TeleOpMainBase.java` |
 | 变更 | 自动 Actions 构造改为接收 `(…, turretBig, turretSmall, …)`；自动阶段大球仅预载 `update(false, preload, false)`、小球负责发射 `update(allowFire && triggerEnabled, preload, false)` | `AutoAimAction`、`AutoTurretAimShootWithChassisAction`、`LiftedSideAimShootAction`、`AutoCycleAction`、`ContinuousRouteAction`、`GoToShootAreaAction`、`ApproachPreloadAction`、`FlywheelPreload` | 两套 `AutoActions/`、`utility/` |
-| 测试 | 新增 `TurretPanCalibration`（舵机位置 + 电位器角度标定）；删除旧电机标定类 `TurretTickTest` / `TurretYawTest` / `TickPerRadCalibration` | 见 §9 第 1 步 | `OpModes/TurretPanCalibration.java` |
+| 测试 | 新增 `TurretPanCalibration`（舵机位置 + 电位器角度标定）；删除旧电机标定类 `TurretTickTest` / `TurretYawTest` / `TickPerRadCalibration` | 见 §9 第 1 步（电位器部分已被去电位器改造删除） | `OpModes/TurretPanCalibration.java` |
 | 输入 | `RobotPosition` 位姿与球门仍由每帧 `update()` 提供；本章前半部分关于 `toeInDeg` / 双束判定的描述已失效，以本节为准 | 见 §3.0 / §3.6 / §7 | 本文件 |
 
 > 本改造使上一节「炮台固定内收差角（双球远距离瞄准）」的 `toeInDeg` / 双束判定逻辑废止（`AimGeometry` 中纯函数保留）。

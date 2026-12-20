@@ -154,13 +154,11 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
 
     /**
      * 把两个炮台当前物理位置分别定义为 yaw = 0（就地零位标定）：
-     * 以当前电位器角度作为各自的 {@code encoderZeroRad}。
+     * 以当前**估计**舵机位置作为各自的零位基准（舵机与炮台完全耦合，位置绝对）。
      */
     private void zeroTurretHere() {
-        turretBig.yawController.getMeasuredYaw();
-        turretSmall.yawController.getMeasuredYaw();
-        YawController.bigEncoderZeroRad = turretBig.yawController.getEncoderAngle();
-        YawController.smallEncoderZeroRad = turretSmall.yawController.getEncoderAngle();
+        YawController.bigServoZeroPos = turretBig.yawController.getEstimatedServoPos();
+        YawController.smallServoZeroPos = turretSmall.yawController.getEstimatedServoPos();
     }
 
     /** 校准界面遥测。{@code elapsedMs < 0} 表示尚未开始采样。 */
