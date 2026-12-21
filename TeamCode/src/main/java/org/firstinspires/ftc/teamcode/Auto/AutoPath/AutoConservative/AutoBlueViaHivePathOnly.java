@@ -8,10 +8,10 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.ParkInZoneAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.ParkInZoneAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToShootAreaAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToStopPose;
-import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToUnvisitedEatPointViaHiveAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.GoToUnvisitedEatPointViaHiveAction;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Parameter.AutoParams;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;

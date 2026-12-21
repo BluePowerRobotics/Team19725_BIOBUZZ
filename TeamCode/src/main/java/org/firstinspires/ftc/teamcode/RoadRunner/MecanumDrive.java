@@ -80,13 +80,13 @@ public final class MecanumDrive {
         // 驱动模型参数
         //TODO:再测一遍
         public double inPerTick = 0.001999;
-        public double lateralInPerTick = inPerTick;
-        public double trackWidthTicks = 5769.302607716144;
+        public double lateralInPerTick = 0.0012629674275388774;
+        public double trackWidthTicks =  6440.310249246698;
 
         // 电机前馈参数（tick 单位）
         //TODO:再测一遍
-        public double kS = 1.1492249729462065;
-        public double kV = 0.0003562855020852027;
+        public double kS = 1.5149409851307643;
+        public double kV = 0.00024889793643551863;
         public double kA = 0.00007;
 
         // 路径规划参数（英寸单位）
@@ -417,7 +417,7 @@ public final class MecanumDrive {
         // 标准配置：左侧 FORWARD，右侧 REVERSE
         // 如果 X 前进时偏向某一侧，优先用 MecanumMotorDirectionDebugger 排查
         // 哪个电机方向反了，对应改为 REVERSE/FORWARD
-        leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
+        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -464,10 +464,11 @@ public final class MecanumDrive {
         rightBack = hardwareMap.get(DcMotorEx.class, "bR");
         rightFront = hardwareMap.get(DcMotorEx.class, "fR");
         // 显式设置所有电机方向，确保运动学模型与物理方向一致
-        // 标准配置：左侧 FORWARD，右侧 REVERSE
+        // 标准配置：左侧 FORWARD，右侧 REVERSE；fL 实测反向，故为 REVERSE
+        // 注意：本类有两个构造函数，电机方向两处必须保持一致
         // 如果 X 前进时偏向某一侧，优先用 MecanumMotorDirectionDebugger 排查
         // 哪个电机方向反了，对应改为 REVERSE/FORWARD
-        leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
+        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -922,6 +923,37 @@ public final class MecanumDrive {
                 beginPose, beginEndVel,
                 defaultTurnConstraints,
                 defaultVelConstraint, defaultAccelConstraint
+        );
+    }
+
+    /**
+     * 创建轨迹动作构建器，指定自定义最大轮速（覆盖 {@link PARAMS#maxWheelVel}）。
+     *
+     * <p>用于「长路径 / 短路径」使用不同速度上限的场景：只替换平移速度约束，
+     * 角速度与加速度约束仍沿用默认值。
+     *
+     * @param beginPose   起始位姿
+     * @param beginEndVel 轨迹首尾速度 (in/s)
+     * @param maxWheelVel 本轨迹的轮速上限 (in/s)
+     * @return 轨迹动作构建器
+     */
+    public TrajectoryActionBuilder actionBuilder(Pose2d beginPose, double beginEndVel, double maxWheelVel) {
+        VelConstraint velConstraint = new MinVelConstraint(Arrays.asList(
+                kinematics.new WheelVelConstraint(maxWheelVel),
+                new AngularVelConstraint(PARAMS.maxAngVel)
+        ));
+        return new TrajectoryActionBuilder(
+                TurnAction::new,
+                FollowTrajectoryAction::new,
+                new TrajectoryBuilderParams(
+                        1e-6,
+                        new ProfileParams(
+                                0.25, 0.1, 1e-2
+                        )
+                ),
+                beginPose, beginEndVel,
+                defaultTurnConstraints,
+                velConstraint, defaultAccelConstraint
         );
     }
 }

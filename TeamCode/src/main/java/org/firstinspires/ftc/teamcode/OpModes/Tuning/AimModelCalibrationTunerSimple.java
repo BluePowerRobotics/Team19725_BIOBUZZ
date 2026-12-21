@@ -738,16 +738,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     /**
      * 把两个炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 新方式：以电位器角度为基准，直接令 {@code bigEncoderZeroRad / smallEncoderZeroRad}
-     * 等于当前电位器角度（先 {@code getMeasuredYaw()} 触发一次采样，再读 {@code getEncoderAngle()}）。
+     * 以当前**估计**舵机位置为基准，直接令 {@code bigServoZeroPos / smallServoZeroPos}
+     * 等于当前估计位置（舵机与炮台完全耦合，位置绝对）。
      */
     private void zeroTurretHere() {
-        YawController bigYc = turretBig.yawController;
-        bigYc.getMeasuredYaw();
-        YawController.bigEncoderZeroRad = bigYc.getEncoderAngle();
-        YawController smallYc = turretSmall.yawController;
-        smallYc.getMeasuredYaw();
-        YawController.smallEncoderZeroRad = smallYc.getEncoderAngle();
+        YawController.bigServoZeroPos = turretBig.yawController.getEstimatedServoPos();
+        YawController.smallServoZeroPos = turretSmall.yawController.getEstimatedServoPos();
     }
 
     private Pose2d calibrateViaVision() throws InterruptedException {

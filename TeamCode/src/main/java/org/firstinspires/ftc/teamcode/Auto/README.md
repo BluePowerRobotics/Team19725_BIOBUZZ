@@ -107,6 +107,7 @@ Auto/
 |---|---|
 | **取球点按铲尖** | 仅「移动到取球点」类 Action 用 `chassisHalfLengthIn + shovelDownExtraIn` 反推中心位姿；其余动作仍按 `chassisHalfLengthIn` |
 | **抬铲三时机** | 前往发射区域途中、到达发射位、两次循环结束（`PARKING`）；用 `Sweeper.raiseShovelIfNotUp()`，已抬起则不动 |
+| **集球器两台电机** | `Sweeper` 有 `intake`（进料辊）与 `transfer`（传球辊）两台电机：吸球 `setEat()` 与吐球 `setOutput()` 时**两台同时转**，发球 `setGiveBall()` 时**只转 transfer**（intake 停）。铲子左右舵机位置之和恒为 1（`SHOVEL_POS_SUM`），只标定左侧两档 |
 | **停靠炮台回正** | 停靠一旦调度（`parkScheduled`），主循环**每帧**调用 `turret.updateStow()`：yaw 朝车头（0 rad）、两炮压到 `Shooter.*_PARAMS.pitchMax`（机械行程最低）、飞轮停转、扳机关闭。`PARKING` 状态里再下发一次同样的姿态。**不能只发一帧**：平转是位置闭环，随后 `turret.stop()` 会把功率归零，yaw 会停在原处（只有舵机俯仰会保持） |
 | **默认去第二发射区域** | 不再按就近选点；行驶段仍可能因实时球门在路径三等分点改道（全功能版） |
 | **两轮循环** | 取球点 1 → 发射 → 取球点 2 → 发射 → 停靠；`round/cycleCount/cyclesDone` 计数 |
