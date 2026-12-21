@@ -28,7 +28,7 @@ import java.util.List;
  * <p>流程：
  * <ol>
  *   <li><b>视觉均值定初值</b>：开始后按 A，采集 {@link #CALIB_DURATION_MS} 毫秒内所有
- *       HIVE 解算成功且未被 EKF 拒绝 ({@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()})
+ *       HIVE 解算成功 ({@code isValid() && isHiveEstimated()})
  *       的 MT1 位姿并取均值
  *       (位置算术平均 / 朝向圆周平均)，作为初始位姿 (参照 FusionTestOpMode)，随后进入驾驶；</li>
  *   <li><b>手柄操作</b>：左摇杆平移 + 右摇杆旋转；X 切换有头/无头；
@@ -39,8 +39,7 @@ import java.util.List;
  * </ol>
  *
  * <p>注意：MT1 的 {@code getPose()} 只在 HIVE 解算成功时才未被污染，
- * 因此校准与可视化均以 {@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}
- * 作为可用判据（MIDDLE / 对侧 TAG 帧同样不可信）。
+ * 因此校准与可视化均以 {@code isValid() && isHiveEstimated()} 作为可用判据。
  */
 @Config
 @TeleOp(name = "ChassisTesterRed", group = "Test")
@@ -54,7 +53,7 @@ public class ChassisTesterRed extends LinearOpMode {
     /** 每帧 CSV 日志列（Pinpoint + 视觉 + EKF 指标），列序与 logRowValues 严格一致 */
     private static final String LOG_HEADER =
             "t,odom_x,odom_y,odom_theta,vx,vy,omega,"
-                    + "vision_x,vision_y,vision_theta,mt1_valid,hive_est,ekf_reject,mt1_usable,"
+                    + "vision_x,vision_y,vision_theta,mt1_valid,hive_est,mt1_usable,"
                     + "tag_count,hive_state,hive_angle_deg,pitch_err_deg,ambiguity,"
                     + "fused_x,fused_y,fused_theta,"
                     + "P_x,P_y,P_theta,R_x,R_y,R_theta,Q_x,Q_y,Q_theta,K_x,K_theta,"
@@ -134,8 +133,8 @@ public class ChassisTesterRed extends LinearOpMode {
             AdaptiveEKFLocalizer fusion = RobotPosition.getInstance().getFusionLocalizer();
             MT1Localizer mt1 = fusion.getMT1();
             Pose2d mt1Pose = mt1.getPose();
-            // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不参与融合，也不作可视化）
-            boolean mt1Usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（不再有 MIDDLE / 对侧 TAG 的拒绝门控）
+            boolean mt1Usable = mt1.isValid() && mt1.isHiveEstimated();
 
             // ---- 遥测：状态 / 位姿 ----
             telemetry.addData("Team", "RED");
@@ -166,8 +165,7 @@ public class ChassisTesterRed extends LinearOpMode {
             } else {
                 telemetry.addData("Vision pose", "n/a");
             }
-            telemetry.addData("Vision hive / EKF", "%s / %s",
-                    mt1.getHiveState(), mt1Usable ? "accepted" : "rejected");
+            telemetry.addData("Vision hive", "%s", mt1.getHiveState());
 
             // ---- EKF 自适应噪声 / 协方差 / 门控：区分「R 爆炸致 K≈0」与「马氏门控自锁」----
             double[] pDiag = fusion.getEKF().getCovarianceDiag();   // {var_x, var_y, var_theta}
@@ -194,7 +192,6 @@ public class ChassisTesterRed extends LinearOpMode {
                     mt1Usable ? mt1Pose.heading.toDouble() : Double.NaN,
                     mt1.isValid() ? 1 : 0,
                     mt1.isHiveEstimated() ? 1 : 0,
-                    mt1.isEkfUpdateRejected() ? 1 : 0,
                     mt1Usable ? 1 : 0,
                     mt1.getTagCount(),
                     mt1.getHiveState() != null ? mt1.getHiveState().ordinal() : -1,
@@ -230,7 +227,7 @@ public class ChassisTesterRed extends LinearOpMode {
             telemetry.addData("MT1.tagCount", mt1.getTagCount());
             telemetry.addData("MT1.tagIds", mt1.getTagIds());
             telemetry.addData("MT1.ambiguity (m)", "%.4f", mt1.getAmbiguity());
-            telemetry.addData("MT1.pose", mt1Usable ? formatPose(mt1Pose) : "n/a (hive rejected)");
+            telemetry.addData("MT1.pose", mt1Usable ? formatPose(mt1Pose) : "n/a (not solved)");
             telemetry.update();
 
             // ---- Dashboard 图形 ----
@@ -251,7 +248,7 @@ public class ChassisTesterRed extends LinearOpMode {
             packet.fieldOverlay().setStrokeWidth(2);
             Drawing.drawRobot(packet.fieldOverlay(), pose);
 
-            // 视觉位姿 (绿色 = MT1 原始解算)；与 EKF 门控同口径，MIDDLE / 对侧 TAG 帧不画
+            // 视觉位姿 (绿色 = MT1 原始解算)；仅在解算成功时绘制
             // （与 AimModelCalibrationTuner 同一画法：蓝/红=融合，绿=视觉）
             if (mt1Usable) {
                 packet.fieldOverlay().setStroke("#4CAF50");
@@ -294,15 +291,14 @@ public class ChassisTesterRed extends LinearOpMode {
             RobotPosition.getInstance().update();
 
             Pose2d pose = mt1.getPose();
-            // 仅「HIVE 解算成功且未被 EKF 拒绝」的帧可参与均值：失败帧 getPose() 会回退为受污染的
-            // 原始位姿；MIDDLE / 对侧 TAG 帧虽解算成功，但位姿方向不可信，同样剔除
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 仅「HIVE 解算成功」的帧可参与均值：失败帧 getPose() 会回退为受污染的原始位姿
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
 
             telemetry.addLine("=== Vision Calibration (MT1) ===");
             if (usable) {
                 telemetry.addData("Live pose", formatPose(pose));
             } else {
-                telemetry.addLine("No valid pose (need valid + hiveEstimated + not EKF-rejected)");
+                telemetry.addLine("No valid pose (need valid + hiveEstimated)");
             }
             telemetry.addData("Tag Count", mt1.getTagCount());
             telemetry.addData("Tag Ids", mt1.getTagIds());

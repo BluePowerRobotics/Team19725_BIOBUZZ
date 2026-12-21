@@ -20,7 +20,7 @@ import java.util.Locale;
  *
  * <p><b>启动校准（与 {@code AimModelCalibrationTuner} 相同的方法）</b>
  * <ol>
- *   <li>启动后底盘保持静止，可用 GP1 左摇杆 X 将炮台平转到机械正前方
+ *   <li>启动后底盘保持静止，可用 GP2 左摇杆 X（小球）/ 右摇杆 X（大球）将炮台平转到机械正前方
  *       （推右=顺时针，回中即停在当前角度）；</li>
  *   <li>按 A：把炮台<b>就地零位</b>（当前指向 = yaw 0），随后在采样窗口内保持炮台为 0；</li>
  *   <li>同一时刻采集 {@link #CALIB_DURATION_MS} 毫秒内所有 HIVE 有效的 MT1 位姿均值
@@ -65,7 +65,7 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
     // ==================== 启动校准 ====================
 
     /**
-     * 启动校准：GP1 左摇杆 X 手动平转炮台 → 按 A 同时做「炮台就地零位 + 视觉均值定位」。
+     * 启动校准：GP2 左/右摇杆 X 手动平转两炮台 → 按 A 同时做「炮台就地零位 + 视觉均值定位」。
      */
     @Override
     protected void onStartCalibration() throws InterruptedException {
@@ -73,7 +73,7 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
         boolean prevA = false;
 
         telemetry.addLine("=== Boot Calibration (vision pose + turret zero) ===");
-        telemetry.addLine("GP1 left stick X: rotate turret (release = stay)");
+        telemetry.addLine("GP2 LstickX: small turret | RstickX: big turret (release = stay)");
         telemetry.addLine("Press A: calibrate pose AND zero turret here");
         telemetry.update();
 
@@ -83,13 +83,15 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             chassis.update(0, 0, 0);
             RobotPosition.getInstance().update();
 
-            // 标定前：GP1 左摇杆 X 手动平转（推右→顺时针，回中即停在当前角度）
-            double yawRate = -gamepad1.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
-            turretBig.updateManual(yawRate, CALIB_PITCH, 0, false);
-            turretSmall.updateManual(yawRate, CALIB_PITCH, 0, false);
+            // 标定前：GP2 左摇杆 X → 小球、GP2 右摇杆 X → 大球，各自独立平转
+            // （推右→顺时针，回中即停在当前角度）
+            double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            turretBig.updateManual(yawRateBig, CALIB_PITCH, 0, false);
+            turretSmall.updateManual(yawRateSmall, CALIB_PITCH, 0, false);
 
-            // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不进均值）
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             addCalibrationTelemetry(mt1, usable, 0, -1);
 
             boolean a = gamepad1.a;
@@ -135,7 +137,7 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             RobotPosition.getInstance().update();
 
             long elapsed = System.currentTimeMillis() - startMs;
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             if (usable && elapsed < CALIB_DURATION_MS) {
                 samples.add(mt1.getPose());
             }

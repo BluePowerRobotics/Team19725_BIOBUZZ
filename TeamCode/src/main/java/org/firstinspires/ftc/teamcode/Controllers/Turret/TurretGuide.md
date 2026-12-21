@@ -591,7 +591,8 @@ OpMode：`TurretManualTest`
 
 | 手柄 | 功能 |
 | --- | --- |
-| GP2 左摇杆 X | 手动平转**目标角**（`targetYaw = −stickX × yawRange`，直接位置控制） |
+| GP2 左摇杆 X | 手动平转**小球目标角**（`targetYawSmall = −stickX × yawRange`，直接位置控制） |
+| GP2 右摇杆 X | 手动平转**大球目标角**（`targetYawBig = −stickX × yawRange`，直接位置控制） |
 | Dashboard | `targetPitchBig` / `targetPitchSmall` 设仰角 |
 | GP2 十字键 上/下 | 大球转速 ±`speedStep = 100` |
 | GP2 十字键 左/右 | 小球转速 ±`speedStep` |
@@ -600,7 +601,7 @@ OpMode：`TurretManualTest`
 
 检查项：摇杆打到限位时是否**停住而不是绕整圈**、`Fire ready big/small` 是否随转速到位变真、电池电压跌落时飞轮是否仍能到位。
 
-> 注：本 OpMode 直接下发**目标角**（`−stickX × yawRange`），不经过 `updateManual` 的速率积分与三模式，因此 `RELATIVE / ABSOLUTE / GOAL` 的验证要在 `TeleOpMainBase`（GP2 X 循环）里做。
+> 注：本 OpMode 直接下发**目标角**（`−stickX × yawRange`），不经过 `updateManual` 的速率积分与三模式，因此 `RELATIVE / ABSOLUTE / GOAL` 的验证要在 `TeleOpMainBase`（GP2 X 循环）里做。两个炮台各自独立：左摇杆 X 管小球、右摇杆 X 管大球。
 
 ### 第 4 步：射程-转速模型标定 —— `AimModelCalibrationTuner`
 
@@ -706,7 +707,8 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 | **A（按住）** | **发射键**（自动 / 手动都是它，需已武装）：自动模式 = 允许发射（松开即取消，扳机立即关闭）；手动模式 = 同时释放两个扳机。**切模式后必须先松开 A 再按下**（见下） |
 | RB（按住） | **仅自动模式**：强制释放大球与小球（无视就绪与平转，也不受武装限制）；被模式屏蔽的一侧（BIG 下的小球 / SMALL 下的大球）仍保持扳机关闭 |
 | LB（按下） | **仅自动模式**：循环瞄准模式 `BOTH → BIG → SMALL → BOTH`（默认 BOTH，见 §3.0） |
-| 左摇杆 X | 手动平转角速度（满偏 = ±120°/s，回中停在当前角度） |
+| 左摇杆 X | **小球**手动平转角速度（满偏 = ±120°/s，回中停在当前角度） |
+| 右摇杆 X | **大球**手动平转角速度（满偏 = ±120°/s，回中停在当前角度） |
 | 左摇杆 Y | 小球俯仰**速率**（`pitchRatePerSec = 0.8 行程/s`，回中即停在当前角度） |
 | 右摇杆 Y | 大球俯仰**速率**（同上） |
 | 十字键 上/下 | 大球目标转速 ±100 tick/s |
@@ -715,8 +717,8 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 自动模式对两个实例分别调用 `turretBig.update(autoFire && allowedBig, preload, forceRelease && allowedBig)` 与
 `turretSmall.update(autoFire && allowedSmall, preload, forceRelease && allowedSmall)`；
 `allowedBig = mode != SMALL`、`allowedSmall = mode != BIG`，`forceRelease` 来自 GP2.RB 且与瞄准模式取与。
-手动模式对两个实例分别调用 `updateManual(yawRate, pitchBig/pitchSmall, speedBig/speedSmall, triggerBig/triggerSmall)`，
-扳机来自 GP2.A。
+手动模式对两个实例分别调用 `updateManual(yawRateBig/yawRateSmall, pitchBig/pitchSmall, speedBig/speedSmall, triggerBig/triggerSmall)`，
+扳机来自 GP2.A；平转角速度**两个炮台独立**：GP2 左摇杆 X → 小球、右摇杆 X → 大球。
 
 **手动瞄准按住 Y 复制自动参数**：手动路径下按住 Y 时两个实例都改调 `turret.updateAutoAssist()`
 （= `updateAuto(allowFire=true, preload=true, forceRelease=false, triggerInhibit=true)`），
@@ -787,7 +789,7 @@ OpMode：[TeleOpMainBase](file:///F:/github/BIOBUZZ/TeamCode/src/main/java/org/f
 1. **待机/行进**：AUTO 模式、松开 A、**预载开**（Y）。炮台会预充转速、自动跟球门。
 2. **发射**：确认 `Fire ready big/small` 为真（或至少平转到位），**按住 A**；离开发射位立刻松开。
 3. **强制释放**只在"机构显示未就绪但确认可以打"的应急场景用，它**无视平转是否到位**，容易打偏。
-4. **手动微调**：X 切到 `GOAL` 模式，用左摇杆 X 打相对球门的小偏差，松杆即锁定；`RELATIVE` 适合固定车体相对朝向。
+4. **手动微调**：X 切到 `GOAL` 模式，用左摇杆 X（小球）/ 右摇杆 X（大球）打相对球门的小偏差，松杆即锁定；`RELATIVE` 适合固定车体相对朝向。
 5. **断定位**：A 重置位姿（车身必须放在约定位置）。定位失效时自动瞄准自动进入安全分支（炮口抬起、飞轮停转、不发射）。
 
 ---
