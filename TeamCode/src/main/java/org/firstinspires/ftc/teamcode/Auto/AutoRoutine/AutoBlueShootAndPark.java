@@ -31,7 +31,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>waitForStart 前按 <b>gamepad1.X</b> 关闭自动发射。
  */
-@Config
 @Autonomous(name = "AutoBlueShootAndPark", group = "AutoRoutine")
 public class AutoBlueShootAndPark extends LinearOpMode {
 

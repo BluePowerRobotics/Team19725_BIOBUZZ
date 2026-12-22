@@ -38,7 +38,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>本 Action 不判断底盘是否已对准——发射权完全交给 Turret 的就绪判据；
  * 只要炮台到位且机构就绪就会自动扣扳机，与底盘当前角度无关。
  */
-@Config
 public class AutoTurretAimShootWithChassisAction implements Action {
 
     /** 是否允许 Turret 扣扳机 */

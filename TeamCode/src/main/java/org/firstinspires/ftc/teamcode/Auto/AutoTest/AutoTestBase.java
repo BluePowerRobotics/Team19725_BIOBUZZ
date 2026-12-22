@@ -38,7 +38,7 @@ import org.firstinspires.ftc.teamcode.utility.DashboardFieldPublisher;
  *       轨迹照常执行，不会停车或重新规划。</li>
  * </ul>
  */
-@Config
+
 public abstract class AutoTestBase extends LinearOpMode {
 
     /**

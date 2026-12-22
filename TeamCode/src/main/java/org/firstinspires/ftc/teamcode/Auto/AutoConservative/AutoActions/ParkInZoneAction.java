@@ -41,7 +41,6 @@ import java.util.List;
  * <p><b>等待语义</b>：未到 T-3s 时保持电机停止并返回 {@code true}，
  * 因此既可作为队列最后一个元素提前入队，也可在 T-3s 时由 OpMode 直接投递。
  */
-@Config
 public class ParkInZoneAction implements Action {
 
     private static final String TAG = "ParkInZone";

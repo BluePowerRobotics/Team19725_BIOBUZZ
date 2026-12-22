@@ -12,7 +12,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>左环 + 交叉 + 右环，航向不变，考察小半径连续换向、左右对称性与交叉点重复精度。
  */
-@Config
 @Autonomous(name = "Test: FigureEight", group = "AutoTest")
 public class AutoTestFigureEight extends AutoTestBase {
 

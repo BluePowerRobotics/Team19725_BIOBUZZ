@@ -41,7 +41,6 @@ import java.util.List;
  *   <li>{@link GoToShootAreaAction#SECOND}（2）：固定去<b>第二发射区域</b>。</li>
  * </ul>
  */
-@Config
 public class ContinuousRouteAction implements Action {
 
     /** 第二段是否经 Hive 正下方（true=通过，false=绕开） */

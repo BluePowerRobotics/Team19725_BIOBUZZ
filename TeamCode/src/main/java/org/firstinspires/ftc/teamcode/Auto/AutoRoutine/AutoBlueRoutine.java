@@ -45,7 +45,6 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * （{@code EatPointTracker}）、就近发射区选择、行驶途中三等分点改道等自动规划功能；
  * 取球点 / 发射区域 / 停靠位姿全部为固定值。
  */
-@Config
 @Autonomous(name = "AutoBlueRoutine", group = "AutoRoutine")
 public class AutoBlueRoutine extends LinearOpMode {
 

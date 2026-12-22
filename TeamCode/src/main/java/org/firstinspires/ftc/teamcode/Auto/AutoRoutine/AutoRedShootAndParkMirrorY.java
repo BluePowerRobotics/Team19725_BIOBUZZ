@@ -28,7 +28,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>与 {@link AutoRedShootAndPark} 行为完全一致，唯一区别是起始位姿为
  * {@link HypParams#startPoseRedMirrorY}（(41.3, -55, π)，原起点 x 取反）。
  */
-@Config
 @Autonomous(name = "AutoRedShootAndParkMirrorY", group = "AutoRoutine")
 public class AutoRedShootAndParkMirrorY extends LinearOpMode {
 

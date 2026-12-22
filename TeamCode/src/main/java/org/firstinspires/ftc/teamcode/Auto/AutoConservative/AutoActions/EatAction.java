@@ -27,7 +27,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>典型用法：在 {@code GoToXxxEatPointAction} 到位后入队本 Action。
  */
-@Config
 public class EatAction implements Action {
 
     /** 吃球持续时长 (ms)：默认 2500（2.5 s），Dashboard 可调 */

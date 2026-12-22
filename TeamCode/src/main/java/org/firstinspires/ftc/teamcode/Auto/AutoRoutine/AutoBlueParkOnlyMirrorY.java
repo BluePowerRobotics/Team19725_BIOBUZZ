@@ -25,7 +25,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>与 {@link AutoBlueParkOnly} 行为一致，起点用 {@link HypParams#startPoseBlueMirrorY}
  * （(63.18, 12, π)），停靠用与之同侧的 {@link HypParams#StopPoseBlueMirrorY}（(39, 63.18, 0)）。
  */
-@Config
 @Autonomous(name = "AutoBlueParkOnlyMirrorY", group = "AutoRoutine")
 public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
 

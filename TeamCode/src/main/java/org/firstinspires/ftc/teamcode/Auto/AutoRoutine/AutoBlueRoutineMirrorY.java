@@ -42,7 +42,6 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *     → 前往固定停靠位姿
  * </pre>
  */
-@Config
 @Autonomous(name = "AutoBlueRoutineMirrorY", group = "AutoRoutine")
 public class AutoBlueRoutineMirrorY extends LinearOpMode {
 
