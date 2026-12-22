@@ -51,8 +51,8 @@ import java.util.List;
  *       A（按住） → 允许发射，同时持续刹车并停住底盘；RB → 强制释放两个扳机</li>
  *   <li>X（按下） → 循环手动平转模式 RELATIVE → ABSOLUTE → GOAL（仅手动瞄准生效）</li>
  *   <li>手动瞄准：左摇杆 Y → 小球仰角<b>速率</b>，右摇杆 Y → 大球仰角<b>速率</b>（回中即停在当前角度）；
- *       左摇杆 X → 平转角速度（回中停在当前角度）；十字键 上/下 → 大球转速步进，
- *       左/右 → 小球转速步进；A → 同时释放大球与小球扳机</li>
+ *       左摇杆 X → <b>小球</b>平转角速度，右摇杆 X → <b>大球</b>平转角速度（两个炮台独立转动，回中停在当前角度）；
+ *       十字键 上/下 → 大球转速步进，左/右 → 小球转速步进；A → 同时释放大球与小球扳机</li>
  * </ul>
  *
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
@@ -279,7 +279,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 }
                 chassis.stop(true);
                 MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-                if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+                if (mt1.isValid() && mt1.isHiveEstimated()) {
                     if (resetSamples.size() >= resetSampleLimit) {
                         resetSamples.remove(0);
                     }
@@ -533,8 +533,10 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 Shooter.BIG_PARAMS.pitchMin, Shooter.BIG_PARAMS.pitchMax);
         double pitchSmall = targetPitchSmall;
         double pitchBig = targetPitchBig;
-        // 推右（axis = +1）→ 顺时针，对应负角速度；摇杆回中即停在当前角度
-        double yawRate = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+        // 平转：左摇杆 X → 小球，右摇杆 X → 大球（与仰角的左右分配一致，两个炮台独立转动）。
+        // 推右（axis = +1）→ 顺时针，对应负角速度；摇杆回中即停在当前角度。
+        double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+        double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
 
         // ---- 十字键步进飞轮目标转速 ----
         int v = vertical.step(gamepad2.dpad_down, gamepad2.dpad_up, repeatPeriodMs);
@@ -543,8 +545,8 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         targetSpeedSmall = clamp(targetSpeedSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
         // ---- 扳机：按住释放（A 同时释放大球与小球，需已武装）----
-        boolean readyBig = turretBig.updateManual(yawRate, pitchBig, targetSpeedBig, fireKey);
-        boolean readySmall = turretSmall.updateManual(yawRate, pitchSmall, targetSpeedSmall, fireKey);
+        boolean readyBig = turretBig.updateManual(yawRateBig, pitchBig, targetSpeedBig, fireKey);
+        boolean readySmall = turretSmall.updateManual(yawRateSmall, pitchSmall, targetSpeedSmall, fireKey);
         return new boolean[]{readyBig, readySmall};
     }
 

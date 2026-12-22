@@ -13,12 +13,12 @@ import org.firstinspires.ftc.teamcode.utility.AimGeometry;
 import org.firstinspires.ftc.teamcode.utility.Vector2D;
 
 /**
- * 单侧炮台控制器：一个发射器 + 一个平转舵机 + 一个电位器。
+ * 单侧炮台控制器：一个发射器 + 一个平转舵机。
  *
  * <p><b>机械结构</b>：大球与小炮台为两个独立实例，分别由
  * {@link Side#BIG} / {@link Side#SMALL} 区分；每个实例各持有一个
  * {@link Shooter}（飞轮 + 俯仰舵机 + 扳机舵机）与一个 {@link YawController}
- * （平转舵机直写 + 电位器反馈）。
+ * （平转舵机直写 + 行程时间开环位置估计）。
  *
  * <p><b>自动瞄准</b>：每个炮台恒指向"该炮台位置 → 球门两端点"两条方向的角平分线
  * （两端点方向夹角 180° 时取垂直于球门线段、指向场地中心所在半侧的方向），射程取沿该
@@ -341,7 +341,8 @@ public class Turret {
         Pose2d goal = resolveGoal();
 
         if (!manualInitialized) {
-            rebaseManualAngle(measuredYaw(), pose, goal);
+            // 用指令角初始化：舵机位置控制，指令位置即当前保持位置 → 不会中途反向猛转
+            rebaseManualAngle(commandedYaw(), pose, goal);
             manualInitialized = true;
         }
 
@@ -413,8 +414,15 @@ public class Turret {
         return clampAngle(Vector2D.normalizeAngle(angle), range);
     }
 
-    private double measuredYaw() {
-        return yawController.getMeasuredYaw();
+    /**
+     * 当前平转的**指令角**（车体相对，rad），即最近一次下发给平转舵机的目标。
+     *
+     * <p>手动模式首帧用它初始化被维持量：舵机是位置控制，指令位置即舵机当前保持的位置，
+     * 因此"目标 = 指令角"意味着炮台**继续朝原目标走**而不会中途反向；
+     * 若改用按行程时间推算的估计角，平转途中切换手动会让炮台反向回摆。
+     */
+    private double commandedYaw() {
+        return yawController.getTargetYaw();
     }
 
     private static Pose2d poseOrNull() {

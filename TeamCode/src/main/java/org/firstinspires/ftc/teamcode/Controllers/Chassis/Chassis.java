@@ -22,6 +22,7 @@ todo：
    无头时，左摇杆前后控制沿场地的前后平移，左摇杆左右控制沿场地的左右平移，但始终指向球门。
  */
 //todo: 限制车的最大功率，只在电压足够且按下GP1.leftstick时解除
+//空转最大速：fL 2920 bL 2940 fR 2920 bR 3000
 @Config
 public class Chassis {
 

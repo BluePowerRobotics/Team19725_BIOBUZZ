@@ -315,11 +315,12 @@ public class AdaptiveEKFLocalizer implements Localizer {
         mt1.update();
         // isHiveEstimated() 为 false 表示该帧 HIVE 解算失败或被拒 (无标签 / 无解 / 取根超 CellUpAngle /
         // 姿态交叉校验不通过 / 枢轴高度未标定), 此时 mt1.getPose() 是未经修正的受污染位姿, 直接丢弃。
-        // isEkfUpdateRejected() 为 true 表示扫到了 HIVE 估算侧的对侧 TAG (两平面混合, 位姿会跳变):
-        // 同样跳过融合, 但 MT1 的 hive 倾角/状态观测仍正常向上透传。
+        // 中间态 (HIVE 状态为 MIDDLE) 或扫到对侧 TAG 的帧同样参与融合:
+        // 位姿跳变由本类的绝对新息门控负责剔除, 且这些帧在复位阶段很常见,
+        // 拒收会导致视觉校准采不到样本。
         lastGatePassed = false;
         lastBypassAccepted = false;
-        if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+        if (mt1.isValid() && mt1.isHiveEstimated()) {
             // 重捕获 R 斜坡：距上次「成功应用视觉更新」超过 REACQUIRE_GAP_SEC 时触发。
             // 启动/复位后 lastVisionTime = NaN：视为“无历史”，不进入重捕获窗口（走严格档），
             // 避免把操作手摆放位姿的首段视觉误当成漂移而放宽界限；之后的长期盲区照常触发宽档。
@@ -687,7 +688,7 @@ public class AdaptiveEKFLocalizer implements Localizer {
     public double getQBoostTheta() { return qBoostTheta; }
 
     /**
-     * @return 最近一帧马氏门控是否通过。仅当 guard 通过（有效 + HIVE + 非对侧 TAG）
+     * @return 最近一帧马氏门控是否通过。仅当 guard 通过（有效 + HIVE 解算成功）
      *         时才可能为 true；为 false 表示该帧视觉未进入 EKF 更新（被门控拒绝，或 guard 未通过）。
      */
     public boolean isLastGatePassed() { return lastGatePassed; }
