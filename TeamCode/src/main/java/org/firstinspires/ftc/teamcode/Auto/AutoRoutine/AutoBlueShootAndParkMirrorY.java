@@ -48,7 +48,7 @@ public class AutoBlueShootAndParkMirrorY extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝队起始位姿的 y 轴镜像：(41.3, 55, π) */
-    private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
+    private final Pose2d startPose = ShootAndParkMirrorYPathJsonData.START_POSE_BLUE;
     /** 蓝队 MirrorY 专用停靠位姿 */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 

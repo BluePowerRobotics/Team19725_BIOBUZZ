@@ -25,10 +25,10 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队 "推地球" 极简自动（MirrorY 起点）—— <b>原地发射 + 待机 + 最后 3s 按
+ * 红队 "推地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3s 按
  * pathShootAndPark-PushGroundBall.pp.json 路径停靠</b>。
  *
- * <p>起点：{@link HypParams#startPoseRedMirrorY}（(-63.18, -12, 0°)）；
+ * <p>起点：{@link PushGroundBallPathJsonData#START_POSE}（RR (63.18, -13, 180°)）；
  * 路径来源：{@link PushGroundBallPathJsonData#buildPathRed()}
  * （Pedro pathShootAndPark-PushGroundBall.pp.json → Road Runner 场坐标）。
  *
@@ -37,7 +37,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 如需精确 MirrorY 版本请在 Pedro Pathing 里单独绘制并再导一次。
  */
 @Config
-@Autonomous(name = "AutoRedShootAndParkMirrorY-PushGroundBall", group = "AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-PushGroundBall", group = "AutoRoutine")
 public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
@@ -55,7 +55,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队起始位姿的 y 轴镜像 */
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = PushGroundBallPathJsonData.START_POSE;
     /** 红队 MirrorY 专用停靠位姿（备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
@@ -80,7 +80,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
-        telemetry.addData("Start Pose (MirrorY)", startPose);
+        telemetry.addData("Start Pose (JSON)", startPose);
         telemetry.addData("Shoot Delay (ms)", SHOOT_DELAY_MS);
         telemetry.addData("Route", "idle -> shoot -> idle -> park (PushGroundBall JSON)");
         telemetry.update();
@@ -105,7 +105,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
 
             // 剩 3s → 按 pathShootAndPark-PushGroundBall.pp.json 路径停靠
-            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
+            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_LONG_MS) {
                 turretBig.stop();
                 turretSmall.stop();
                 sweeper.setStop();

@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.AutoRoutine_PathJsonData;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.Routine.AutoRoutine_PathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
@@ -210,7 +210,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
     /** 清空动作队列并沿 path1.pp.json 最后一段（line[4]）停靠（只执行一次）。 */
     private void startParking() {
         actionRunner.clear();
-        actionRunner.add(AutoRoutine_PathJsonData.buildPathParking());
+        actionRunner.add(AutoRoutine_PathJsonData.buildPathParkingSmart(TeamColor.RED));
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }

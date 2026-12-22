@@ -5,6 +5,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.Vector2d;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
@@ -31,7 +32,12 @@ import java.util.List;
  *
  * <p>每条路径从<b>当前位姿</b>出发构建，可与任何上游 Action 平滑拼接。
  */
-public final class ParkMirrorYPathJsonData {
+public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
+
+    /** JSON 设计起点：Pedro(62, 132.18031496, 90°) → RR(-60.18, -10, 180°) */
+    public static final Pose2d START_POSE = pedro(62, 132.18031496, 90);
+    /** 蓝方起点 = 红方起点中心对称 → RR(60.18, 10, 0°) */
+    public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
 
     /** 停靠路径轮速上限 (in/s)：line[0] 曲线 + line[1] 直线，走短路径档 */
     private static final double PARK_MAX_VEL = 47;
@@ -72,7 +78,7 @@ public final class ParkMirrorYPathJsonData {
      * （(-39, -63.18, π)）在数值上有 7 in / 90° 偏差。
      */
     public static Action buildPathRedMirrorY() {
-        return PathEngine.build(PARK_MAX_VEL, 0, segsMirrorY());
+        return run(PARK_MAX_VEL, segsMirrorY(), START_POSE);
     }
 
     /**
@@ -81,7 +87,7 @@ public final class ParkMirrorYPathJsonData {
      * <p>起点通常为 {@link HypParams#startPoseBlueMirrorY}，终点 RR (46, 63.16, 270°)。
      */
     public static Action buildPathBlueMirrorY() {
-        return PathEngine.build(PARK_MAX_VEL, 0, PathEngine.mirror(segsMirrorY()));
+        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()), START_POSE_BLUE);
     }
 
     /** 根据 TeamColor 一键派发。 */

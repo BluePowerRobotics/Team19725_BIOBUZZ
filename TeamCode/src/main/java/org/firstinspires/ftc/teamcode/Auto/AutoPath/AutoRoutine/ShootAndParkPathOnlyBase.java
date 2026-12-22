@@ -43,6 +43,15 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
     /** 遥测里显示的路线名 */
     protected abstract String routeName();
 
+    /**
+     * 停靠触发阈值（ms）。默认 {@link HypParams#PARK_TIME_THRESHOLD_MS}（3 s）；
+     * 停靠段较长的子类（PushGroundBall / TakeGroundBall）覆写为
+     * {@link HypParams#PARK_TIME_THRESHOLD_LONG_MS}（4 s）。
+     */
+    protected long parkThresholdMs() {
+        return HypParams.PARK_TIME_THRESHOLD_MS;
+    }
+
     /** 状态：IDLE 待机、PARKING 行驶中、STOP 结束 */
     private enum State { IDLE, PARKING, STOP }
 
@@ -85,7 +94,7 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
 
             // 剩 3 s → 调度整段 JSON 路径
-            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
+            if (!parkScheduled && remainingMs <= parkThresholdMs()) {
                 actionRunner.clear();
                 actionRunner.add(buildPath());
                 parkScheduled = true;

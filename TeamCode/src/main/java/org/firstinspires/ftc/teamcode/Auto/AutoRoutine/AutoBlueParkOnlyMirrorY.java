@@ -41,7 +41,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝队镜像起点 */
-    private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE_BLUE;
     /** 蓝队镜像停靠位姿（仅作备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 

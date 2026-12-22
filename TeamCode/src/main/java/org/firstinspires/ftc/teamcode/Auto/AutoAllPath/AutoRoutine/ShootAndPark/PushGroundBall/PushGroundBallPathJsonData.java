@@ -5,6 +5,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.Vector2d;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 import java.util.Arrays;
@@ -31,7 +32,12 @@ import java.util.List;
  * <p><b>蓝方</b>：由红方段列表经 {@link PathEngine#mirror(List)} 中心对称得到
  * （{@code (x,y) ↦ (-x,-y)}，{@code heading ↦ +180°}）。
  */
-public final class PushGroundBallPathJsonData {
+public final class PushGroundBallPathJsonData extends RoutinePathDataBase {
+
+    /** JSON 设计起点：Pedro(59, 8.81968504, 90°) → RR(63.18, -13, 180°) */
+    public static final Pose2d START_POSE = pedro(59, 8.81968504, 90);
+    /** 蓝方起点 = 红方起点中心对称 → RR(-63.18, 13, 0°) */
+    public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
 
     /** line[0] waitAfterMs = 2500；line[1] waitAfterMs = 0 */
     private static final double WAIT_2500_SEC = 2.5;
@@ -72,12 +78,12 @@ public final class PushGroundBallPathJsonData {
 
     /** 红方完整路径：line[0] + line[1]。 */
     public static Action buildPathRed() {
-        return PathEngine.build(MAX_VEL, 0, segs());
+        return run(MAX_VEL, segs(), START_POSE);
     }
 
     /** 蓝方完整路径（红方中心对称）。 */
     public static Action buildPathBlue() {
-        return PathEngine.build(MAX_VEL, 0, PathEngine.mirror(segs()));
+        return run(MAX_VEL, PathEngine.mirror(segs()), START_POSE_BLUE);
     }
 
     /** 根据 TeamColor 一键派发。 */

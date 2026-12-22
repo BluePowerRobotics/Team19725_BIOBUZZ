@@ -13,7 +13,7 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
  *
  * <p>路径 = 红方路径的中心对称版（PathEngine.mirror）。不发射、不驱动炮台与清扫。
  */
-@Autonomous(name = "AutoBlueShootAndParkMirrorY-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
+@Autonomous(name = "AutoBlueShootAndPark-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoBlueShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndParkPathOnlyBase {
 
     @Override
@@ -23,7 +23,7 @@ public class AutoBlueShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndP
 
     @Override
     protected Pose2d startPose() {
-        return HypParams.startPoseBlueMirrorY;
+        return PushGroundBallPathJsonData.START_POSE_BLUE;
     }
 
     @Override
@@ -35,5 +35,11 @@ public class AutoBlueShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndP
     @Override
     protected String routeName() {
         return "shoot-and-park push-ground-ball (blue, 4in sampled)";
+    }
+
+    /** 两段推球 + 停靠总长约 80 in，停靠段自身较长 → 用 4 s 阈值。 */
+    @Override
+    protected long parkThresholdMs() {
+        return org.firstinspires.ftc.teamcode.Parameter.HypParams.PARK_TIME_THRESHOLD_LONG_MS;
     }
 }

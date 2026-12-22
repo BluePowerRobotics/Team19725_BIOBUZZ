@@ -144,8 +144,40 @@ public final class PathEngine {
      * @param endWaitSec  链末停顿秒数（&lt;= 0 表示不停顿）
      * @param segs        路径段列表，按行驶顺序
      */
+    /** 起点吸附容差（in）：当前位姿与固定路径起点小于该距离时，改用固定起点。 */
+    public static double START_SNAP_TOLERANCE_IN = 1.0;
+
+    /**
+     * 把若干段渲染成一条连续 Action。
+     *
+     * @param maxWheelVel 本链轮速上限 (in/s)
+     * @param endWaitSec  链末停顿秒数（&lt;= 0 表示不停顿）
+     * @param segs        路径段列表，按行驶顺序
+     */
     public static Action build(double maxWheelVel, double endWaitSec, List<Seg> segs) {
-        Pose2d start = RobotPosition.getInstance().getPose2d();
+        return build(maxWheelVel, endWaitSec, segs, null);
+    }
+
+    /**
+     * 把若干段渲染成一条连续 Action，支持<b>固定起点吸附</b>。
+     *
+     * <p>正式程序开局会做视觉复位，{@code RobotPosition} 里的位姿即复位结果。若复位位姿与
+     * {@code fixedStart}（JSON 设计起点）的平面距离 &lt; {@link #START_SNAP_TOLERANCE_IN}，
+     * 认为定位噪声、<b>仍用固定起点</b>构建第一段；否则用复位后的实际位姿，避免路径与真实位置脱节。
+     *
+     * @param fixedStart 该路径的设计起点；{@code null} 表示不吸附、一律用当前位姿
+     */
+    public static Action build(double maxWheelVel, double endWaitSec, List<Seg> segs,
+                               Pose2d fixedStart) {
+        Pose2d current = RobotPosition.getInstance().getPose2d();
+        Pose2d start = current;
+        if (fixedStart != null) {
+            double dx = current.position.x - fixedStart.position.x;
+            double dy = current.position.y - fixedStart.position.y;
+            if (Math.hypot(dx, dy) < START_SNAP_TOLERANCE_IN) {
+                start = fixedStart;
+            }
+        }
         TrajectoryActionBuilder builder = RobotPosition.getInstance().getDrive()
                 .actionBuilder(start, 0.0, maxWheelVel);
         builder = mode() == Mode.SPLINE_HEADING_TYPED

@@ -5,6 +5,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.Vector2d;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 import java.util.Collections;
@@ -31,7 +32,12 @@ import java.util.List;
  * <p>起点一般在 {@code HypParams.startPoseRedMirrorY / startPoseBlueMirrorY}，
  * 本类的路径从<b>当前位姿</b>出发构建，可与「原地发射 → 等待」后的机器人位置平滑拼接。
  */
-public final class ShootAndParkMirrorYPathJsonData {
+public final class ShootAndParkMirrorYPathJsonData extends RoutinePathDataBase {
+
+    /** JSON 设计起点：Pedro(62, 132.18031496, 90°) → RR(-60.18, -10, 180°) */
+    public static final Pose2d START_POSE = pedro(62, 132.18031496, 90);
+    /** 蓝方起点 = 红方起点中心对称 → RR(60.18, 10, 0°) */
+    public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
 
     /** 停靠路径轮速上限 (in/s)：单段曲线，走短路径档 */
     private static final double PARK_MAX_VEL = 47;
@@ -60,12 +66,12 @@ public final class ShootAndParkMirrorYPathJsonData {
 
     /** 红方 MirrorY 单段停靠路径。 */
     public static Action buildPathRed() {
-        return PathEngine.build(PARK_MAX_VEL, 0, segsMirrorY());
+        return run(PARK_MAX_VEL, segsMirrorY(), START_POSE);
     }
 
     /** 蓝方 MirrorY 单段停靠路径（红方中心对称）。 */
     public static Action buildPathBlue() {
-        return PathEngine.build(PARK_MAX_VEL, 0, PathEngine.mirror(segsMirrorY()));
+        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()), START_POSE_BLUE);
     }
 
     /** 根据 TeamColor 一键派发。 */

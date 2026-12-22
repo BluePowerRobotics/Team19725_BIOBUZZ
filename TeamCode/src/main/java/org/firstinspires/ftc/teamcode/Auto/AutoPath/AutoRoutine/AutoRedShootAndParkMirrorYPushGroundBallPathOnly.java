@@ -14,7 +14,7 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
  * <p>路径 = pathShootAndPark-PushGroundBall.pp.json 两段（推球 + 停靠）。
  * 与完整版 {@code AutoRedShootAndParkMirrorYPushGroundBall} 一致，但不发射、不驱动炮台与清扫。
  */
-@Autonomous(name = "AutoRedShootAndParkMirrorY-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndParkPathOnlyBase {
 
     @Override
@@ -24,7 +24,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndPa
 
     @Override
     protected Pose2d startPose() {
-        return HypParams.startPoseRedMirrorY;
+        return PushGroundBallPathJsonData.START_POSE;
     }
 
     @Override
@@ -36,5 +36,11 @@ public class AutoRedShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndPa
     @Override
     protected String routeName() {
         return "shoot-and-park push-ground-ball (red, 4in sampled)";
+    }
+
+    /** 两段推球 + 停靠总长约 80 in，停靠段自身较长 → 用 4 s 阈值。 */
+    @Override
+    protected long parkThresholdMs() {
+        return org.firstinspires.ftc.teamcode.Parameter.HypParams.PARK_TIME_THRESHOLD_LONG_MS;
     }
 }

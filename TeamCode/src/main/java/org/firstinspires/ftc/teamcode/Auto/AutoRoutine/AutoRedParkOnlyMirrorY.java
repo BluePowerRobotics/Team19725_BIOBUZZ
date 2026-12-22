@@ -40,7 +40,7 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队镜像起点 */
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE;
     /** 红队镜像停靠位姿 */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 

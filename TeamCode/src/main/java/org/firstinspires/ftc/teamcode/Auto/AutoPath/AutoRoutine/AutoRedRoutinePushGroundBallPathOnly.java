@@ -178,7 +178,7 @@ public class AutoRedRoutinePushGroundBallPathOnly extends LinearOpMode {
 
     private void startParking() {
         actionRunner.clear();
-        actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPathParking());
+        actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPathParkingSmart(TeamColor.RED));
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }

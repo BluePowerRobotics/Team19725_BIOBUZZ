@@ -36,7 +36,7 @@ public class AutoBlueShootAndParkMirrorYPathOnly extends LinearOpMode {
     private Chassis chassis;
 
     private final TeamColor teamColor = TeamColor.BLUE;
-    private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
+    private final Pose2d startPose = ShootAndParkMirrorYPathJsonData.START_POSE_BLUE;
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
     private enum State { IDLE, PARKING, STOP }

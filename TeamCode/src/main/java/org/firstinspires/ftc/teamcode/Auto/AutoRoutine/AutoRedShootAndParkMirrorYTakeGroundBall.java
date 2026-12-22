@@ -25,10 +25,10 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队 "拿地球" 极简自动（MirrorY 起点）—— <b>原地发射 + 待机 + 最后 3s 按
+ * 红队 "拿地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3s 按
  * pathShootAndPark-TakeGroundBall.pp.json 三段路径（推球→发射点→停靠）</b>。
  *
- * <p>起点：{@link HypParams#startPoseRedMirrorY}（(-63.18, -12, 0°)）；
+ * <p>起点：{@link TakeGroundBallPathJsonData#START_POSE}（RR (63.18, -13, 180°)）；
  * 路径来源：{@link TakeGroundBallPathJsonData#buildPathRed()}
  * （Pedro pathShootAndPark-TakeGroundBall.pp.json → Road Runner 场坐标）。
  *
@@ -40,7 +40,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * </pre>
  */
 @Config
-@Autonomous(name = "AutoRedShootAndParkMirrorY-TakeGroundBall", group = "AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-TakeGroundBall", group = "AutoRoutine")
 public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
@@ -58,7 +58,7 @@ public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队起始位姿的 y 轴镜像 */
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = TakeGroundBallPathJsonData.START_POSE;
     /** 红队 MirrorY 专用停靠位姿（备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
@@ -83,7 +83,7 @@ public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
-        telemetry.addData("Start Pose (MirrorY)", startPose);
+        telemetry.addData("Start Pose (JSON)", startPose);
         telemetry.addData("Shoot Delay (ms)", SHOOT_DELAY_MS);
         telemetry.addData("Route", "idle -> shoot -> idle -> park (TakeGroundBall JSON)");
         telemetry.update();
@@ -108,7 +108,7 @@ public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
 
             // 剩 3s → 按 pathShootAndPark-TakeGroundBall.pp.json 三段路径行驶
-            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
+            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_LONG_MS) {
                 turretBig.stop();
                 turretSmall.stop();
                 sweeper.setStop();

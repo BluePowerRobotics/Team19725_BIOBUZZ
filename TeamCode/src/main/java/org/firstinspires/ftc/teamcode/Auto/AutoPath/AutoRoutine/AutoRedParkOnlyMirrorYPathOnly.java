@@ -29,7 +29,7 @@ public class AutoRedParkOnlyMirrorYPathOnly extends LinearOpMode {
     private Chassis chassis;
 
     private final TeamColor teamColor = TeamColor.RED;
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE;
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
     private enum State { IDLE, PARKING, STOP }
