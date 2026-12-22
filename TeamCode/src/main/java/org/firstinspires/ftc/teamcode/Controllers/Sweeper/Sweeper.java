@@ -110,6 +110,8 @@ public class Sweeper {
     private double cachedTransferVelocity = 0;
     /** 最近一次 update() 采到的 transfer 电流 (A) */
     private double cachedTransferCurrent = 0;
+    /** 最近一次计算出的球道计数方向（{@link BallCounter} 的 MODE_*） */
+    private int lastBallLaneMode = BallCounter.MODE_IDLE;
 
     /** intake 电机方向：0 = REVERSE，1 = FORWARD（接线反了改这里） */
     public static int ForR = 0;
@@ -206,8 +208,18 @@ public class Sweeper {
      * 不改变球道计数方向的显式指令（与旧版语义一致：负功率按出球处理）。
      */
     public void setTargetPower(double power) {
-        targetIntakePower = power;
-        targetTransferPower = power;
+        setRawPowers(power, power);
+    }
+
+    /**
+     * 手动直通两台电机的独立功率（负值即反向），用于分别人工驱动进料辊与传球辊。
+     *
+     * <p>计数方向按"实际下发的功率"判定：任一侧为负 → 出球；两侧为正 → 进球；
+     * 两侧都为 0 → 空闲。因此手动驱动同样会正确地增减球道计数。
+     */
+    public void setRawPowers(double intakePower, double transferPower) {
+        targetIntakePower = intakePower;
+        targetTransferPower = transferPower;
         eatCommand = false;
         giveCommand = false;
         outputCommand = false;
@@ -290,27 +302,35 @@ public class Sweeper {
      * 把本帧实际下发的电机指令折算成球道计数方向并写入 RobotPosition。
      *
      * <p>判定只用"真正下发"的指令，不看操作手按键：
-     * 反向功率（吐球）= {@link BallCounter#MODE_OUTPUT}（出球 -1）；
-     * 供球 = {@link BallCounter#MODE_OUTPUT}（球被推向炮台、离开球道，同样按出球 -1，
-     * 否则发射期间计数永远不动，只能靠扳机下降沿一次性清零）；
-     * 正向功率 + 吸球 = {@link BallCounter#MODE_INTAKE}（进球 +1）；
+     * 吐球 / 供球 = {@link BallCounter#MODE_OUTPUT}（出球 -1）；
+     * 吸球 = {@link BallCounter#MODE_INTAKE}（进球 +1）；
      * 停转 = {@link BallCounter#MODE_IDLE}（不改变方向，出球锁存逐帧衰减）。
      *
+     * <p>手动直通功率（{@link #setRawPowers}）按物理含义推断：
+     * 进料辊正转 = 球进球道 → 进球；传球辊单独正转 = 球推向炮台、离开球道 → 出球；
+     * 任一侧反转 = 球退回 → 出球。
+     *
      * <p>满球停吸时功率已归零，因此上报 IDLE 而不是 INTAKE，与实际硬件状态一致。
-     * 未初始化 RobotPosition 时静默跳过。
+     * 未初始化 RobotPosition 时静默跳过（但模式仍会算出，供独立 BallCounter 使用）。
      */
     private void publishBallLaneMode() {
+        int mode;
+        if (outputCommand || giveCommand) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else if (lastIntakePower < 0 || lastTransferPower < 0) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else if (eatCommand || lastIntakePower > 0) {
+            mode = BallCounter.MODE_INTAKE;
+        } else if (lastTransferPower > 0) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else {
+            mode = BallCounter.MODE_IDLE;
+        }
+        lastBallLaneMode = mode;
+
         RobotPosition rp = RobotPosition.getInstanceOrNull();
         if (rp == null) {
             return;
-        }
-        int mode;
-        if (lastTransferPower < 0 || outputCommand || giveCommand) {
-            mode = BallCounter.MODE_OUTPUT;
-        } else if (lastIntakePower > 0 && eatCommand) {
-            mode = BallCounter.MODE_INTAKE;
-        } else {
-            mode = BallCounter.MODE_IDLE;
         }
         rp.setBallMode(mode);
     }
@@ -355,6 +375,11 @@ public class Sweeper {
     /** @return transfer 电机上一帧实际下发的功率 [-1,1] */
     public double getTransferTargetPower() {
         return lastTransferPower;
+    }
+
+    /** @return 最近一帧的球道计数方向（{@link BallCounter} 的 MODE_INTAKE / MODE_OUTPUT / MODE_IDLE） */
+    public int getBallLaneMode() {
+        return lastBallLaneMode;
     }
 
     public int getFR() {

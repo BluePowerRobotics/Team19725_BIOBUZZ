@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ShootAndParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
@@ -47,7 +48,7 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队起始位姿的 y 轴镜像：(41.3, -55, π) */
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = ShootAndParkMirrorYPathJsonData.START_POSE;
     /** 红队 MirrorY 专用停靠位姿 */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
@@ -105,14 +106,16 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 固定停靠：按 pathShootAndParkMirrorY.pp.json（红方 MirrorY）
+                ShootAndParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
+                actionRunner.add(ShootAndParkMirrorYPathJsonData.buildPathRed());
                 parkScheduled = true;
                 state = State.PARKING;
             }
 
             // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

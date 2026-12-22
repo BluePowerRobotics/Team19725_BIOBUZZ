@@ -251,7 +251,7 @@ public class RobotPosition {
      * 因此视觉与里程计从同一位姿重新对齐。
      *
      * <p>采样判据与手动复位键（{@code TeleOpMainBase} 的 P1-A）完全一致：
-     * {@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}。
+     * {@code isValid() && isHiveEstimated()}。
      * 无有效观测、或样本偏离已知起点超过 {@value #START_RESET_GATE_IN} in 时退回
      * {@code nominalStart}：至少清掉开局前的静止漂移，且不会引入错误位姿。
      *
@@ -265,7 +265,7 @@ public class RobotPosition {
         for (int i = 0; i < Math.max(1, sampleFrames); i++) {
             update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
             MT1Localizer mt1 = fusionLocalizer.getMT1();
-            if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+            if (mt1.isValid() && mt1.isHiveEstimated()) {
                 Pose2d p = mt1.getPose();
                 if (Math.hypot(p.position.x - nominalStart.position.x,
                         p.position.y - nominalStart.position.y) <= START_RESET_GATE_IN) {

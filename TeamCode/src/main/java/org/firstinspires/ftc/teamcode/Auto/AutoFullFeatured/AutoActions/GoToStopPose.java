@@ -17,8 +17,14 @@ import java.util.List;
 /**
  * 停车Action：前往 StopPose 并停车。
  *
- * <p>带队伍颜色的构造器会用 {@link HiveRoutePlanner#waypoints} 规划绕开 Hive 的途经点，
- * 避免起点到停靠点的直线穿越 Hive 禁线；未给队伍颜色时退化为单段直线（仅测试场景使用）。
+ * <p><b>自适应停靠</b>：停靠在任意时刻触发，起点为当前位姿，途经点在运行时算出
+ * （{@link HiveRoutePlanner#waypoints} 绕 Hive，或调用方给定的固定途径点）。
+ *
+ * <p>全部路段（起点 → 各途径点 → 停靠点）<b>统一用五次样条 {@code splineToLinearHeading}
+ * 连接</b>，切线取「上一点 → 本点」连线的方向，航向从当前航向线性插值到目标航向，
+ * 因此转弯过渡连续、不会出现直线段之间的折角。
+ *
+ * <p>未给队伍颜色时退化为单段直线（仅测试场景使用）。
  */
 public class GoToStopPose implements Action {
     private final Action trajectoryAction;
@@ -31,29 +37,61 @@ public class GoToStopPose implements Action {
                 .build();
     }
 
-    /** 带 Hive 绕行的版本：沿外侧车道绕开 Hive 矩形后前往 StopPose。 */
+    /** 带 Hive 绕行的版本：沿外侧车道绕开 Hive 矩形后前往 StopPose（全程样条）。 */
     public GoToStopPose(TeamColor teamColor, MecanumDrive drive, Pose2d stopPose) {
         Pose2d currentPose = RobotPosition.getInstance().getPose2d();
-        TrajectoryActionBuilder builder = drive.actionBuilder(currentPose);
-        for (Pose2d wp : HiveRoutePlanner.waypoints(teamColor, currentPose, stopPose, false)) {
-            builder = builder.strafeToLinearHeading(wp.position, wp.heading.toDouble());
-        }
-        this.trajectoryAction = builder.build();
+        this.trajectoryAction = splineRoute(
+                drive.actionBuilder(currentPose), currentPose,
+                HiveRoutePlanner.waypoints(teamColor, currentPose, stopPose, false), stopPose);
     }
 
     /**
-     * 固定途径点版本：严格按调用方给定的途经点行驶，不做任何自动判定 / 重规划。
+     * 固定途径点版本：严格按调用方给定的途经点行驶，不做任何自动判定 / 重规划（全程样条）。
      * 供 AutoRoutine 使用（{@code AutoRoutine.RoutineRoutes} 生成的固定路线）。
      */
     public GoToStopPose(TeamColor teamColor, MecanumDrive drive, Pose2d stopPose,
                         List<Pose2d> viaWaypoints) {
         Pose2d currentPose = RobotPosition.getInstance().getPose2d();
-        TrajectoryActionBuilder builder = drive.actionBuilder(currentPose);
-        for (Pose2d wp : viaWaypoints) {
-            builder = builder.strafeToLinearHeading(wp.position, wp.heading.toDouble());
+        this.trajectoryAction = splineRoute(
+                drive.actionBuilder(currentPose), currentPose, viaWaypoints, stopPose);
+    }
+
+    /**
+     * 用样条把「起点 → 各途径点 → 停靠点」连成一条连续路径。
+     *
+     * <p>每段切线 = 上一点指向本点的方向角；与上一点重合的途径点自动跳过，
+     * 避免零长度段导致样条退化。
+     */
+    private static Action splineRoute(TrajectoryActionBuilder builder, Pose2d start,
+                                      List<Pose2d> viaWaypoints, Pose2d stopPose) {
+        Pose2d prev = start;
+        if (viaWaypoints != null) {
+            for (Pose2d wp : viaWaypoints) {
+                if (samePosition(prev, wp)) {
+                    continue;
+                }
+                builder = builder.splineToLinearHeading(wp, tangent(prev, wp));
+                prev = wp;
+            }
         }
-        builder = builder.strafeToLinearHeading(stopPose.position, stopPose.heading.toDouble());
-        this.trajectoryAction = builder.build();
+        if (!samePosition(prev, stopPose)) {
+            builder = builder.splineToLinearHeading(stopPose, tangent(prev, stopPose));
+        } else {
+            builder = builder.strafeToLinearHeading(stopPose.position, stopPose.heading.toDouble());
+        }
+        return builder.build();
+    }
+
+    /** 两点的位置是否重合（1e-6 in 容差）。 */
+    private static boolean samePosition(Pose2d a, Pose2d b) {
+        double dx = b.position.x - a.position.x;
+        double dy = b.position.y - a.position.y;
+        return dx * dx + dy * dy < 1e-12;
+    }
+
+    /** 上一点指向本点的方向角（弧度），用作该点的样条切线。 */
+    private static double tangent(Pose2d from, Pose2d to) {
+        return Math.atan2(to.position.y - from.position.y, to.position.x - from.position.x);
     }
 
     @Override
