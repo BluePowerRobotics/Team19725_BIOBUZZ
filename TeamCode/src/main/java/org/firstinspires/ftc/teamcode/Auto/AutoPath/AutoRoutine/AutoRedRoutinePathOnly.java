@@ -117,7 +117,7 @@ public class AutoRedRoutinePathOnly extends LinearOpMode {
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, pose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

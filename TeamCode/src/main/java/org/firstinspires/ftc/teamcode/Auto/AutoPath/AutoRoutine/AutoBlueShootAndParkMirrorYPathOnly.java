@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ShootAndParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Parameter.AutoParams;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
@@ -75,13 +76,15 @@ public class AutoBlueShootAndParkMirrorYPathOnly extends LinearOpMode {
 
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose, RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 固定停靠：按 pathShootAndParkMirrorY.pp.json（蓝方中心对称 MirrorY，PathOnly 版）
+                ShootAndParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
+                actionRunner.add(ShootAndParkMirrorYPathJsonData.buildPathBlue());
                 parkScheduled = true;
                 state = State.PARKING;
             }
 
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

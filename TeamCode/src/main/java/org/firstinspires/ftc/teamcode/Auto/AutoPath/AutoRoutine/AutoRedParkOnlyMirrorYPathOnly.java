@@ -8,8 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
-import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly.ParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
@@ -64,9 +63,9 @@ public class AutoRedParkOnlyMirrorYPathOnly extends LinearOpMode {
 
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
-                        RoutineRoutes.outerLaneVia(teamColor,
-                                RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 按 pathParkMirrorY.pp.json 路径停靠（红方 MirrorY，PathOnly 版走完 waitAfter）
+                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = true;
+                actionRunner.add(ParkMirrorYPathJsonData.buildPathRedMirrorY());
                 parkScheduled = true;
                 state = State.PARKING;
             }
