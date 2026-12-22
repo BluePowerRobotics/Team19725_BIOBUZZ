@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.EatAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.EatAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToNearestShootAreaViaHiveAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.HiveRouteAction;
@@ -128,7 +128,7 @@ public class AutoRedRoutineHiveAlign extends LinearOpMode {
 
             // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

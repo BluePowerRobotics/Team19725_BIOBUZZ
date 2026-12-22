@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.AutoRoutine_PathJsonData;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.Routine.AutoRoutine_PathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
@@ -133,7 +133,7 @@ public class AutoRedRoutine extends LinearOpMode {
 
             // ===== 盟友活动区守卫 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
@@ -255,7 +255,7 @@ public class AutoRedRoutine extends LinearOpMode {
         sweeper.setStop();
         sweeper.update();
         actionRunner.clear();
-        actionRunner.add(AutoRoutine_PathJsonData.buildPathParking());
+        actionRunner.add(AutoRoutine_PathJsonData.buildPathParkingSmart(TeamColor.RED));
         parkScheduled = true;
         currentState = RoutineState.PARKING;
     }

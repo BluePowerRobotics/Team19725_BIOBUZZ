@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.ParkInZoneAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.ParkInZoneAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.ContinuousRouteAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToShootAreaAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToStopPose;

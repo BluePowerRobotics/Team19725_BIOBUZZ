@@ -86,7 +86,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /** 视觉校准采样时长（毫秒），GP1.A 触发 */
     public static int CALIB_DURATION_MS = 2000;
 
-    /** 校准前手动平转：GP1 左摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
+    /** 校准前手动平转：GP2 左/右摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
     public static double maxYawRateDegPerSec = 10.0;
 
     /** 校准/采样循环周期（毫秒），避免压垮 Limelight 的 USB/网络轮询 */
@@ -390,7 +390,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
             // 视觉位姿（绿色 = MT1 原始解算）
             MT1Localizer mt1Draw = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-            if (mt1Draw.isValid() && mt1Draw.isHiveEstimated() && !mt1Draw.isEkfUpdateRejected()) {
+            if (mt1Draw.isValid() && mt1Draw.isHiveEstimated()) {
                 packet.fieldOverlay().setStroke("#4CAF50");
                 Drawing.drawRobot(packet.fieldOverlay(), mt1Draw.getPose());
             }
@@ -639,7 +639,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         telemetry.addData("Pose", "%.1f, %.1f, %.1f deg",
                 pose.position.x, pose.position.y, Math.toDegrees(pose.heading.toDouble()));
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-        boolean visionOk = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+        boolean visionOk = mt1.isValid() && mt1.isHiveEstimated();
         if (visionOk) {
             Pose2d v = mt1.getPose();
             telemetry.addData("Vision pose", "%.1f, %.1f, %.1f deg",
@@ -738,16 +738,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     /**
      * 把两个炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 新方式：以电位器角度为基准，直接令 {@code bigEncoderZeroRad / smallEncoderZeroRad}
-     * 等于当前电位器角度（先 {@code getMeasuredYaw()} 触发一次采样，再读 {@code getEncoderAngle()}）。
+     * 以当前**估计**舵机位置为基准，直接令 {@code bigServoZeroPos / smallServoZeroPos}
+     * 等于当前估计位置（舵机与炮台完全耦合，位置绝对）。
      */
     private void zeroTurretHere() {
-        YawController bigYc = turretBig.yawController;
-        bigYc.getMeasuredYaw();
-        YawController.bigEncoderZeroRad = bigYc.getEncoderAngle();
-        YawController smallYc = turretSmall.yawController;
-        smallYc.getMeasuredYaw();
-        YawController.smallEncoderZeroRad = smallYc.getEncoderAngle();
+        YawController.bigServoZeroPos = turretBig.yawController.getEstimatedServoPos();
+        YawController.smallServoZeroPos = turretSmall.yawController.getEstimatedServoPos();
     }
 
     private Pose2d calibrateViaVision() throws InterruptedException {
@@ -760,13 +756,15 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             chassis.update(0, 0, 0);
             RobotPosition.getInstance().update();
 
-            // 标定前：GP1 左摇杆 X 手动平转（推右→顺时针，回中即停在当前角度）
-            double yawRate = -gamepad1.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
-            turretBig.updateManual(yawRate, clamp01(pitchBig), 0, false);
-            turretSmall.updateManual(yawRate, clamp01(pitchSmall), 0, false);
+            // 标定前：GP2 左摇杆 X → 小球、GP2 右摇杆 X → 大球，各自独立平转
+            // （推右→顺时针，回中即停在当前角度）
+            double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            turretBig.updateManual(yawRateBig, clamp01(pitchBig), 0, false);
+            turretSmall.updateManual(yawRateSmall, clamp01(pitchSmall), 0, false);
 
-            // 与 EKF 门控同口径：解算成功且未被拒的帧才可用
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             addCalibrationTelemetry(mt1, usable ? mt1.getPose() : null, samples, -1);
 
             boolean a = gamepad1.a;
@@ -822,7 +820,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             RobotPosition.getInstance().update();
 
             long elapsed = System.currentTimeMillis() - startMs;
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             if (usable && elapsed < CALIB_DURATION_MS) {
                 samples.add(mt1.getPose());
             }
@@ -860,7 +858,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         telemetry.addData("Hive Angle (deg)", "%.2f", Math.toDegrees(mt1.getHiveAngle()));
         telemetry.addData("Pitch Check Err (deg)", "%.2f", mt1.getHivePitchCheckErrDeg());
         if (elapsedMs < 0) {
-            telemetry.addLine("GP1 left stick X: rotate turret (hold = stay)");
+            telemetry.addLine("GP2 L/R stick X: rotate small/big turret (hold = stay)");
             telemetry.addLine("Press A: calibrate pose AND zero turret here");
         } else {
             telemetry.addData("Recording", "Active");

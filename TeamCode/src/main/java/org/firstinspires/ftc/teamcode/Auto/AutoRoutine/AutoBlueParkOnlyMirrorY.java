@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly.ParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
@@ -20,10 +20,12 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队「只停靠」自动（MirrorY 起点）—— <b>原地待机到剩 3 s，然后前往停靠区</b>。
+ * 蓝队「只停靠」自动（MirrorY 起点）—— <b>原地待机到剩 3 s，然后按 pathParkMirrorY.pp.json
+ * 红方路径的中心对称版本停靠</b>。
  *
- * <p>与 {@link AutoBlueParkOnly} 行为一致，起点用 {@link HypParams#startPoseBlueMirrorY}
- * （(63.18, 12, π)），停靠用与之同侧的 {@link HypParams#StopPoseBlueMirrorY}（(39, 63.18, 0)）。
+ * <p>起点：{@link HypParams#startPoseBlueMirrorY}（(63.18, 12, π)）；
+ * 路径来源：{@link ParkMirrorYPathJsonData#buildPathBlueMirrorY()}
+ * （Pedro pathParkMirrorY.pp.json 做中心对称 → Road Runner 场坐标）。
  */
 @Autonomous(name = "AutoBlueParkOnlyMirrorY", group = "AutoRoutine")
 public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
@@ -38,8 +40,8 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝队镜像起点 */
-    private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
-    /** 蓝队镜像停靠位姿 */
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE_BLUE;
+    /** 蓝队镜像停靠位姿（仅作备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
     /** 状态：IDLE 待机、PARKING 停靠、STOP 结束 */
@@ -67,7 +69,6 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
         waitForStart();
 
         // MirrorY 组不做开局视觉复位：直接用 Pinpoint 里程计做全场定位
-        // （起点位姿由 Chassis 构造时注入，之后由 RobotPosition.update() 每帧推进）。
 
         RobotStateStore.clear();
         ElapsedTime matchTime = new ElapsedTime();
@@ -85,9 +86,9 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
-                        RoutineRoutes.outerLaneVia(teamColor,
-                                RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 按 pathParkMirrorY.pp.json 的蓝方中心对称路径停靠
+                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序终点不停顿
+                actionRunner.add(ParkMirrorYPathJsonData.buildPathBlueMirrorY());
                 parkScheduled = true;
                 state = State.PARKING;
             }
@@ -100,7 +101,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
 
             actionRunner.update();
 
-            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态
+            // 停靠阶段炮台复位
             if (parkScheduled) {
                 turretBig.updateStow();
                 turretSmall.updateStow();

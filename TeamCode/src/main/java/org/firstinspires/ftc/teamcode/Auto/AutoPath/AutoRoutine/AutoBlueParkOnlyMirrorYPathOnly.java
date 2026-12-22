@@ -8,8 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
-import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly.ParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
@@ -19,7 +18,8 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队 ParkOnly MirrorY PathOnly —— 原地待机到最后 3s 然后停靠。
+ * 蓝队 ParkOnly MirrorY PathOnly —— 原地待机到最后 3s 然后按 pathParkMirrorY.pp.json
+ * 红方路径的中心对称版停靠。
  */
 @Config
 @Autonomous(name = "AutoBlueParkOnlyMirrorY PathOnly", group = "AutoPath/AutoRoutine")
@@ -30,7 +30,7 @@ public class AutoBlueParkOnlyMirrorYPathOnly extends LinearOpMode {
     private Chassis chassis;
 
     private final TeamColor teamColor = TeamColor.BLUE;
-    private final Pose2d startPose = HypParams.startPoseBlueMirrorY;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE_BLUE;
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
     private enum State { IDLE, PARKING, STOP }
@@ -64,9 +64,9 @@ public class AutoBlueParkOnlyMirrorYPathOnly extends LinearOpMode {
 
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
-                        RoutineRoutes.outerLaneVia(teamColor,
-                                RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 按 pathParkMirrorY.pp.json 的蓝方中心对称路径停靠（PathOnly 版走完 waitAfter）
+                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = true;
+                actionRunner.add(ParkMirrorYPathJsonData.buildPathBlueMirrorY());
                 parkScheduled = true;
                 state = State.PARKING;
             }

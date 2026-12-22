@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoOpModes;
 import com.acmerobotics.roadrunner.Action;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions.GoToUnvisitedEatPointAvoidHiveAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.GoToUnvisitedEatPointAvoidHiveAction;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 
 /**

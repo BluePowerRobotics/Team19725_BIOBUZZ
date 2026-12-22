@@ -13,230 +13,373 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
 
 @Config
 /**
- * 集球器（Sweeper）控制器
+ * 集球器（Sweeper）控制器：<b>两台电机</b> —— intake（进球）与 transfer（传球）。
  *
- * 当前实现：<b>恒定功率驱动</b>。
- *   电机工作在 {@code RUN_WITHOUT_ENCODER}，每帧把目标功率直接 {@code setPower()} 下发，
- *   不做速度闭环（吸球/供球/吐球各用一个固定功率，可在 FTC Dashboard 实时调整）。
+ * <p><b>机械分工</b>
+ * <ul>
+ *   <li>{@code intakeMotor}（进料辊）：把地面球卷进球道；</li>
+ *   <li>{@code transferMotor}（传球辊）：把球道里的球送到炮台（发球），或反向退回（吐球）。</li>
+ * </ul>
  *
+ * <p><b>动作与电机对应</b>
+ * <table border="1">
+ *   <tr><th>动作</th><th>intake 电机</th><th>transfer 电机</th><th>说明</th></tr>
+ *   <tr><td>{@link #setEat()}（吸球）</td><td>转</td><td>转</td><td>两台同时转，球一路被卷进球道</td></tr>
+ *   <tr><td>{@link #setOutput()}（吐球）</td><td>转</td><td>转</td><td>两台同时反转，把球从球道退回地面</td></tr>
+ *   <tr><td>{@link #setGiveBall()}（发球）</td><td>停</td><td>转</td><td><b>只转 transfer</b>，把球推向炮台</td></tr>
+ *   <tr><td>{@link #setStop()}（停）</td><td>停</td><td>停</td><td>两台都停</td></tr>
+ * </table>
+ *
+ * <p><b>驱动方式</b>：恒定功率驱动。电机工作在 {@code RUN_WITHOUT_ENCODER}，每帧把目标功率直接
+ * {@code setPower()} 下发，不做速度闭环（各动作各用一个固定功率，可在 FTC Dashboard 实时调整）。
  * 优点：逻辑简单、无固件速度环的饱和/振荡问题，负载（球多球少）变化时转速自然下降。
  * 代价：电池电压下降时同一功率对应的转速会变慢，需按实测电压重新标定功率值。
  *
- * 用法约定：每帧必须先调用 {@code setEat/setGiveBall/setOutput/setStop} 之一，
+ * <p>用法约定：每帧必须先调用 {@code setEat/setGiveBall/setOutput/setStop} 之一，
  * 再调用 {@link #update()} 下发；目标功率在 {@code update()} 末尾自动归零，
  * 漏调用即停车（安全默认）。
  *
  * <p><b>球道计数方向</b>：{@link #update()} 会把本帧<b>实际下发</b>的指令折算成
- * {@link BallCounter} 的计数方向（反向吐球 = 出球 -1、供球 = 出球 -1、吸球 = 进球 +1、
+ * {@link BallCounter} 的计数方向（吐球 = 出球 -1、供球 = 出球 -1、吸球 = 进球 +1、
  * 停转 = 无方向请求）并写入 {@link RobotPosition#setBallMode(int)}，不再依赖操作手按键推断。
  * 供球按出球处理：球被推向炮台、离开球道，发射过程中每颗球经过光电门都会扣减计数，
  * 从而边发射边清空计数（不再只依赖扳机下降沿的一次性清零）。
  * 由于 {@code RobotPosition.update()} 早于本帧的 {@code update()}，
  * 采样方向滞后 1 帧（20 ms），对光电门边沿判定无影响。
+ *
+ * <p><b>铲子联动约束</b>：左右两个升降舵机为镜像机构，运行时恒有
+ * {@code posL + posR == SHOVEL_POS_SUM}（默认 1）。因此只标定左侧的
+ * 「抬起 / 放下」两档（{@link #ShovelUpPosL} / {@link #ShovelDownPosL}），
+ * 右侧位置由约束推导，避免两侧参数各自漂移导致机构不同步。
  */
 public class Sweeper {
     /** 铲子舵机设备名：左右用 +L / +R 区分 */
     private static final String SHOVEL_SERVO_L = "shovelServoL";
     private static final String SHOVEL_SERVO_R = "shovelServoR";
+    /** 进料（吸球）电机设备名 */
+    private static final String INTAKE_MOTOR = "sweeperMotor";
+    /** 传球（送球到炮台）电机设备名 */
+    private static final String TRANSFER_MOTOR = "transferMotor";
 
-    public DcMotorEx motor;
+    /** 进料（吸球）电机：把地面球卷进球道 */
+    public DcMotorEx intakeMotor;
+    /** 传球电机：把球道里的球送到炮台（发球）或反向退回（吐球） */
+    public DcMotorEx transferMotor;
     /** 铲子升降舵机（左）：控制 intake 前方铲子在抬起 / 放下两个已知角度间切换 */
     public Servo shovelServoL;
-    /** 铲子升降舵机（右）：与左侧同步动作，预设位置独立配置 */
+    /** 铲子升降舵机（右）：与左侧同步动作，预设位置由约束推导 */
     public Servo shovelServoR;
 
     private Telemetry telemetry;
 
-    /** 吃球功率 [-1,1]（todo: 实机标定） */
+    /** 吸球功率 [-1,1]：intake 与 transfer 同时按此功率转（todo: 实机标定） */
     public static double EatPower = 0.9;
-    /** 供球（送球进炮台）功率 [-1,1]（todo: 实机标定） */
+    /** 发球功率 [-1,1]：<b>只有 transfer</b> 按此功率转（todo: 实机标定） */
     public static double GiveBallPower = 0.9;
-    /** 反向吐球功率 [-1,1]（负值即反转） */
+    /** 吐球功率 [-1,1]：intake 与 transfer 同时按此功率反转（负值即反转） */
     public static double OutputPower = -0.7;
 
     /** 球道容量（仅用于遥测显示；吸球不再按此自动停止，防超持已解除） */
     public static int BallMax = 4;
 
-    /** 本帧目标功率 [-1,1] */
-    private double targetPower = 0;
-    /** 上一帧实际下发的功率，供遥测复用 */
-    private double lastTargetPower = 0;
+    /** 本帧 intake 目标功率 [-1,1] */
+    private double targetIntakePower = 0;
+    /** 本帧 transfer 目标功率 [-1,1] */
+    private double targetTransferPower = 0;
+    /** 上一帧实际下发的 intake 功率，供遥测与计数方向判定 */
+    private double lastIntakePower = 0;
+    /** 上一帧实际下发的 transfer 功率，供遥测与计数方向判定 */
+    private double lastTransferPower = 0;
 
     /** 本帧目标是否为"吸球"（用于球道计数方向判定） */
     private boolean eatCommand = false;
-
     /** 本帧目标是否为"供球"（向炮台送球，计数方向按出球处理） */
     private boolean giveCommand = false;
+    /** 本帧目标是否为"吐球"（把球退回地面，计数方向按出球处理） */
+    private boolean outputCommand = false;
 
-    /** 最近一次 update() 采到的功率，供读取与遥测复用 */
-    private double cachedPower = 0;
-    /** 最近一次 update() 采到的转速 (tick/s)，供读取与遥测复用 */
-    private double cachedVelocity = 0;
-    /** 最近一次 update() 采到的电流 (A)，供读取与遥测复用 */
-    private double cachedCurrent = 0;
+    /** 最近一次 update() 采到的 intake 功率，供读取与遥测复用 */
+    private double cachedIntakePower = 0;
+    /** 最近一次 update() 采到的 intake 转速 (tick/s) */
+    private double cachedIntakeVelocity = 0;
+    /** 最近一次 update() 采到的 intake 电流 (A) */
+    private double cachedIntakeCurrent = 0;
+    /** 最近一次 update() 采到的 transfer 功率 */
+    private double cachedTransferPower = 0;
+    /** 最近一次 update() 采到的 transfer 转速 (tick/s) */
+    private double cachedTransferVelocity = 0;
+    /** 最近一次 update() 采到的 transfer 电流 (A) */
+    private double cachedTransferCurrent = 0;
+    /** 最近一次计算出的球道计数方向（{@link BallCounter} 的 MODE_*） */
+    private int lastBallLaneMode = BallCounter.MODE_IDLE;
 
+    /** intake 电机方向：0 = REVERSE，1 = FORWARD（接线反了改这里） */
     public static int ForR = 0;
+    /** transfer 电机方向：0 = REVERSE，1 = FORWARD；与 intake 装向相反时改这里 */
+    public static int ForRTransfer = 0;
 
-    /** 左铲子抬起时的舵机位置 [0,1]（todo: 实机标定） */
+    /** 铲子抬起时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
     public static double ShovelUpPosL = 0.3;
-    /** 左铲子放下时的舵机位置 [0,1]（todo: 实机标定） */
+    /** 铲子放下时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
     public static double ShovelDownPosL = 0.7;
-    /** 右铲子抬起时的舵机位置 [0,1]（todo: 实机标定） */
-    public static double ShovelUpPosR = 0.7;
-    /** 右铲子放下时的舵机位置 [0,1]（todo: 实机标定） */
-    public static double ShovelDownPosR = 0.3;
+
+    /**
+     * 左右铲子舵机位置之和的固定值：两侧为镜像机构，运行时恒有
+     * {@code posL + posR == SHOVEL_POS_SUM}（即 {@code posR = 1 − posL}）。
+     *
+     * <p>因此只需标定左侧的「抬起 / 放下」两档，右侧由约束推导，
+     * 避免两侧参数各自漂移导致机构不同步。
+     */
+    public static final double SHOVEL_POS_SUM = 1.0;
 
     /** 当前左铲子舵机目标位置（[0,1]） */
-    private double targetShovelPosL = ShovelDownPosL;
-    /** 当前右铲子舵机目标位置（[0,1]） */
-    private double targetShovelPosR = ShovelDownPosR;
+    private double targetShovelPosL = 0;
+    /** 当前右铲子舵机目标位置（[0,1]）；恒等于 {@code SHOVEL_POS_SUM − targetShovelPosL} */
+    private double targetShovelPosR = 0;
 
     public Sweeper(HardwareMap hardwareMap, Telemetry telemetry) {
         this.telemetry = telemetry;
-        this.motor = hardwareMap.get(DcMotorEx.class, "sweeperMotor");
+        this.intakeMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR);
+        this.transferMotor = hardwareMap.get(DcMotorEx.class, TRANSFER_MOTOR);
         this.shovelServoL = hardwareMap.get(Servo.class, SHOVEL_SERVO_L);
         this.shovelServoR = hardwareMap.get(Servo.class, SHOVEL_SERVO_R);
         setDirection();
         // 恒定功率驱动：绕过固件速度环，setPower 直接决定电机功率
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        // 上电默认铲子抬起，等待操控/自动切换
+        for (DcMotorEx m : new DcMotorEx[]{intakeMotor, transferMotor}) {
+            m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+        // 上电默认铲子抬起，等待操控/自动切换（右侧由约束推导）
         setShovelUp();
+        applyShovelPositions();
+    }
+
+    /** 下发左右铲子舵机位置（保持 {@code posL + posR = SHOVEL_POS_SUM}） */
+    private void applyShovelPositions() {
         shovelServoL.setPosition(targetShovelPosL);
         shovelServoR.setPosition(targetShovelPosR);
     }
 
+    /** 设置两台电机的方向（接线反了改 {@link #ForR} / {@link #ForRTransfer}） */
     private void setDirection() {
-        switch(ForR) {
-            case 0:
-                motor.setDirection(DcMotor.Direction.REVERSE);
-                break;
-            case 1:
-                motor.setDirection(DcMotor.Direction.FORWARD);
-                break;
-        }
+        intakeMotor.setDirection((ForR == 0) ? DcMotor.Direction.REVERSE : DcMotor.Direction.FORWARD);
+        transferMotor.setDirection((ForRTransfer == 0)
+                ? DcMotor.Direction.REVERSE : DcMotor.Direction.FORWARD);
     }
 
+    /** 吸球：intake 与 transfer **同时**转 */
     public void setEat() {
-        targetPower = EatPower;
+        targetIntakePower = EatPower;
+        targetTransferPower = EatPower;
         eatCommand = true;
         giveCommand = false;
+        outputCommand = false;
     }
 
+    /** 发球（送球到炮台）：**只转 transfer**，intake 停 */
     public void setGiveBall() {
-        targetPower = GiveBallPower;
+        targetIntakePower = 0;
+        targetTransferPower = GiveBallPower;
         eatCommand = false;
         giveCommand = true;
+        outputCommand = false;
     }
 
+    /** 吐球：intake 与 transfer **同时**反转 */
     public void setOutput() {
-        targetPower = OutputPower;
+        targetIntakePower = OutputPower;
+        targetTransferPower = OutputPower;
         eatCommand = false;
         giveCommand = false;
+        outputCommand = true;
     }
 
+    /** 停转：两台都停 */
     public void setStop() {
-        targetPower = 0;
+        targetIntakePower = 0;
+        targetTransferPower = 0;
         eatCommand = false;
         giveCommand = false;
+        outputCommand = false;
     }
 
+    /**
+     * 手动直通功率：两台电机同给一个功率（负值即反向）。
+     * 不改变球道计数方向的显式指令（与旧版语义一致：负功率按出球处理）。
+     */
     public void setTargetPower(double power) {
-        targetPower = power;
+        setRawPowers(power, power);
+    }
+
+    /**
+     * 手动直通两台电机的独立功率（负值即反向），用于分别人工驱动进料辊与传球辊。
+     *
+     * <p>计数方向按"实际下发的功率"判定：任一侧为负 → 出球；两侧为正 → 进球；
+     * 两侧都为 0 → 空闲。因此手动驱动同样会正确地增减球道计数。
+     */
+    public void setRawPowers(double intakePower, double transferPower) {
+        targetIntakePower = intakePower;
+        targetTransferPower = transferPower;
         eatCommand = false;
         giveCommand = false;
+        outputCommand = false;
     }
 
-    /** 铲子抬起（左右同时切换到各自抬起角度） */
+    /** 铲子抬起（左侧到抬起档，右侧由约束推导） */
     public void setShovelUp() {
-        targetShovelPosL = ShovelUpPosL;
-        targetShovelPosR = ShovelUpPosR;
+        setShovelTarget(ShovelUpPosL);
     }
 
-    /** 铲子放下（左右同时切换到各自放下角度） */
+    /** 铲子放下（左侧到放下档，右侧由约束推导） */
     public void setShovelDown() {
-        targetShovelPosL = ShovelDownPosL;
-        targetShovelPosR = ShovelDownPosR;
+        setShovelTarget(ShovelDownPosL);
     }
 
-    /** @return 左右铲子当前目标位置是否均为「抬起」 */
+    /**
+     * 设置铲子姿态：左侧取给定位置，右侧由 {@code posL + posR = SHOVEL_POS_SUM} 推导。
+     *
+     * <p>左侧先钳到 [0,1]，故右侧必然也落在 [0,1]（舵机合法区间），
+     * 且两者之和恒为 1（浮点误差量级 1e-16）。
+     */
+    private void setShovelTarget(double posL) {
+        double l = Math.max(0.0, Math.min(1.0, posL));
+        targetShovelPosL = l;
+        targetShovelPosR = SHOVEL_POS_SUM - l;
+    }
+
+    /**
+     * 连续设置铲子姿态：只给左侧位置，右侧由 {@code posL + posR = SHOVEL_POS_SUM} 推导。
+     *
+     * <p>用于把两侧联动到某个中间姿态（两侧等高时左侧为 0.5）。
+     */
+    public void setShovelPosL(double posL) {
+        setShovelTarget(posL);
+    }
+
+    /** @return 左铲子当前目标位置是否处于「抬起」档 */
     public boolean isShovelUp() {
-        return Math.abs(targetShovelPosL - ShovelUpPosL) < 1e-6
-                && Math.abs(targetShovelPosR - ShovelUpPosR) < 1e-6;
+        return Math.abs(targetShovelPosL - Math.max(0.0, Math.min(1.0, ShovelUpPosL))) < 1e-6;
     }
 
     /**
      * 若铲子尚未抬起则抬起；已抬起时<b>不改变</b>当前目标位置（幂等）。
      *
-     * <p>只写舵机位置，不动吸球电机目标速度，可在任意帧安全调用。
+     * <p>只写舵机位置，不动吸球电机目标功率，可在任意帧安全调用。
      */
     public void raiseShovelIfNotUp() {
         if (isShovelUp()) {
             return;
         }
         setShovelUp();
-        shovelServoL.setPosition(targetShovelPosL);
-        shovelServoR.setPosition(targetShovelPosR);
+        applyShovelPositions();
     }
 
     public void update() {
-        // 恒定功率：把目标功率直接下发给电机
-        motor.setPower(targetPower);
-        lastTargetPower = targetPower;
+        // 恒定功率：把目标功率直接下发给两台电机
+        intakeMotor.setPower(targetIntakePower);
+        transferMotor.setPower(targetTransferPower);
+        lastIntakePower = targetIntakePower;
+        lastTransferPower = targetTransferPower;
         // 把本帧实际下发的指令折算为球道计数方向（供下一帧 BallCounter 采样使用）
         publishBallLaneMode();
-        targetPower = 0; // 每帧必须重新调用set函数，否则自动归零
+        targetIntakePower = 0;    // 每帧必须重新调用set函数，否则自动归零
+        targetTransferPower = 0;
         eatCommand = false;
         giveCommand = false;
+        outputCommand = false;
         // 舵机保持位置：每帧刷新，保证 Dashboard 上改铲子预设位置后即时生效
-        shovelServoL.setPosition(targetShovelPosL);
-        shovelServoR.setPosition(targetShovelPosR);
+        applyShovelPositions();
         // 本帧唯一的硬件采样点：功率 / 转速 / 电流全部缓存，getter 与遥测只读缓存
-        cachedPower = motor.getPower();
-        cachedVelocity = motor.getVelocity();
-        cachedCurrent = motor.getCurrent(CurrentUnit.AMPS);
+        cachedIntakePower = intakeMotor.getPower();
+        cachedIntakeVelocity = intakeMotor.getVelocity();
+        cachedIntakeCurrent = intakeMotor.getCurrent(CurrentUnit.AMPS);
+        cachedTransferPower = transferMotor.getPower();
+        cachedTransferVelocity = transferMotor.getVelocity();
+        cachedTransferCurrent = transferMotor.getCurrent(CurrentUnit.AMPS);
     }
 
     /**
      * 把本帧实际下发的电机指令折算成球道计数方向并写入 RobotPosition。
      *
      * <p>判定只用"真正下发"的指令，不看操作手按键：
-     * 反向功率（吐球）= {@link BallCounter#MODE_OUTPUT}（出球 -1）；
-     * 正向功率 + 供球 = {@link BallCounter#MODE_OUTPUT}（球被推向炮台、离开球道，同样按出球 -1，
-     * 否则发射期间计数永远不动，只能靠扳机下降沿一次性清零）；
-     * 正向功率 + 吸球 = {@link BallCounter#MODE_INTAKE}（进球 +1）；
+     * 吐球 / 供球 = {@link BallCounter#MODE_OUTPUT}（出球 -1）；
+     * 吸球 = {@link BallCounter#MODE_INTAKE}（进球 +1）；
      * 停转 = {@link BallCounter#MODE_IDLE}（不改变方向，出球锁存逐帧衰减）。
      *
+     * <p>手动直通功率（{@link #setRawPowers}）按物理含义推断：
+     * 进料辊正转 = 球进球道 → 进球；传球辊单独正转 = 球推向炮台、离开球道 → 出球；
+     * 任一侧反转 = 球退回 → 出球。
+     *
      * <p>满球停吸时功率已归零，因此上报 IDLE 而不是 INTAKE，与实际硬件状态一致。
-     * 未初始化 RobotPosition 时静默跳过。
+     * 未初始化 RobotPosition 时静默跳过（但模式仍会算出，供独立 BallCounter 使用）。
      */
     private void publishBallLaneMode() {
+        int mode;
+        if (outputCommand || giveCommand) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else if (lastIntakePower < 0 || lastTransferPower < 0) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else if (eatCommand || lastIntakePower > 0) {
+            mode = BallCounter.MODE_INTAKE;
+        } else if (lastTransferPower > 0) {
+            mode = BallCounter.MODE_OUTPUT;
+        } else {
+            mode = BallCounter.MODE_IDLE;
+        }
+        lastBallLaneMode = mode;
+
         RobotPosition rp = RobotPosition.getInstanceOrNull();
         if (rp == null) {
             return;
         }
-        int mode;
-        if (lastTargetPower < 0 || (lastTargetPower > 0 && giveCommand)) {
-            mode = BallCounter.MODE_OUTPUT;
-        } else if (lastTargetPower > 0 && eatCommand) {
-            mode = BallCounter.MODE_INTAKE;
-        } else {
-            mode = BallCounter.MODE_IDLE;
-        }
         rp.setBallMode(mode);
     }
 
+    // ==================== 读取 ====================
+
+    /** @return intake 电机最近一帧采到的功率 [-1,1] */
     public double getPower() {
-        return cachedPower;
+        return cachedIntakePower;
     }
 
+    /** @return intake 电机最近一帧采到的转速 (tick/s) */
     public double getVel() {
-        return cachedVelocity;
+        return cachedIntakeVelocity;
     }
 
-    /** @return 上一帧实际下发的功率 [-1,1] */
+    /** @return intake 电机最近一帧采到的电流 (A) */
+    public double getCurrent() {
+        return cachedIntakeCurrent;
+    }
+
+    /** @return intake 电机上一帧实际下发的功率 [-1,1] */
     public double getTargetPower() {
-        return lastTargetPower;
+        return lastIntakePower;
+    }
+
+    /** @return transfer 电机最近一帧采到的功率 [-1,1] */
+    public double getTransferPower() {
+        return cachedTransferPower;
+    }
+
+    /** @return transfer 电机最近一帧采到的转速 (tick/s) */
+    public double getTransferVel() {
+        return cachedTransferVelocity;
+    }
+
+    /** @return transfer 电机最近一帧采到的电流 (A) */
+    public double getTransferCurrent() {
+        return cachedTransferCurrent;
+    }
+
+    /** @return transfer 电机上一帧实际下发的功率 [-1,1] */
+    public double getTransferTargetPower() {
+        return lastTransferPower;
+    }
+
+    /** @return 最近一帧的球道计数方向（{@link BallCounter} 的 MODE_INTAKE / MODE_OUTPUT / MODE_IDLE） */
+    public int getBallLaneMode() {
+        return lastBallLaneMode;
     }
 
     public int getFR() {
@@ -253,16 +396,12 @@ public class Sweeper {
         return targetShovelPosR;
     }
 
-    public double getCurrent() {
-        return cachedCurrent;
-    }
-
     public void setTelemetry() {
-        /*
-        telemetry.addData("Sweeper Velocity", getVel());
-        telemetry.addData("Sweeper Power*1000", getPower()*1000);
-        telemetry.addData("Sweeper Current", getCurrent());
-
-         */
+        telemetry.addData("Intake power", "%.3f", cachedIntakePower);
+        telemetry.addData("Intake vel (tick/s)", "%.0f", cachedIntakeVelocity);
+        telemetry.addData("Intake current (A)", "%.3f", cachedIntakeCurrent);
+        telemetry.addData("Transfer power", "%.3f", cachedTransferPower);
+        telemetry.addData("Transfer vel (tick/s)", "%.0f", cachedTransferVelocity);
+        telemetry.addData("Transfer current (A)", "%.3f", cachedTransferCurrent);
     }
 }

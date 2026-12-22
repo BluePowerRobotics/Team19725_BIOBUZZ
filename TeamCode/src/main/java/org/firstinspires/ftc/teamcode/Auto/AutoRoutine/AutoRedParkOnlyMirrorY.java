@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly.ParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
@@ -20,10 +20,11 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队「只停靠」自动（MirrorY 起点）—— <b>原地待机到剩 3 s，然后前往停靠区</b>。
+ * 红队「只停靠」自动（MirrorY 起点）—— <b>原地待机到剩 3 s，然后按 pathParkMirrorY.pp.json 路径停靠</b>。
  *
- * <p>与 {@link AutoRedParkOnly} 行为一致，起点用 {@link HypParams#startPoseRedMirrorY}
- * （(-63.18, -12, 0)），停靠用与之同侧的 {@link HypParams#StopPoseRedMirrorY}（(-39, -63.18, π)）。
+ * <p>起点：{@link HypParams#startPoseRedMirrorY}（(-63.18, -12, 0°)）；
+ * 路径来源：{@link ParkMirrorYPathJsonData#buildPathRedMirrorY()}
+ * （Pedro pathParkMirrorY.pp.json → Road Runner 场坐标）。
  */
 @Autonomous(name = "AutoRedParkOnlyMirrorY", group = "AutoRoutine")
 public class AutoRedParkOnlyMirrorY extends LinearOpMode {
@@ -38,7 +39,7 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队镜像起点 */
-    private final Pose2d startPose = HypParams.startPoseRedMirrorY;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE;
     /** 红队镜像停靠位姿 */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
@@ -85,9 +86,9 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
-                actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
-                        RoutineRoutes.outerLaneVia(teamColor,
-                                RobotPosition.getInstance().getPose2d(), stopPose)));
+                // 按 pathParkMirrorY.pp.json 路径停靠（红方 MirrorY）
+                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序终点不停顿
+                actionRunner.add(ParkMirrorYPathJsonData.buildPathRedMirrorY());
                 parkScheduled = true;
                 state = State.PARKING;
             }

@@ -65,6 +65,16 @@ public class AutoParams {
     public static boolean useAllyZones = true;
 
     /**
+     * <b>AutoRoutine 组（约定路线程序）是否启用盟友活动区守卫。</b>
+     *
+     * <p>按队伍要求，所有 {@code AutoRoutine} 类程序默认<b>不启用</b>该守卫：
+     * 守卫代码保留在各 OpMode 中，仅通过本开关关闭判定（恒返回 {@code null}）。
+     * 其他组（AutoConservative / AutoFullFeatured / AutoPath 下的非 AutoRoutine 包）
+     * 不受影响，仍由 {@link #useAllyZones} 控制。
+     */
+    public static boolean useAllyZoneGuardInAutoRoutine = false;
+
+    /**
      * 禁区安全外扩量（英寸）：判定时把禁区向外扩张该距离，
      * 即「整机轮廓距禁区边界小于该值」也算闯入。用于吸收定位误差。todo: 实机标定
      */

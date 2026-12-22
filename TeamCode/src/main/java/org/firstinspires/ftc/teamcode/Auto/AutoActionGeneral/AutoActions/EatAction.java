@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Auto.AutoConservative.AutoActions;
+package org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions;
 
 import androidx.annotation.NonNull;
 
@@ -81,8 +81,10 @@ public class EatAction implements Action {
         packet.put("Eat", "Eating");
         packet.put("Eat elapsed(ms)", elapsedMs);
         packet.put("Eat duration(ms)", durationMs);
-        packet.put("Eat sweeper vel(tick/s)", sweeper.getVel());
-        packet.put("Eat sweeper current(A)", sweeper.getCurrent());
+        packet.put("Eat intake vel(tick/s)", sweeper.getVel());
+        packet.put("Eat intake current(A)", sweeper.getCurrent());
+        packet.put("Eat transfer vel(tick/s)", sweeper.getTransferVel());
+        packet.put("Eat transfer current(A)", sweeper.getTransferCurrent());
         return true;
     }
 }
