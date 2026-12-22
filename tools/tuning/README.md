@@ -29,6 +29,7 @@
 | `fit_steady_state_model.py` | clean 表 | 拟合 `d_ss = kS + kff·ω` | 无（只出表/文本） |
 | `make_samples.py` | 无 | 生成 5 组真值已知的合成 CSV（自检用） | 无 |
 | `check_plot_data.py` | `out/` 下的表与图 | 数据口径一致性自检（与 MATLAB 统计交叉核对） | 无 |
+| `analyze_motor_curves.py` | `Tune Motor Curve` 的 `motor_*.csv` | 底盘电机加速/制动曲线对比：极速、起速、制动差异 | 8 张 + 1 份报告（见 §2.1） |
 
 | 方法 | OpMode | 文件名前缀 | 输出 |
 |---|---|---|---|
@@ -53,7 +54,7 @@ CSV**：它们把每列数据作为扁平遥测键发出（各 OpMode 已绑 `Mu
 在 **FTC Dashboard 的 Logging 面板**点 Start/Stop 记录，再在面板里下载 CSV 即可
 （列名 = 遥测键名，时间列由 Dashboard 加）。
 
-只有旧的 Tune6.x 标定 OpMode 仍把 CSV 写到 RC 外部存储的 `tuning/` 目录：
+只有旧的 Tune6.x 标定 OpMode（以及底盘电机排查 `Tune Motor Curve` 的 `motor_*.csv`）仍把 CSV 写到 RC 外部存储的 `tuning/` 目录：
 
 ```
 adb pull /sdcard/Android/data/com.qualcomm.ftcrobotcontroller/files/tuning ./tuning_data
@@ -91,6 +92,26 @@ python tools/tuning/analyze_tuning.py drop04_1.csv --kp 5e-5        # 计算 kBo
 | 6.5 `ff05` | `<名字>_velocity.png`、`<名字>_ff_regression.png`（`d_ss(ω)` 回归） |
 
 外加 `<名字>_report.txt`（结论文本，同时打印到终端）。
+
+### 2.1 底盘电机一致性排查（Tune Motor Curve）
+
+端上 OpMode：`Tune Motor Curve`（`OpModes/Tuning/MotorSpeedCurveTuner.java`，分组 `Tuning`）。
+每次只给一个电机加电（`motorName` 在 Dashboard 热改，A 键重跑），记录
+`静止 → 满功率 → 断电` 的速度曲线到 `tuning/motor_<电机名>_<时间戳>.csv`。
+逐个测完 `fL / bL / fR / bR` 后：
+
+```bash
+python tools/tuning/analyze_motor_curves.py ./motor_data                 # 目录下全部 motor_*.csv
+python tools/tuning/analyze_motor_curves.py ./motor_data --no-plot       # 只出报告
+python tools/tuning/analyze_motor_curves.py ./motor_data --stop-frac 0.05 --stop-abs 1.0
+```
+
+输出：`motor_compare_report.txt`（总表 + 离散程度 + 经验带提示）与 8 张图
+（加速/制动曲线叠图、稳态速度、起速时间、制动时间、制动减速度、归一化加速/制动）。
+拿不到 RC 外部存储文件时：在 FTC Dashboard → Logging 先 Start 再跑测试、结束后 Stop 导出 CSV，
+该 CSV 同样可直接喂给本脚本（自动忽略非数值列、取同名曲线列并按 `t` 去重）。
+完整接线、参数、判读步骤见
+[`OpModes/Tuning/MotorSpeedCurveGuide.md`](../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/OpModes/Tuning/MotorSpeedCurveGuide.md)。
 
 ---
 
