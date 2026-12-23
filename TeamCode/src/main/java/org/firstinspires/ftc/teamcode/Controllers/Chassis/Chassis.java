@@ -92,6 +92,13 @@ public class Chassis {
     /** 最近一帧的锁存状态，供遥测读取 */
     private boolean lastBoostRevoked;
 
+    /**
+     * 无电压闸门场景（纯调参）的固定限速系数覆盖：>=0 时在 {@code powerScale()} 中
+     * 替代电压闸门的判断，使指令与补偿输出都按该系数缩放；<0 或 NaN 表示不启用（恒为 1.0）。
+     * 由调参 OpMode 通过 {@link #setFixedPowerScale(double)} 每帧写入，不读取电压。
+     */
+    private double fixedPowerScale = -1.0;
+
     /** 手动阶段底盘补偿：逐轮正/反转 trim、低频漂移、平移航向（参数见 ChassisCompensation @Config） */
     private final ChassisCompensation compensation = new ChassisCompensation();
 
@@ -178,6 +185,17 @@ public class Chassis {
     }
 
     /**
+     * 设置调参场景的固定限速系数（仅无电压闸门的底盘生效）。
+     * 系数与正式 TeleOp 的受限系数作用位置一致：乘在手动速度指令与补偿输出上，
+     * 便于在调参 OpMode 中复现受限功率下的手感与补偿行为，同时不创建电压闸门、不读电压。
+     *
+     * @param scale 0~1 的比例；负数或 NaN = 关闭固定限速（恢复为 1.0）
+     */
+    public void setFixedPowerScale(double scale) {
+        this.fixedPowerScale = scale;
+    }
+
+    /**
      * 登记本帧"请求解除功率限制"（每帧请求语义，与 {@link #stop()} 同一模式）。
      * 由决策层（OpMode）按住冲刺键时调用；是否真的解除还要看电压结论，
      * 两者同时成立才放行，调用后本帧由 {@code update} 消费并清零。
@@ -216,14 +234,20 @@ public class Chassis {
      * 计算本帧底盘指令系数，并刷新遥测快照。
      *
      * <p>电压闸门只在这里推进一次（每帧唯一采样点）；没有闸门（自动 / 标定）时恒为 1.0。
+     * 纯调参场景没有闸门，但若通过 {@link #setFixedPowerScale(double)} 设置了固定系数，
+     * 则返回该系数（钳位到 [0,1]）。
      * 受限时返回 {@code LimitedPowerScale}，解除时返回 1.0。
      */
     private double powerScale() {
         if (voltageGate == null) {
-            lastPowerScale = 1.0;
+            double fixedScale = 1.0;
+            if (!Double.isNaN(fixedPowerScale) && fixedPowerScale >= 0.0) {
+                fixedScale = Math.max(0.0, Math.min(1.0, fixedPowerScale));
+            }
+            lastPowerScale = fixedScale;
             lastBoost = false;
             lastBoostRevoked = false;
-            return 1.0;
+            return fixedScale;
         }
         boolean voltageEnough = voltageGate.update();
         if (!boostRequested) {
@@ -465,6 +489,8 @@ public class Chassis {
             telemetry.addData("Power scale", lastPowerScale);
             telemetry.addData("Boost", lastBoost);
             telemetry.addData("Boost locked", lastBoostRevoked);
+        } else if (!Double.isNaN(fixedPowerScale) && fixedPowerScale >= 0.0) {
+            telemetry.addData("Power scale", lastPowerScale);
         }
         if (manualCompensationEnabled) {
             compensation.addTelemetry(telemetry);

@@ -37,7 +37,7 @@ import java.util.List;
  *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
- *   <li>LB → 吃球；松开瞬间进入 0.2 s 退球状态（transfer 反转、intake 正转）；RB → 吐出</li>
+ *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -78,8 +78,10 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     /** 手动瞄准：仰角摇杆死区，|axis| 小于该值视为不动，避免松手后残余偏量导致缓慢漂移 */
     public static double pitchAxisDeadband = 0.08;
 
-    /** 吸球长按结束后的「退球」状态持续时长 (s)：transfer 反转、intake 正转 */
+    /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
     public static double eatEndRetractSec = 0.16;
+    /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
+    public static double eatEndRecoverSec = 0.04;
 
     // ==================== 部件 ====================
 
@@ -155,10 +157,12 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
     /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
     private boolean lastEatHeld = false;
-    /** 吸球结束退球状态：true 时 transfer 反转、intake 正转 */
+    /** 吸球结束退球/回正状态：true 时处于两阶段序列中（用截止时刻区分阶段） */
     private boolean eatEndRetractActive = false;
-    /** 吸球结束退球状态的截止时刻 (s)，基于 getRuntime() */
+    /** 吸球结束退球阶段的截止时刻 (s)，基于 getRuntime() */
     private double eatEndRetractUntil = 0.0;
+    /** 吸球结束回正阶段的截止时刻 (s)，基于 getRuntime() */
+    private double eatEndRecoverUntil = 0.0;
 
     protected TeleOpMainBase(TeamColor teamColor) {
         this.teamColor = teamColor;
@@ -413,15 +417,19 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             boolean firing = autoAim
                     ? (turretBig.isFiring() || turretSmall.isFiring())
                     : (!assistHeld && fireKey);
-            // 吸球长按结束瞬间进入「退球」状态：transfer 反转、intake 正转，持续 eatEndRetractSec（默认 0.2 s）
+            // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
+            // 随后 eatEndRecoverSec（默认 0.04 s）intake 正转回正、transfer 停转
             double now = getRuntime();
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
+                // 停止时若 transfer 正在反转，退球阶段扣减已经反转的时长，避免反转叠加把球吐出
+                double alreadyReversed = sweeper.getTransferReverseElapsedSec();
                 eatEndRetractActive = true;
-                eatEndRetractUntil = now + eatEndRetractSec;
+                eatEndRetractUntil = now + Math.max(0.0, eatEndRetractSec - alreadyReversed);
+                eatEndRecoverUntil = eatEndRetractUntil + eatEndRecoverSec;
             }
             lastEatHeld = eatHeld;
-            if (eatEndRetractActive && now >= eatEndRetractUntil) {
+            if (eatEndRetractActive && now >= eatEndRecoverUntil) {
                 eatEndRetractActive = false;
             }
             if (firing) {
@@ -434,7 +442,11 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 eatEndRetractActive = false;   // 重新按住吸球：立即离开退球状态
                 sweeper.setEat();
             } else if (eatEndRetractActive) {
-                sweeper.setEatEndRetract();
+                if (now < eatEndRetractUntil) {
+                    sweeper.setEatEndRetract();
+                } else {
+                    sweeper.setEatEndRecover();
+                }
             } else {
                 sweeper.setStop();
             }
