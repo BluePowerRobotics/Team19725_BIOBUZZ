@@ -41,7 +41,8 @@ import java.util.Locale;
  *   <li>LT / RT（按住） → 与 {@code FullTest} 相同的底盘瞄准：车头自动指向
  *       AudienceDown / AudienceUp 侧球门（按 {@link #teamColor} 取对应场地的球门）</li>
  *   <li>X（按下） → 切换有头/无头模式</li>
- *   <li>LB / RB → 集球器吃球 / 输出</li>
+ *   <li>LB（按住） → 吸球；松开瞬间进入 0.2 s 退球状态（transfer 反转、intake 正转）</li>
+ *   <li>RB（按住） → 集球器输出</li>
  *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  *   <li>A（按下） → 重新做 {@link #CALIB_DURATION_MS} 毫秒视觉均值校准并重置定位
  *       （无有效视觉帧时保持原位姿，不退回 ResetPose）</li>
@@ -85,6 +86,9 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     /** 视觉校准采样时长（毫秒），GP1.A 触发 */
     public static int CALIB_DURATION_MS = 2000;
+
+    /** 吸球长按结束后的「退球」状态持续时长 (s)：transfer 反转、intake 正转 */
+    public static double eatEndRetractSec = 0.16;
 
     /** 校准前手动平转：GP2 左/右摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
     public static double maxYawRateDegPerSec = 10.0;
@@ -169,6 +173,13 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     /** 扳机"已武装"：启动后必须先松开 GP1.dpad_down 再按下，才允许发射 */
     private boolean fireArmed = false;
+
+    /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
+    private boolean lastEatHeld = false;
+    /** 吸球结束退球状态：true 时 transfer 反转、intake 正转 */
+    private boolean eatEndRetractActive = false;
+    /** 吸球结束退球状态的截止时刻 (s)，基于 {@link Time#seconds()} */
+    private double eatEndRetractUntil = 0.0;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -332,6 +343,16 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                     smallShooter.getTargetSpeed());
 
             // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制 ----
+            // 吸球长按结束瞬间进入「退球」状态：transfer 反转、intake 正转，持续 eatEndRetractSec（默认 0.2 s）
+            boolean eatHeld = gamepad1.left_bumper;
+            if (lastEatHeld && !eatHeld) {
+                eatEndRetractActive = true;
+                eatEndRetractUntil = now + eatEndRetractSec;
+            }
+            lastEatHeld = eatHeld;
+            if (eatEndRetractActive && now >= eatEndRetractUntil) {
+                eatEndRetractActive = false;
+            }
             // Start：切换铲子抬/放（当前为抬起则放下，否则抬起）；位置在 sweeper.update() 内下发
             if (gamepad1.startWasPressed()) {
                 if (sweeper.isShovelUp()) {
@@ -341,11 +362,16 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 }
             }
             if (triggerBig || triggerSmall) {
-                sweeper.setGiveBall();
-            } else if (gamepad1.left_bumper) {
+                eatEndRetractActive = false;   // 发射优先
+                sweeper.setGiveBallWithIntake();   // 发射期间 transfer 与 intake 一起转
+            } else if (eatHeld) {
+                eatEndRetractActive = false;   // 重新按住吸球：立即离开退球状态
                 sweeper.setEat();
             } else if (gamepad1.right_bumper) {
+                eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
+            } else if (eatEndRetractActive) {
+                sweeper.setEatEndRetract();
             } else {
                 sweeper.setStop();
             }

@@ -415,10 +415,10 @@ public class Shooter {
                 new double[]{66.4, 62.8, 59.3, 56.3, 54.3, 53.4});
 
         // 大球扳机位置：关闭 0.65 / 释放 0.4
-        BIG_PARAMS.triggerOffPos = 0.65;
-        BIG_PARAMS.triggerOnPos = 0.4;
+        BIG_PARAMS.triggerOffPos = 0.4;
+        BIG_PARAMS.triggerOnPos = 0.65;
         // 小球扳机位置：关闭 0.55 / 释放 0.3
-        SMALL_PARAMS.triggerOffPos = 0.55;
+        SMALL_PARAMS.triggerOffPos = 0.5;
         SMALL_PARAMS.triggerOnPos = 0.3;
         // 小球俯仰机械行程上限
         SMALL_PARAMS.pitchMax = 0.5;

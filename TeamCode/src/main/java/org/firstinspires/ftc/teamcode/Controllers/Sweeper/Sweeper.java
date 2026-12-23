@@ -26,7 +26,9 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
  *   <tr><th>动作</th><th>intake 电机</th><th>transfer 电机</th><th>说明</th></tr>
  *   <tr><td>{@link #setEat()}（吸球）</td><td>转</td><td>转</td><td>两台同时转，球一路被卷进球道</td></tr>
  *   <tr><td>{@link #setOutput()}（吐球）</td><td>转</td><td>转</td><td>两台同时反转，把球从球道退回地面</td></tr>
+ *   <tr><td>{@link #setEatEndRetract()}（吸球结束退球）</td><td>正转</td><td>反转</td><td>吸球松开后的短暂状态：intake 继续顶住球，transfer 倒转退球</td></tr>
  *   <tr><td>{@link #setGiveBall()}（发球）</td><td>停</td><td>转</td><td><b>只转 transfer</b>，把球推向炮台</td></tr>
+ *   <tr><td>{@link #setGiveBallWithIntake()}（发射联动）</td><td>正转</td><td>正转</td><td>发射期间 intake 与 transfer <b>一起转</b>，辅助送球</td></tr>
  *   <tr><td>{@link #setStop()}（停）</td><td>停</td><td>停</td><td>两台都停</td></tr>
  * </table>
  *
@@ -78,6 +80,11 @@ public class Sweeper {
     public static double GiveBallPower = 0.9;
     /** 吐球功率 [-1,1]：intake 与 transfer 同时按此功率反转（负值即反转） */
     public static double OutputPower = -0.7;
+    /**
+     * 吸球结束「退球」时 transfer 的目标功率 [-1,1]（默认反向）。
+     * intake 仍按 {@link #EatPower} 正转，保证球不会被吐出。
+     */
+    public static double EatEndTransferPower = -0.8;
 
     /** 球道容量（仅用于遥测显示；吸球不再按此自动停止，防超持已解除） */
     public static int BallMax = 4;
@@ -185,6 +192,18 @@ public class Sweeper {
         outputCommand = false;
     }
 
+    /**
+     * 发射期间联动送球：transfer 按 {@link #GiveBallPower} 正转，intake 同时按 {@link #EatPower} 正转。
+     * 球道计数方向仍按发球处理（出球）。
+     */
+    public void setGiveBallWithIntake() {
+        targetIntakePower = EatPower;
+        targetTransferPower = GiveBallPower;
+        eatCommand = false;
+        giveCommand = true;
+        outputCommand = false;
+    }
+
     /** 吐球：intake 与 transfer **同时**反转 */
     public void setOutput() {
         targetIntakePower = OutputPower;
@@ -192,6 +211,19 @@ public class Sweeper {
         eatCommand = false;
         giveCommand = false;
         outputCommand = true;
+    }
+
+    /**
+     * 吸球结束退球：intake 保持正转（{@link #EatPower}），transfer 反转（{@link #EatEndTransferPower}）。
+     *
+     * <p>用于吸球长按结束瞬间短暂退一下球、防止球被吐出；持续时长由调用方控制（默认 0.2 s）。
+     */
+    public void setEatEndRetract() {
+        targetIntakePower = EatPower;
+        targetTransferPower = EatEndTransferPower;
+        eatCommand = false;
+        giveCommand = false;
+        outputCommand = false;
     }
 
     /** 停转：两台都停 */
