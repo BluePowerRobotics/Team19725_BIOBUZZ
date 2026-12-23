@@ -138,7 +138,7 @@ __pycache__/
 /_dbg*.py
 /_recon*.py
 
-# 2026-12-07£º·ÉÂÖ»Ø·Å½»¸¶Îï£¨44 MB PNG/PDF£©½ö±£Áô±¾µØ£¬²»Èë¿â
+# 2026-12-07ï¿½ï¿½ï¿½ï¿½ï¿½Ö»Ø·Å½ï¿½ï¿½ï¿½ï¿½ï£¨44 MB PNG/PDFï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ø£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 /flywheel-replay/
 
 /doc/figs_rewrite/
@@ -158,3 +158,8 @@ __pycache__/
 # 2026-12-09: reverse-engineered SDK sources / scratch probes stay local
 /.tmp/
 /_notes_extract/
+/doc/chassis_motor
+/notes
+tools/tuning/plot_chassis_motor_runs.py
+TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/Testpath.java
+doc/chassis_motor_compare.png
