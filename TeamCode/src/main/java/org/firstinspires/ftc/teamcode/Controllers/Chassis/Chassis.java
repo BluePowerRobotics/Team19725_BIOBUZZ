@@ -298,14 +298,19 @@ public class Chassis {
                 strafeRobot = -forwardVel * sin + strafeVel * cos;
             }
             if (manualCompensationEnabled) {
-                // 只在手动阶段叠加补偿：trim + 低频漂移 + 平移航向保持（后两者互斥，见 ChassisCompensation）
+                // 只在手动阶段叠加补偿：trim + 低频漂移 + 平移航向保持 + 松杆回正 + 平移位置保持
                 RobotPosition robotPosition = RobotPosition.getInstance();
                 double dt = nextCompensationDtSec();
                 double compensatedOmega = compensation.update(
                         dt, forwardRobot, strafeRobot, omega, powerScale,
-                        robotPosition.getTheta(), robotPosition.getOmega());
+                        robotPosition.getTheta(), robotPosition.getOmega(),
+                        robotPosition.getX(), robotPosition.getY(),
+                        robotPosition.getVx(), robotPosition.getVy());
+                // 平移位置保持修正量（机器人坐标系归一化速度指令）叠加到平移指令上
+                double compensatedForward = forwardRobot + compensation.getTranslationCorrectionForward();
+                double compensatedStrafe = strafeRobot + compensation.getTranslationCorrectionStrafe();
                 drive.setDrivePowers(
-                        new PoseVelocity2d(new Vector2d(forwardRobot, strafeRobot), compensatedOmega),
+                        new PoseVelocity2d(new Vector2d(compensatedForward, compensatedStrafe), compensatedOmega),
                         compensation.getForwardTrims(), compensation.getReverseTrims());
             } else {
                 // 自动 / 标定：保持原有行为，不叠加任何补偿
@@ -392,7 +397,7 @@ public class Chassis {
                 desiredVelocity = new PoseVelocity2d(new Vector2d(forwardVel, strafeVel), omega);
             }
             if (manualCompensationEnabled) {
-                // 瞄准模式已有自己的航向环：只叠加 trim，不启用漂移/平移航向补偿
+                // 瞄准模式已有自己的航向环：只叠加 trim，不启用漂移/航向/平移位置补偿
                 compensation.reset();
                 lastCompensationNanos = 0;
                 compensation.refreshTrimTables();
