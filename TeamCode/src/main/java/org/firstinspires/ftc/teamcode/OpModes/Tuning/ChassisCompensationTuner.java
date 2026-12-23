@@ -19,11 +19,13 @@ import org.firstinspires.ftc.teamcode.utility.DashboardFieldPublisher;
  * <p>用途：像 Road Runner 的 LocalizationTest 一样用手柄自由驾驶底盘，
  * 同时在 Dashboard Field 上看 Pinpoint 位姿/轨迹、在 Telemetry 上看位姿与补偿状态，
  * 用于现场微调 {@link org.firstinspires.ftc.teamcode.Controllers.Chassis.ChassisCompensation}
- * 的 trim / 低频漂移 / 平移航向保持参数。
+ * 的 trim / 低频漂移 / 平移航向保持 / 松杆回正 / 平移位置保持参数。
+ * 测试日志可在 Dashboard → Logging 导出后，用
+ * {@code tools/tuning/score_chassis_compensation.py} 自动评分。
  *
  * <p>本 OpMode 用 {@code isTeleOp=true} 创建 {@link Chassis}，因此：
  * <ul>
- *   <li>手动驾驶路径启用 {@code ChassisCompensation}（三块补偿的开关与参数在
+ *   <li>手动驾驶路径启用 {@code ChassisCompensation}（五块补偿的开关与参数在
  *       Dashboard → Config → {@code ChassisCompensation} 中实时调整）；</li>
  *   <li>启用 TeleOp profile 与手动补偿；本调参 OpMode 不创建电压闸门，
  *       不限制底盘功率（不受 {@code LimitedPowerScale} / 电压锁存影响），用于满占空比调参。</li>
@@ -110,7 +112,8 @@ public class ChassisCompensationTuner extends LinearOpMode {
             telemetry.addData("Heading (deg)", "%.1f", Math.toDegrees(pose.heading.toDouble()));
             telemetry.addData("No-head mode", useNoHeadMode);
 
-            // 四电机功率、Vx/Vy/Omega、补偿状态（trim / drift / heading hold）；本 OpMode 无电压闸门
+            // 四电机功率、Vx/Vy/Omega、补偿状态（trim / drift / heading / release / 平移位置保持）；
+            // 本 OpMode 无电压闸门
             chassis.telemetry();
             telemetry.update();
         }
