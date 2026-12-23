@@ -297,3 +297,30 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 - `TeamColor` 选择（红队仍走 `*Red` 目标区域，蓝队仍走 `*Blue` 目标区域）
 - `HiveRoutePlanner.waypoints()` 绕开 Hive 的外侧车道逻辑（起点在场地右侧也能正确规划）
 - `fixedGoal` 固定球门方向（由 TeamColor 决定，与起点无关）
+
+---
+
+## 2026-12 新增：AutoAllPath 固定路径版
+
+本文件上文的 7 / 10 状态机是 **HypParams 点位版**。新增的路径版程序改为
+「Pedro `.pp.json` 段声明 → `PathEngine` 渲染」，两者并存：
+
+| 名称 | 说明 |
+|---|---|
+| `AutoRedRoutine` / `AutoBlueRoutine-Path` | path1：起点 → 第二发射点 → line[2]+[3] → line[4] 停靠；非抬升侧插入 path3new 往返 |
+| `AutoRedRoutine-PushGroundBall` / `AutoBlueRoutine-PushGroundBall` | 同上，起点段追加推地面球两段曲线 |
+| `AutoRedShootAndPark` / `AutoRedShootAndParkMirrorY` | 原地发射 + 待机 + 到点停靠（单段样条） |
+| `AutoRedShootAndPark-PushGroundBall` / `-TakeGroundBall` | 发射后走推球 / 取球 → 停靠两~三段路径 |
+| `AutoRedParkOnlyMirrorY` | 全程待机，T-3 s 起仅跑停靠段 |
+| `AutoRedFullSpline` | 全样条对照版 |
+| `AutoPath/AutoRoutine/*` | 上述每个程序的 **PathOnly** 版（跳发射/吸球，段末停顿） |
+
+### 与点位版的三处行为差异
+
+1. **路线来自 JSON**：路径数据类只声明 `PathEngine.Seg`（`tangential/constant/linear` +
+   `.waitAfter()` + `.reverse()`），蓝方一律 `PathEngine.mirror(...)` 中心对称生成；
+2. **停靠**：`smartPark()`（距末段设计起点 ≤ 6 in 走固定末段，否则 `GoToStopPose` 外车道绕 Hive）；
+3. **盟友活动区守卫默认关闭**：`AutoParams.useAllyZoneGuardInAutoRoutine = false`，
+   代码保留，改回 `true` 即恢复。
+
+> 路径坐标换算、三种渲染模式、与 Pedro 的具体差异见 [../PedroPaths.md](../PedroPaths.md)。
