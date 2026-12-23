@@ -25,8 +25,11 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 /**
  * 红队 PushGroundBall —— PathOnly（仅底盘路径规划，无 Turret/Sweeper/发射动作）。
  *
- * <p>路径与分支逻辑与 {@code AutoRedRoutine-PushGroundBall} 完全一致，所有发射相关动作跳过。
+ * <p>路径与分支逻辑与 {@code AutoRedRoutine-PushGroundBall} 基本一致，所有发射相关动作跳过。
  * 每段路径终点停顿（WAIT_AT_SEGMENT_END=true）便于观察。
+ *
+ * <p><b>差异</b>：第一条路线中只有 <b>line[0] 推球段</b>沿切线向前
+ * （{@code buildPathToSecondShootTangential()}）；line[1]、line[2] 及其余各段与正式版相同。
  */
 @Config
 @Autonomous(name = "AutoRedRoutine-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
@@ -109,7 +112,8 @@ public class AutoRedRoutinePushGroundBallPathOnly extends LinearOpMode {
                         break;
 
                     case PATH_TO_SHOOT_2:
-                        actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPathToSecondShoot());
+                        // 第一条路线：仅 line[0] 推球段切线向前，line[1]/line[2] 与正式版一致
+                        actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPathToSecondShootTangential());
                         currentState = RoutineState.AIM_SHOOT_2;
                         break;
 
