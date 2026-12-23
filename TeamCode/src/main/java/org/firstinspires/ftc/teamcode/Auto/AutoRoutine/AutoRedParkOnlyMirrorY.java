@@ -26,7 +26,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 路径来源：{@link ParkMirrorYPathJsonData#buildPathRedMirrorY()}
  * （Pedro pathParkMirrorY.pp.json → Road Runner 场坐标）。
  */
-@Config
 @Autonomous(name = "AutoRedParkOnlyMirrorY", group = "AutoRoutine")
 public class AutoRedParkOnlyMirrorY extends LinearOpMode {
 

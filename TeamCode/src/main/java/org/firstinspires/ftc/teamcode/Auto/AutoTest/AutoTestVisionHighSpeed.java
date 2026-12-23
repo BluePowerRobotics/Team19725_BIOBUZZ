@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>与 {@link AutoTestHighSpeed} 同一路径；扫到 AprilTag 立即校准位姿但不打断轨迹，
  * 可对照往返误差是否因视觉校准而减小。
  */
-@Config
 @Autonomous(name = "TestVision: HighSpeed", group = "AutoTest")
 public class AutoTestVisionHighSpeed extends AutoTestBase {
 

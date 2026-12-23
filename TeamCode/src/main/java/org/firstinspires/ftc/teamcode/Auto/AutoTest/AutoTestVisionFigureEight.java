@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>与 {@link AutoTestFigureEight} 同一路径；视觉校准不打断轨迹，
  * 用于对比左右环对称性在「纯里程计」与「视觉校准」下的差异。
  */
-@Config
 @Autonomous(name = "TestVision: FigureEight", group = "AutoTest")
 public class AutoTestVisionFigureEight extends AutoTestBase {
 

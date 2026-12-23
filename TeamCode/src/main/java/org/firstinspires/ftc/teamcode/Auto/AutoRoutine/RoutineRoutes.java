@@ -36,7 +36,6 @@ import java.util.List;
  *
  * <p>{@link #directVia()} 表示<b>明确直连、不设任何途经点</b>。
  */
-@Config
 public final class RoutineRoutes {
 
     /** Hive 矩形在 x 方向的半宽（Dashboard 可改） */

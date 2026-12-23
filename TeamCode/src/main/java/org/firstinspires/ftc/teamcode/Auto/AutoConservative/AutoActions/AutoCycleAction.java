@@ -44,7 +44,6 @@ import java.util.List;
  *   <li>{@link GoToShootAreaAction#SECOND}（2）：固定去<b>第二发射区域</b>。</li>
  * </ul>
  */
-@Config
 public class AutoCycleAction implements Action {
 
     /** 是否在周期末尾追加一次自动瞄准（原地转向对齐球门） */

@@ -8,7 +8,6 @@ import com.acmerobotics.dashboard.config.Config;
  * <p>本目录下的程序<b>不是比赛程序</b>，只用于在真实场地上测试底盘能力：
  * 稳定性（急停 / 原地掉头）、高速性（全速直线）、连贯性（连续曲线不减速）。
  */
-@Config
 public final class AutoTestConfig {
 
     /** 单个测试的保护超时（秒）：超过即停车退出，避免测试程序跑飞 */

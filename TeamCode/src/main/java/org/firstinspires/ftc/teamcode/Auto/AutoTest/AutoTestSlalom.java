@@ -12,7 +12,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>在 HIVE 下方开阔带连续 4 次反向 S 弯，考察连续换向时的横向跟踪与速度保持。
  */
-@Config
 @Autonomous(name = "Test: Slalom", group = "AutoTest")
 public class AutoTestSlalom extends AutoTestBase {
 

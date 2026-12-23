@@ -25,7 +25,7 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
  *   <li>LT / RT（按住） → 车头指向球门：LT = AudienceDown，RT = AudienceUp，松开恢复常规驾驶</li>
  *   <li>X → 切换无头模式</li>
  *   <li>A（按住） → 底盘静止并放下刹车；松开后把定位重设到红方 ResetPose</li>
- *   <li>LB → 吃球；RB → 吐出；B（按下） → 清空球道计数</li>
+ *   <li>LB → 吃球；松开瞬间进入 0.2 s 退球状态（transfer 反转、intake 正转）；RB → 吐出；B（按下） → 清空球道计数</li>
  * </ul>
  */
 @TeleOp(name = "TeleOpRedGP1", group = "TeleOp")
@@ -34,6 +34,15 @@ public class TeleOpRedGP1 extends LinearOpMode {
     private Chassis chassis;
     private Sweeper sweeper;
     private ActionRunner actionRunner;
+
+    /** 吸球长按结束后的「退球」状态持续时长 (s)：transfer 反转、intake 正转 */
+    public static double eatEndRetractSec = 0.16;
+    /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
+    private boolean lastEatHeld = false;
+    /** 吸球结束退球状态：true 时 transfer 反转、intake 正转 */
+    private boolean eatEndRetractActive = false;
+    /** 吸球结束退球状态的截止时刻 (s)，基于 getRuntime() */
+    private double eatEndRetractUntil = 0.0;
 
     @Override
     public void runOpMode() {
@@ -97,10 +106,25 @@ public class TeleOpRedGP1 extends LinearOpMode {
             }
 
             // ======== P1：吃球 / 吐球（无炮台，不存在发射供球联动） ========
+            // 吸球长按结束瞬间进入「退球」状态：transfer 反转、intake 正转，持续 eatEndRetractSec（默认 0.2 s）
+            double now = getRuntime();
+            boolean eatHeld = gamepad1.left_bumper;
+            if (lastEatHeld && !eatHeld) {
+                eatEndRetractActive = true;
+                eatEndRetractUntil = now + eatEndRetractSec;
+            }
+            lastEatHeld = eatHeld;
+            if (eatEndRetractActive && now >= eatEndRetractUntil) {
+                eatEndRetractActive = false;
+            }
             if (gamepad1.right_bumper) {
+                eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
-            } else if (gamepad1.left_bumper) {
+            } else if (eatHeld) {
+                eatEndRetractActive = false;   // 重新按住吸球：立即离开退球状态
                 sweeper.setEat();
+            } else if (eatEndRetractActive) {
+                sweeper.setEatEndRetract();
             } else {
                 sweeper.setStop();
             }
