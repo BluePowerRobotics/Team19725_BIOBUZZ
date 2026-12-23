@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>与 {@link AutoTestSlalom} 同一路径；定位来自 Pinpoint + Limelight + 自适应 EKF，
  * 运行中扫到 AprilTag 立即校准位姿（{@code ResetPoseTo}），但<b>不打断轨迹</b>。
  */
-@Config
 @Autonomous(name = "TestVision: Slalom", group = "AutoTest")
 public class AutoTestVisionSlalom extends AutoTestBase {
 

@@ -57,7 +57,6 @@ import java.util.List;
  * // 之后在循环里只需：if (!actionRunner.isBusy()) 追加下一周期
  * </pre>
  */
-@Config
 public class AutoCycleAction implements Action {
 
     /** 是否在周期末尾追加一次自动瞄准（原地转向对齐球门） */

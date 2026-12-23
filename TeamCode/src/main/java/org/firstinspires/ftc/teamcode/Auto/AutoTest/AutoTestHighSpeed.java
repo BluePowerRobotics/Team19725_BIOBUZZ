@@ -12,7 +12,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>考察加速能力、轮速上限、急停与原地 180° 掉头稳定性、往返一致性。
  */
-@Config
 @Autonomous(name = "Test: HighSpeed", group = "AutoTest")
 public class AutoTestHighSpeed extends AutoTestBase {
 

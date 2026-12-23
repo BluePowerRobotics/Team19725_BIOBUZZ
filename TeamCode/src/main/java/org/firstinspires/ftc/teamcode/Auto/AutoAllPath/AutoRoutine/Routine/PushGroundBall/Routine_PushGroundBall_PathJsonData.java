@@ -82,6 +82,28 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
                         .waitAfter(WAIT_AT_SEGMENT_END ? WAIT_3000_SEC : 0));
     }
 
+    /**
+     * 首段的「<b>仅推球段沿切线向前</b>」变体（PathOnly 调试用）。
+     *
+     * <p><b>只有 line[0]（推球）</b>改为 {@code tangential} 且不 reverse：车头始终对准行进方向，
+     * 不再按 JSON 的 linear 在推球途中转头。line[1]、line[2] 与
+     * {@link #segsToSecondShoot()} 完全一致（JSON linear 原义），到达第二发射点仍是 20° 瞄准朝向。
+     *
+     * <p>line[0] 的终点航向写成该段<b>末端切线</b>（Pedro −103.3°），使 line[1] 的
+     * 「进场航向」与推球结束时的真实车头一致，段间不出现跳变。
+     */
+    private static List<PathEngine.Seg> segsToSecondShootTangential() {
+        return Arrays.asList(
+                // line[0] 推球：航向 = 切线（正向）
+                PathEngine.Seg.tangential(pedro(13.11, 15, -103.3),
+                        pedroPoint(59, 21), pedroPoint(55, 29), pedroPoint(34, 34), pedroPoint(19, 40)),
+                // line[1] / line[2]：与正式版一致
+                PathEngine.Seg.linear(pedro(13.11, 48, 180),
+                        pedroPoint(12, 20), pedroPoint(50, 48)),
+                PathEngine.Seg.linear(SECOND_SHOOT_POSE)
+                        .waitAfter(WAIT_AT_SEGMENT_END ? WAIT_3000_SEC : 0));
+    }
+
     /** line[3]（constant 90° → RR 180°）+ line[4]（linear 90°→-75° → RR 180°→15°）。 */
     private static List<PathEngine.Seg> segsContinue() {
         return Arrays.asList(
@@ -119,6 +141,11 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
         return run(LONG_PATH_MAX_VEL, segsToSecondShoot(), START_POSE);
     }
 
+    /** 起点 → 第二发射点，<b>仅 line[0] 推球段沿切线向前</b>（PathOnly 专用，见 {@link #segsToSecondShootTangential()}）。 */
+    public static Action buildPathToSecondShootTangential() {
+        return run(LONG_PATH_MAX_VEL, segsToSecondShootTangential(), START_POSE);
+    }
+
     /** 第二发射点 → line[4] 终点（line[3]+line[4]）。 */
     public static Action buildPathContinue() {
         return run(SHORT_PATH_MAX_VEL, segsContinue(), SECOND_SHOOT_POSE);
@@ -146,6 +173,11 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
     /** 蓝方：起点 → 第二发射点。 */
     public static Action buildPathToSecondShootBlue() {
         return run(LONG_PATH_MAX_VEL, PathEngine.mirror(segsToSecondShoot()), START_POSE_BLUE);
+    }
+
+    /** 蓝方：起点 → 第二发射点，<b>仅 line[0] 推球段沿切线向前</b>（PathOnly 专用）。 */
+    public static Action buildPathToSecondShootTangentialBlue() {
+        return run(LONG_PATH_MAX_VEL, PathEngine.mirror(segsToSecondShootTangential()), START_POSE_BLUE);
     }
 
     /** 蓝方：第二发射点 → line[4] 终点。 */

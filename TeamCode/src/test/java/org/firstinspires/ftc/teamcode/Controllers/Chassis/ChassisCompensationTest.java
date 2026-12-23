@@ -52,11 +52,20 @@ public class ChassisCompensationTest {
         ChassisCompensation.headingHoldDeadbandDeg = 0.5;
         ChassisCompensation.headingHoldMaxErrorDeg = 20.0;
         ChassisCompensation.headingHoldKp = 1.0;
+        ChassisCompensation.headingHoldKi = 0.0;
         ChassisCompensation.headingHoldKd = 0.05;
         ChassisCompensation.headingHoldMaxOmega = 0.4;
 
         ChassisCompensation.releaseHoldEnabled = true;
         ChassisCompensation.releaseHoldTimeoutSec = 1.5;
+        ChassisCompensation.translationHoldEnabled = false;
+        ChassisCompensation.releasePositionHoldEnabled = false;
+        ChassisCompensation.translationHoldKp = 0.02;
+        ChassisCompensation.translationHoldKd = 0.005;
+        ChassisCompensation.translationHoldDeadbandIn = 0.5;
+        ChassisCompensation.translationHoldMaxErrorIn = 12.0;
+        ChassisCompensation.translationHoldMaxCorrection = 0.25;
+        ChassisCompensation.translationHoldSettleSec = 0.10;
     }
 
     /** 让漂移补偿与航向保持快速、无延迟地进入工作状态（测试专用参数） */
@@ -174,7 +183,7 @@ public class ChassisCompensationTest {
         // 第一帧建立目标航向 0
         double out = compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         assertTrue(compensations.isHeadingHoldActive());
-        assertFalse("航向保持激活时低频漂移补偿让位", compensations.isDriftActive());
+        assertTrue("航向保持激活时低频漂移补偿仍作为前馈输出", compensations.isDriftActive());
         assertEquals(0.0, out, 1e-12);
 
         // 车头偏到 +0.1 rad：误差 target - theta = -0.1，输出负角速度修正
@@ -294,5 +303,82 @@ public class ChassisCompensationTest {
         double out = compensations.update(0.02, 0.0, 0.0, 0.0, 1.0, 0.1, 0.0);
         assertFalse(compensations.isReleaseHoldActive());
         assertEquals(0.0, out, 1e-12);
+    }
+
+    @Test
+    public void headingIntegralAccumulatesSteadyError() {
+        fastCompensationConfig();
+        ChassisCompensation.headingHoldEnabled = true;
+        ChassisCompensation.headingHoldKp = 0.5;
+        ChassisCompensation.headingHoldKi = 0.5;
+        ChassisCompensation.headingHoldKd = 0.0;
+        ChassisCompensation compensations = new ChassisCompensation();
+
+        // 第一帧建立目标 0
+        compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        // 车头偏 0.1 rad：P 项 -0.05，积分项逐帧累积，输出幅值应越来越大
+        double first = compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.1, 0.0);
+        double second = compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.1, 0.0);
+        double third = compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.1, 0.0);
+        assertEquals(-0.05, first, 1e-12);
+        assertTrue(second < first);
+        assertTrue(third < second);
+    }
+
+    @Test
+    public void translationHoldCorrectsCrossTrackErrorAndReanchors() {
+        ChassisCompensation.headingHoldEnabled = false;
+        ChassisCompensation.driftCompEnabled = false;
+        ChassisCompensation.translationHoldEnabled = true;
+        ChassisCompensation.translationHoldSettleSec = 0.0;
+        ChassisCompensation.translationHoldDeadbandIn = 0.2;
+        ChassisCompensation.translationHoldKp = 0.02;
+        ChassisCompensation.translationHoldKd = 0.0;
+        ChassisCompensation compensations = new ChassisCompensation();
+
+        // 建立直线保持起点 (0,0)，目标方向 +x
+        compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0);
+        // 偏到线左侧 0.5 in：应输出向右（负 strafe）修正
+        compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                1.0, 0.5, 1.0, 0.0);
+        assertTrue(compensations.isTranslationHoldActive());
+        assertEquals(0.5, compensations.getTranslationErrorIn(), 1e-9);
+        assertEquals(0.0, compensations.getTranslationCorrectionForward(), 1e-12);
+        assertEquals(-0.01, compensations.getTranslationCorrectionStrafe(), 1e-12);
+
+        // 超过最大误差 12 in：重锚到当前点，不再输出修正
+        compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                1.0, 13.0, 1.0, 0.0);
+        assertFalse(compensations.isTranslationHoldActive());
+        assertEquals(0.0, compensations.getTranslationCorrectionStrafe(), 1e-12);
+    }
+
+    @Test
+    public void releasePositionHoldPullsBackToReleasePoint() {
+        ChassisCompensation.headingHoldEnabled = false;
+        ChassisCompensation.releaseHoldEnabled = false;
+        ChassisCompensation.driftCompEnabled = false;
+        ChassisCompensation.translationHoldEnabled = false;
+        ChassisCompensation.releasePositionHoldEnabled = true;
+        ChassisCompensation.translationHoldDeadbandIn = 0.1;
+        ChassisCompensation.translationHoldKp = 0.02;
+        ChassisCompensation.translationHoldKd = 0.0;
+        ChassisCompensation compensations = new ChassisCompensation();
+
+        // 建立纯平移段
+        compensations.update(0.02, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0);
+        // 松杆瞬间位置 (1,0)：开始松杆位置保持
+        compensations.update(0.02, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                1.0, 0.0, 0.0, 0.0);
+        assertTrue(compensations.isReleaseHoldActive());
+        assertTrue(compensations.isReleasePositionHoldActive());
+        // 松杆后漂到 +y 0.2 in：应输出 -y（向右）修正把它拉回
+        compensations.update(0.02, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                1.0, 0.2, 0.0, 0.0);
+        assertTrue(compensations.isTranslationHoldActive());
+        assertEquals(0.2, compensations.getTranslationErrorIn(), 1e-9);
+        assertEquals(-0.004, compensations.getTranslationCorrectionStrafe(), 1e-12);
     }
 }

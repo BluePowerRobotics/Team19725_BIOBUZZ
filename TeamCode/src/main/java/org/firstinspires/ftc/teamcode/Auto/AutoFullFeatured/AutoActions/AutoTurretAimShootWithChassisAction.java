@@ -34,7 +34,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *   <li>超过 {@link #timeoutMs} 毫秒。</li>
  * </ul>
  */
-@Config
 public class AutoTurretAimShootWithChassisAction implements Action {
 
     /** 是否允许 Turret 扣扳机 */

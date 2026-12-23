@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
+import org.firstinspires.ftc.teamcode.Controllers.Chassis.ChassisCompensation;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Shooter;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
@@ -68,6 +69,9 @@ import java.util.Locale;
  * <p><b>启动流程</b>：{@code waitForStart()} 之后先执行一次强制视觉均值校准——按 A 触发，
  * 采集 {@link #CALIB_DURATION_MS} 毫秒的 MT1 有效位姿并用均值覆盖当前定位；
  * 采样窗口内没有有效帧时提示重按 A，不进入打点主循环。
+ *
+ * <p><b>底盘补偿</b>：手动驾驶与 LT/RT 瞄准均按 TeleOp 模式工作，保留融合定位、不启用电压限功率；
+ * 本 OpMode 运行期间四项补偿（trim、低频漂移、平移航向保持、松杆回正）全部开启，结束时恢复进入前的开关状态。
  */
 @Config
 @TeleOp(name = "AimModelCalibrationSimple", group = "Tuning")
@@ -185,9 +189,20 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
+        // 本 OpMode 要求底盘补偿四项全部开启，结束时恢复进入前的开关状态
+        final boolean prevTrimEnabled = ChassisCompensation.trimEnabled;
+        final boolean prevDriftCompEnabled = ChassisCompensation.driftCompEnabled;
+        final boolean prevHeadingHoldEnabled = ChassisCompensation.headingHoldEnabled;
+        final boolean prevReleaseHoldEnabled = ChassisCompensation.releaseHoldEnabled;
+        ChassisCompensation.trimEnabled = true;
+        ChassisCompensation.driftCompEnabled = true;
+        ChassisCompensation.headingHoldEnabled = true;
+        ChassisCompensation.releaseHoldEnabled = true;
+
         ActionRunner actionRunner = new ActionRunner();
         // 初始位姿是视觉校准失败/未采到有效帧时的回退值：上电时请把车放在 ResetPose 位置
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, resetPose());
+        // isTeleOp=true 启用手动补偿与 TeleOp profile；pinpointOnly=false 保留融合定位；enablePowerLimit=false 不限功率
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, resetPose(), true, false, false);
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
         turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
@@ -434,6 +449,11 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         turretBig.setTelemetry();
         turretSmall.setTelemetry();
         telemetry.update();
+
+        ChassisCompensation.trimEnabled = prevTrimEnabled;
+        ChassisCompensation.driftCompEnabled = prevDriftCompEnabled;
+        ChassisCompensation.headingHoldEnabled = prevHeadingHoldEnabled;
+        ChassisCompensation.releaseHoldEnabled = prevReleaseHoldEnabled;
     }
 
     // ==================== 样本采集（只保留最近一发） ====================

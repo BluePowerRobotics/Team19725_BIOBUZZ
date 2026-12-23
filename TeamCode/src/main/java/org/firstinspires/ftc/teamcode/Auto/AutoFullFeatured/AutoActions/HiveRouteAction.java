@@ -37,7 +37,6 @@ import java.util.function.Predicate;
  * 可选覆写 {@link #onComplete()} 在轨迹结束时更新共享状态（如
  * {@link EatPointTracker#markVisited(int)}）。
  */
-@Config
 public abstract class HiveRouteAction implements Action {
 
     /** 取球点 / 发射区域序号：第一个 */

@@ -40,7 +40,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>路径数据集中在 {@link PathJsonData}；盟友禁区守卫、时间阈值停靠逻辑沿用旧版。
  */
-@Config
 @Autonomous(name = "AutoRedRoutine", group = "AutoRoutine")
 public class AutoRedRoutine extends LinearOpMode {
 

@@ -35,7 +35,6 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 起始位姿为 {@link HypParams#startPoseBlueMirrorY}（原起点关于 y 轴镜像，x 取反）。
  * 适用于从场地右上区域 (x=+41.3, y=+55) 出发、带地面吸球阶段的自动。
  */
-@Config
 @Autonomous(name = "AutoBlueTakeGroundballMirrorY", group = "AutoRoutine")
 public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
 

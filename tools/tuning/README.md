@@ -30,6 +30,7 @@
 | `make_samples.py` | 无 | 生成 5 组真值已知的合成 CSV（自检用） | 无 |
 | `check_plot_data.py` | `out/` 下的表与图 | 数据口径一致性自检（与 MATLAB 统计交叉核对） | 无 |
 | `analyze_motor_curves.py` | `Tune Motor Curve` 的 `motor_*.csv` | 底盘电机加速/制动曲线对比：极速、起速、制动差异 | 8 张 + 1 份报告（见 §2.1） |
+| `score_chassis_compensation.py` | FTC Dashboard Logging CSV（`ChassisCompTuner`） | 底盘手动补偿评分：直线航向/横向 + 松杆航向/位置，0~100 分 + A-D 等级 | 无（终端报告；`--json` 可存结果，见 §3.1） |
 
 | 方法 | OpMode | 文件名前缀 | 输出 |
 |---|---|---|---|
@@ -137,6 +138,10 @@ python tools/tuning/analyze_launch_events.py ./raw/log4.csv --out ./tools/tuning
 
 # 台架三阶段对比（--window 稳态窗口，默认 2.0 s）
 python tools/tuning/plot_flywheel.py ./flywheel_data --out ./tools/tuning/out
+
+# 底盘手动补偿评分（ChassisCompTuner 的 Dashboard Logging 导出 CSV；--self-test 无日志自检）
+python tools/tuning/score_chassis_compensation.py ./raw/chassis_comp.csv
+python tools/tuning/score_chassis_compensation.py --self-test
 ```
 
 产物图名（`<stem>` = 输入文件名去扩展名）：
@@ -147,6 +152,32 @@ python tools/tuning/plot_flywheel.py ./flywheel_data --out ./tools/tuning/out
 | `analyze_step_response.py` | `<stem>_step_velocity.png` `<stem>_step_duty.png` `<stem>_step_current.png` `<stem>_step_aligned.png` + `<stem>_step_report.txt` |
 | `analyze_launch_events.py` | `<stem>_launch_velocity.png` `<stem>_launch_duty.png` `<stem>_launch_boost.png` `<stem>_launch_001.png…_NNN.png`（每发一张）`<stem>_launch_stats_depth_vs_recover.png` `<stem>_launch_stats_depth_hist.png` `<stem>_launch_stats_recover_hist.png` + `<stem>_launch_events.csv`（事件总表）+ `<stem>_launch_report.txt` |
 | `plot_flywheel.py` | `flywheel_compare_{velocity,duty,voltage}.png`、`flywheel_sweep_{velocity,voltage,kd}.png`、`flywheel_bench_{velocity,sd,duty,voltage}.png` |
+
+### 3.1 底盘手动补偿评分（`score_chassis_compensation.py`）
+
+输入为 `ChassisCompTuner` 在 FTC Dashboard → Logging 导出的 CSV（列含
+`Pose x (in)` / `Pose y (in)` / `Heading (deg)`、`Comp cmd fwd/strafe/omega`，
+以及 `Comp release hold` / `Comp release pos`）。脚本自动识别：
+
+- 直线段：平移指令幅值 `> --start-mag`（默认 0.2）且 `|omega 指令| <= --max-turn-cmd`（默认 0.05）；
+  段首忽略 `--settle-sec`（0.2 s），实际位移不足 `--min-move-in`（2 in）的段不计分；
+- 松杆段：优先用 `Comp release hold/pos` 的 true 区间；没有这些列时取直线段结束后
+  `--release-max-sec`（1.5 s）内的无平移/无转向窗口。
+
+评分（每项 `<=full` 得 100 分、`>=zero` 得 0 分，中间线性；未测到的类别按剩余权重折算）：
+
+| 类别 | 指标 | 权重 | full | zero |
+|---|---|---|---|---|
+| 直线航向 | 航向误差 RMS (deg) | 20 | 1.0 | 8.0 |
+| 直线航向 | 航向误差 最大 (deg) | 15 | 3.0 | 15.0 |
+| 直线横向 | 横向偏移 RMS (in) | 20 | 1.0 | 8.0 |
+| 直线横向 | 横向偏移 最大 (in) | 15 | 3.0 | 12.0 |
+| 松杆航向 | 航向误差 RMS (deg) | 15 | 1.0 | 8.0 |
+| 松杆位置 | 位置漂移 RMS (in) | 15 | 1.0 | 6.0 |
+
+等级：`A >= 85`、`B >= 70`、`C >= 55`、其余 `D`。`--self-test` 用合成理想/退化数据自检评分方向。
+测试方法：在 `ChassisCompTuner` 中分别做 4 个方向的纯平移直线（每方向重复几次）后松杆，
+保持 Logging 记录 2~3 s；一次日志可包含全部方向（脚本自动分段），也可多次导出分别评分。
 
 ---
 

@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>与 {@link AutoTestHiveLoop} 同一路径；闭环回到起点时若扫到标签，
  * 可直接从遥测读出「里程计闭环误差」与「视觉校准后的真实误差」。
  */
-@Config
 @Autonomous(name = "TestVision: HiveLoop", group = "AutoTest")
 public class AutoTestVisionHiveLoop extends AutoTestBase {
 

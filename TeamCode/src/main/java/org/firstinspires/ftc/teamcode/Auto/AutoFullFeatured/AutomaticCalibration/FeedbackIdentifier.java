@@ -40,7 +40,6 @@ package org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutomaticCalibratio
  *
  * <p>本类纯静态、无硬件依赖，可直接在 JVM 单元测试中用构造数据验证。
  */
-@com.acmerobotics.dashboard.config.Config
 public final class FeedbackIdentifier {
 
     /** 超调量小于该值即视为「无超调」，走上升时间回退路径。 */

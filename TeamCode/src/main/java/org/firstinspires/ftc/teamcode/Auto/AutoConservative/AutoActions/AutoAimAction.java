@@ -38,7 +38,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p><b>结束条件</b>：连发模式保持满设定时长即结束；单发模式完成设定发数即结束；
  * 等待就绪超过 {@link #aimWaitTimeoutMs} 或整体超过 {@link #timeoutMs} 强制结束。
  */
-@Config
 public class AutoAimAction implements Action {
 
     /** 发射模式 */

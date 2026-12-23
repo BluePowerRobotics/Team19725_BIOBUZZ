@@ -42,7 +42,6 @@ import java.util.List;
  *
  * <p>本类在<b>首次 run()</b> 时以当时位姿规划，可直接放入队列。
  */
-@Config
 public class ContinuousRouteAction implements Action {
 
     /** 第二段是否经 Hive 正下方（true=通过，false=绕开） */

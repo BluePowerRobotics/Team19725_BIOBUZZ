@@ -12,7 +12,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>圆角矩形闭环、航向不变，考察麦轮横移/斜移、连续过弯与闭环回位精度。
  */
-@Config
 @Autonomous(name = "Test: HiveLoop", group = "AutoTest")
 public class AutoTestHiveLoop extends AutoTestBase {
 
