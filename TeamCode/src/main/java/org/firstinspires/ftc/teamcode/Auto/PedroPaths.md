@@ -3,6 +3,11 @@
 > 来源：`path1.pp.json`、`path2.pp.json`（Pedro Pathing path editor v2.0.0 格式）。
 > 本文档给出：坐标变换规则、6 个固定位姿、12 条红方路径 + 12 条蓝方（中心对称）路径，
 > 每条路径都转成 Road Runner 1.0.1 `TrajectoryActionBuilder` 可用的采样点代码。
+>
+> **当前实现已升级为统一引擎**（见第 4.0 节）：
+> 路径不再手写采样点，而是声明为 `PathEngine.Seg`，由引擎按三种模式渲染
+> （4 in 采样折线 / 分 heading 类型样条 / Pedro 贝塞尔复刻样条）。
+> 本文件第 4.3 / 4.4 节的采样点表保留作为**几何核对基准**。
 
 ## 1. 坐标变换（官方文档）
 
@@ -19,8 +24,9 @@ RoadRunner(x, y, heading)  <--  Pedro(x_p, y_p, heading_p)
 ```
 
 - `heading_p` 是 JSON 里 `headingDeg / startDeg / endDeg / degrees` 的度数；
-- JSON 里 `heading.reverse` 标志只是「沿路径反向行驶」的元数据，**headings 数值本身已经是绝对航向**
-  （已跨段核对：相邻段的 endDeg ≡ 下一段 startDeg，且与 6 个固定位姿的航向一致），转换时直接采用数值、忽略 reverse；
+- JSON 里 `heading.reverse` 标志表示「沿路径**反向**行驶」：`tangential` 段的航向应为 **切线 + 180°**
+  （车体背对行进方向）。`constant` / `linear` 的航向本身是绝对值，不受 reverse 影响。
+  实现上用 `PathEngine.Seg#reverse()` 表达；
 - 航向按原剖面**不 wrap**（例如 180°→270°→360° 保持连续），这样 RR 的线性航向插值方向与原轨迹一致；
 - 贝塞尔：Pedro 的 `controlPoints` 数量 + 1 = 曲线次数（0 控制点=直线、1=二次、2=三次、3=四次）。
 
@@ -75,6 +81,70 @@ RoadRunner(x, y, heading)  <--  Pedro(x_p, y_p, heading_p)
 
 ## 4. Road Runner 代码
 
+### 4.0 当前实现：PathEngine + RoutinePathDataBase
+
+> 路径数据类已统一改为「声明段 + 引擎渲染」，不再手抄采样点。
+
+| 组件 | 位置 | 职责 |
+|---|---|---|
+| `PathEngine` | `Auto/AutoAllPath/AutoRoutine/PathBuild/PathEngine.java` | 段声明 → `Action`；三种渲染模式；蓝方镜像；零长度段防护 |
+| `RoutinePathDataBase` | `Auto/AutoAllPath/AutoRoutine/Routine/RoutineBasicPath/` | Pedro→RR 换算 `pedro()/pedroPoint()`、`mirror(Pose2d)`、`run(...)`、速度档常量、`smartPark(...)` |
+| `*PathJsonData` | 各 `AutoAllPath/...` 子目录 | 只写「每段一个 `Seg`」，红方直写、蓝方 `mirror(...)` 生成 |
+
+#### 4.0.1 段声明
+
+```java
+PathEngine.Seg.tangential(end, controls...)   // 航向跟随切线（Pedro tangential）
+PathEngine.Seg.constant(end, controls...)     // 保持进场航向（Pedro constant）
+PathEngine.Seg.linear(end, controls...)       // 进场航向 → 终点航向线性插值（Pedro linear）
+PathEngine.Seg.linearFrom(deg, end, ...)      // 显式起始航向（「段内先转到常量航向再保持」）
+    .waitAfter(sec)                           // JSON 的 waitAfterMs
+    .reverse()                                // JSON 的 heading.reverse（仅 tangential 有意义）
+```
+
+`controls` 是贝塞尔**控制点**（不含起点/终点）；控制点数量 + 1 = 贝塞尔次数。控制点为空 → 直线段。
+
+#### 4.0.2 三种渲染模式
+
+| 模式 | 开关（`@Config`，Dashboard 可实时改） | 必经点来源 | 切线来源 |
+|---|---|---|---|
+| `SAMPLED_4IN`（**正式版默认**） | 两个开关都 `false` | 贝塞尔上 4 in 弧长采样点 | 不需要（相邻点直线） |
+| `SPLINE_HEADING_TYPED` | `USE_TYPED_SPLINE = true` | 贝塞尔**控制点**（必经） | 弦方向 |
+| `PEDRO_SPLINE` | `USE_PEDRO_SPLINE = true`（优先级最高） | 贝塞尔上 10 in 弧长采样点 | 该点贝塞尔一阶导数 |
+
+```java
+public static boolean USE_TYPED_SPLINE = false;
+public static boolean USE_PEDRO_SPLINE = false;
+public static double  SAMPLE_STEP_IN = 4.0;    // 采样折线步长
+public static double  SPLINE_STEP_IN = 10.0;   // Pedro 复刻样条步长
+public static double  START_SNAP_TOLERANCE_IN = 1.0;
+```
+
+- `SAMPLED_4IN`：4 in 折线相对原贝塞尔弓高 < 0.1 in，与 Path 可视化 1:1；
+- `PEDRO_SPLINE`：10 in 样条弓高约 0.05 in，且段间 C² 连续，速度最平滑；
+- `SPLINE_HEADING_TYPED`：**几何是近似**（Pedro 控制点是引力点、曲线不经过它，而 `splineTo` 强制经过），
+  仅用于对比航向语义，不建议作为正式版。
+
+#### 4.0.3 与 Pedro 的具体差异
+
+| 维度 | Pedro Pathing | Road Runner `splineTo` |
+|---|---|---|
+| 曲线族 | 每条 line 一条 n 次贝塞尔 | 每两点一段五次样条，段间 C² |
+| 控制点 | 引力点，曲线**不经过** | **必经点** |
+| 切线 | 贝塞尔导数自动给出 | 必须显式传入 |
+| 航向 | 与几何解耦（tangential / constant / 分段线性），按**弧长进度**插值 | 与 `splineTo*` 绑定 |
+| 速度 | 梯形剖面 + 分方向限速 + 摩擦补偿 | 时间参数化 + `maxWheelVel` + `maxProfileAccel` |
+
+#### 4.0.4 安全措施
+
+- **零长度段**：位置不变且航向不同 → `strafeToLinearHeading` 原地转向；位置、航向都不变 → 整段跳过，
+  避免向 RR 提交「起点＝终点」的空轨迹；
+- **重复采样点**：位置 < 1e-3 in 且航向差 < 1e-4 rad 的样本自动剔除；
+- **起点吸附**：正式程序开局视觉复位后，若复位位姿与该段设计起点距离 < 1 in，仍用固定起点构建，
+  避免定位噪声把整条路径平移；
+- **蓝方**：`PathEngine.mirror(segs)` 做中心对称 `(x,y)→(−x,−y)`、`heading→+180°`，
+  红方段写一份即可，杜绝手抄误差。
+
 ### 4.1 位姿常量
 
 ```java
@@ -95,7 +165,7 @@ public static final Pose2d B_FRONT_FLOWER = new Pose2d(-25.03, 57.41, Math.toRad
 public static final Pose2d B_BACK_FLOWER  = new Pose2d(54.23, 25.32, Math.toRadians(0.0));
 ```
 
-### 4.2 构建辅助（每条路径 = 采样点数组 + 一次 build）
+### 4.2 早期构建辅助（历史参考，已被 PathEngine 取代）
 
 ```java
 import com.acmerobotics.roadrunner.Action;
@@ -547,8 +617,9 @@ Action act = build(drive, B_BACK_FLOWER, B12);
    `MinVelConstraint(WheelVelConstraint(75), AngularVelConstraint(π))` / `ProfileAccelConstraint(-30, 30)`；
    或直接沿用 RR 的 60/60（本表代码默认沿用 RR 默认 profile，即 60/60）。
 2. **直线段与航向**：R01、R05 是纯直线；其余曲线段都按 4 in 采样成 `strafeToLinearHeading` 链。
-   若想用 RR 样条：把相邻 2~3 个采样点换成 `splineToLinearHeading(new Pose2d(x,y,h), 起点切线角)`，
-   但采样点法（折线）与 Pedro 的贝塞尔+线性航向插值语义最接近，推荐直接用。
+   当前实现即 `PathEngine` 的 `SAMPLED_4IN` 模式（正式版默认）。
+   若要用 RR 样条：`USE_PEDRO_SPLINE = true`（贝塞尔采样点 + 贝塞尔导数切线，几何最贴合），
+   或 `USE_TYPED_SPLINE = true`（控制点当必经点，几何为近似、仅对比用）。
 3. **反演路径**：R04/R05/R06/R08/R09/R12 是原 line 的逆向（点序倒置）。起终点航向已核对一致，
    可直接从前一位姿进入。
 4. **蓝方中心对称**：`(x,y,θ)→(−x,−y,θ+180°)`，蓝方「前侧」在 x<0 一侧（与红方前侧镜像）。
@@ -558,3 +629,17 @@ Action act = build(drive, B_BACK_FLOWER, B12);
 7. **航向变化率**：R07 / R12（21.8 in 内从 0° 转到 180°）与 R09 / R03 的部分段，航向变化率约 10~15°/in，
    在 60 in/s 下相当于 ~600~900°/s，远高于 RR 的 `maxAngVel = π rad/s`；RR 的 `strafeToLinearHeading` 不会自动按角速度降速，
    若实测航向跟不上，可把这两段拆成「`turnTo` + 直线」或降低速度约束。
+8. **reverse 段**：`tangential + reverse: true` 表示倒车行驶（航向 = 切线 + 180°）。
+   当前数据里三处需要 `.reverse()`：`path1` line[4] 停靠段、`pathAutoRoutine-PushGroundBall` line[5] 停靠段、
+   `pathShootAndPark-PushGroundBall` line[1]。
+   注意 `splineTo` 会把航向强制成切线、无法表达倒车，引擎内部对 reverse 段改走 `splineToLinearHeading(切线+180°)`。
+9. **停靠触发阈值**：`HypParams.PARK_TIME_THRESHOLD_MS = 3000`（通用）；
+   PushGroundBall / TakeGroundBall 因停靠段较长（总长 ~155 in，加启停约 4 s），
+   改用 `PARK_TIME_THRESHOLD_LONG_MS = 4000`。
+10. **自适应停靠**：`RoutinePathDataBase.smartPark(...)` —— 触发时若距 JSON 末段的**设计起点** ≤ 6 in，
+    走固定末段；否则说明还在别的段上（例如 path3 往返途中），改用 `GoToStopPose + RoutineRoutes.outerLaneVia`
+    沿外车道绕开 Hive 再停靠，避免固定控制点把车带出场外。
+11. **盟友活动区守卫**：`AutoParams.useAllyZoneGuardInAutoRoutine = false` —— 所有 `Auto/AutoRoutine` 与
+    `Auto/AutoPath/AutoRoutine` 程序默认**不启用**守卫（代码保留，改回 `true` 即恢复）。
+12. **蓝方一律中心对称**：`(x,y)→(−x,−y)`、`heading→+180°`；不要写成 `heading→−heading`（那是关于 x 轴镜像，
+    车头会差一个反号，实机表现为蓝方朝向不镜像）。`PathEngine.mirror` 与 `Seg#mirror` 均已按中心对称实现。

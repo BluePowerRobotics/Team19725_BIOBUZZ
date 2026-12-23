@@ -73,7 +73,7 @@ public final class PushGroundBallPathJsonData extends RoutinePathDataBase {
                 PathEngine.Seg.tangential(
                         new Pose2d(new Vector2d(-24, -63.16), Math.toRadians(90)),
                         new Vector2d(47, -58), new Vector2d(35, -43),
-                        new Vector2d(-11, -37), new Vector2d(-24, -35)));
+                        new Vector2d(-11, -37), new Vector2d(-24, -35)).reverse());
     }
 
     /** 红方完整路径：line[0] + line[1]。 */

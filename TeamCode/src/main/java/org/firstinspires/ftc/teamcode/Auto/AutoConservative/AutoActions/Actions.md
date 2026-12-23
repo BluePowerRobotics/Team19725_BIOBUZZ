@@ -1045,3 +1045,21 @@ Dashboard 与 Driver Station 遥测区可观察目标位姿、误差、Action �
 | 两次循环**结束** | 进入 `PARKING` |
 
 > 除上述三个时机外，吃球、吸球、地面扫球均保持原铲位，不受影响。
+
+---
+
+## 2026-12 变更（与本族相关的三点）
+
+1. **6 个 Action 已迁到 `Auto/AutoActionGeneral/AutoActions`**：
+   `EatAction`、`ParkInZoneAction`、`GoToEatPointAction`、`GoToNearestEatPointAction`、
+   `GoToUnvisitedEatPointAvoidHiveAction`、`GoToUnvisitedEatPointViaHiveAction`。
+   它们在 Conservative / FullFeatured 两族中实现完全一致，故合并；本包内同名文件已删除，
+   OpMode 与组合 Action 统一 import 新包路径。
+   `AutoAimAction`、`HiveRouteAction`、`GoToShootArea*` 等**两族实现不同的 Action 仍留在本包**。
+
+2. **`GoToStopPose` 全段改为五次样条**：自适应停靠（含盟友禁区脱困）不再用
+   `strafeToLinearHeading` 直线段串联，改为 `splineToLinearHeading(位姿, 弦切线)`，
+   途径点切线取「上一点 → 本点」方向，零长度段走原地转向。
+
+3. **停靠触发阈值拆分**：通用 `PARK_TIME_THRESHOLD_MS = 3000`；
+   停靠段较长的 PushGroundBall / TakeGroundBall 使用 `PARK_TIME_THRESHOLD_LONG_MS = 4000`。

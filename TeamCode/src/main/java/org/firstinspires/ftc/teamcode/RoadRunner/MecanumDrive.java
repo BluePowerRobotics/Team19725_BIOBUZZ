@@ -503,21 +503,58 @@ public final class MecanumDrive {
      * @param powers 机器人速度向量
      */
     public void setDrivePowers(PoseVelocity2d powers) {
+        setDrivePowers(powers, null, null);
+    }
+
+    /**
+     * 设置驱动功率（带逐轮正/反转 trim）。
+     *
+     * <p>trim 按轮速指令的符号选择：轮速为正用 forwardTrims，轮速为负用 reverseTrims，
+     * 然后按原有 maxPowerMag 规则归一化后下发。数组顺序必须与字段顺序一致：
+     * [leftFront(FL), leftBack(BL), rightBack(BR), rightFront(FR)]。
+     * 传 null 表示不做 trim（与原单参方法完全等价）；trim 值会被钳位到 [0,1]，NaN 按 1。
+     *
+     * @param powers        机器人速度向量
+     * @param forwardTrims  正向 trim 表，可为 null
+     * @param reverseTrims  反向 trim 表，可为 null
+     */
+    public void setDrivePowers(PoseVelocity2d powers, double[] forwardTrims, double[] reverseTrims) {
         // 计算轮速
         MecanumKinematics.WheelVelocities<Time> wheelVels = new MecanumKinematics(1).inverse(
                 PoseVelocity2dDual.constant(powers, 1));
 
-        // 计算最大功率幅度，用于归一化
+        double fl = applyWheelTrim(wheelVels.leftFront.get(0), 0, forwardTrims, reverseTrims);
+        double bl = applyWheelTrim(wheelVels.leftBack.get(0), 1, forwardTrims, reverseTrims);
+        double br = applyWheelTrim(wheelVels.rightBack.get(0), 2, forwardTrims, reverseTrims);
+        double fr = applyWheelTrim(wheelVels.rightFront.get(0), 3, forwardTrims, reverseTrims);
+
+        // 计算最大功率幅度，用于归一化（保持原有只取正值、从 1 起的语义）
         double maxPowerMag = 1;
-        for (DualNum<Time> power : wheelVels.all()) {
-            maxPowerMag = Math.max(maxPowerMag, power.value());
-        }
+        maxPowerMag = Math.max(maxPowerMag, fl);
+        maxPowerMag = Math.max(maxPowerMag, bl);
+        maxPowerMag = Math.max(maxPowerMag, br);
+        maxPowerMag = Math.max(maxPowerMag, fr);
 
         // 设置电机功率
-        leftFront.setPower(wheelVels.leftFront.get(0) / maxPowerMag);
-        leftBack.setPower(wheelVels.leftBack.get(0) / maxPowerMag);
-        rightBack.setPower(wheelVels.rightBack.get(0) / maxPowerMag);
-        rightFront.setPower(wheelVels.rightFront.get(0) / maxPowerMag);
+        leftFront.setPower(fl / maxPowerMag);
+        leftBack.setPower(bl / maxPowerMag);
+        rightBack.setPower(br / maxPowerMag);
+        rightFront.setPower(fr / maxPowerMag);
+    }
+
+    /** 按轮速符号选取正/反转 trim；null 或非法值按 1，结果钳位到 [0,1] */
+    private static double applyWheelTrim(double wheelVel, int index,
+                                         double[] forwardTrims, double[] reverseTrims) {
+        double[] table = wheelVel >= 0.0 ? forwardTrims : reverseTrims;
+        if (table == null || index >= table.length) {
+            return wheelVel;
+        }
+        double trim = table[index];
+        if (!Double.isFinite(trim)) {
+            trim = 1.0;
+        }
+        trim = Math.max(0.0, Math.min(1.0, trim));
+        return wheelVel * trim;
     }
 
     /**

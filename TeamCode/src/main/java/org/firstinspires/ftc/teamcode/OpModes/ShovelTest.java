@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 /**
- * 铲子（左右两个升降舵机）标定台：调节左右舵机，找出「抬起 / 放下」两档位置。
+ * 铲子（左右两个升降舵机）标定台：分别调节左右舵机，找出「抬起 / 放下」两档位置。
  *
  * <p><b>手柄映射（一操）</b>
  * <ul>
@@ -18,14 +18,10 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
  * </ul>
  * 全部采用上升沿触发（{@code dpad*WasPressed()}），每按一次走一步，避免长按粘滞。
  *
- * <p><b>标定方法</b>：运行时左右两侧恒满足 {@code posL + posR = 1}（镜像机构），
- * 因此<b>只需标定左侧</b>：把左舵子调到机械上「抬起」与「放下」的两个位置，
- * 读遥测里的 {@code Target L}，抄回 {@code Sweeper.ShovelUpPosL / ShovelDownPosL}；
- * 右侧位置由代码按约束自动推导（{@code posR = 1 − posL}）。
- *
- * <p>右侧仍可在此手动调节，仅用于<b>核对镜像关系</b>：若把右侧调到与左侧互补的位置
- * （例如左侧 0.3 时右侧应为 0.7）时两侧铲子高度确实一致，说明镜像关系成立；
- * 若两侧同时向下（互补但同向）则说明舵机安装方向不一致，需交换右侧电机接线方向。
+ * <p><b>标定方法</b>：分别把左右舵机调到机械上「抬起」与「放下」的两个位置，
+ * 读遥测里的 {@code Target L/R}，抄回
+ * {@code Sweeper.ShovelUpPosL / ShovelDownPosL / ShovelUpPosR / ShovelDownPosR}。
+ * 左右可能镜像（同一位置值对应不同方向），因此两侧独立调节、独立记录。
  *
  * <p><b>整定</b>：在 FTC Dashboard 的 {@code ShovelTest} 分组实时修改
  * positionStep / minPosition / maxPosition / 舵机名（改名称需重新 Init）。

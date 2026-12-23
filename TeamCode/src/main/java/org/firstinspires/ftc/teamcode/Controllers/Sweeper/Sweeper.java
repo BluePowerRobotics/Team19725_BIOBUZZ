@@ -26,12 +26,22 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
  *   <tr><th>动作</th><th>intake 电机</th><th>transfer 电机</th><th>说明</th></tr>
  *   <tr><td>{@link #setEat()}（吸球）</td><td>转</td><td>转</td><td>两台同时转，球一路被卷进球道</td></tr>
  *   <tr><td>{@link #setOutput()}（吐球）</td><td>转</td><td>转</td><td>两台同时反转，把球从球道退回地面</td></tr>
+ *   <tr><td>{@link #setEatEndRetract()}（吸球结束退球）</td><td>正转</td><td>反转</td><td>吸球松开后的短暂状态：intake 继续顶住球，transfer 倒转退球</td></tr>
  *   <tr><td>{@link #setGiveBall()}（发球）</td><td>停</td><td>转</td><td><b>只转 transfer</b>，把球推向炮台</td></tr>
+ *   <tr><td>{@link #setGiveBallWithIntake()}（发射联动）</td><td>正转</td><td>正转</td><td>发射期间 intake 与 transfer <b>一起转</b>，辅助送球</td></tr>
  *   <tr><td>{@link #setStop()}（停）</td><td>停</td><td>停</td><td>两台都停</td></tr>
  * </table>
  *
+ * <p><b>功率参数</b>：以上四种动作的 intake 与 transfer 功率<b>各自独立</b>，均可在 Dashboard 实时调整：
+ * <ul>
+ *   <li>吸球：{@link #EatIntakePower} / {@link #EatTransferPower}</li>
+ *   <li>吸球结束退球：{@link #EatEndIntakePower} / {@link #EatEndTransferPower}</li>
+ *   <li>吐球：{@link #OutputIntakePower} / {@link #OutputTransferPower}</li>
+ *   <li>发射送球：{@link #GiveBallIntakePower}（仅联动版）/ {@link #GiveBallTransferPower}</li>
+ * </ul>
+ *
  * <p><b>驱动方式</b>：恒定功率驱动。电机工作在 {@code RUN_WITHOUT_ENCODER}，每帧把目标功率直接
- * {@code setPower()} 下发，不做速度闭环（各动作各用一个固定功率，可在 FTC Dashboard 实时调整）。
+ * {@code setPower()} 下发，不做速度闭环（各动作的 intake / transfer 各有独立功率，可在 FTC Dashboard 实时调整）。
  * 优点：逻辑简单、无固件速度环的饱和/振荡问题，负载（球多球少）变化时转速自然下降。
  * 代价：电池电压下降时同一功率对应的转速会变慢，需按实测电压重新标定功率值。
  *
@@ -72,12 +82,33 @@ public class Sweeper {
 
     private Telemetry telemetry;
 
-    /** 吸球功率 [-1,1]：intake 与 transfer 同时按此功率转（todo: 实机标定） */
-    public static double EatPower = 0.9;
-    /** 发球功率 [-1,1]：<b>只有 transfer</b> 按此功率转（todo: 实机标定） */
-    public static double GiveBallPower = 0.9;
-    /** 吐球功率 [-1,1]：intake 与 transfer 同时按此功率反转（负值即反转） */
-    public static double OutputPower = -0.7;
+    // ---- 各动作的功率参数：intake 与 transfer 各自独立，可在 FTC Dashboard 实时调整（todo: 实机标定）----
+
+    /** 吸球（{@link #setEat()}）时 intake 功率 [-1,1] */
+    public static double EatIntakePower = 0.9;
+    /** 吸球（{@link #setEat()}）时 transfer 功率 [-1,1] */
+    public static double EatTransferPower = 0.9;
+
+    /**
+     * 吸球结束「退球」（{@link #setEatEndRetract()}）时 intake 功率 [-1,1]。
+     * 默认正转，保证球不会被吐出。
+     */
+    public static double EatEndIntakePower = -0.1;
+    /** 吸球结束「退球」（{@link #setEatEndRetract()}）时 transfer 功率 [-1,1]（默认反向） */
+    public static double EatEndTransferPower = -0.8;
+
+    /** 吐球（{@link #setOutput()}）时 intake 功率 [-1,1]（负值即反转） */
+    public static double OutputIntakePower = -0.7;
+    /** 吐球（{@link #setOutput()}）时 transfer 功率 [-1,1]（负值即反转） */
+    public static double OutputTransferPower = -0.7;
+
+    /**
+     * 发射联动送球（{@link #setGiveBallWithIntake()}）时 intake 功率 [-1,1]。
+     * 仅联动送球（intake 与 transfer 一起转）时生效；{@link #setGiveBall()} 仍只转 transfer。
+     */
+    public static double GiveBallIntakePower = 0.5;
+    /** 发射送球（{@link #setGiveBall()} / {@link #setGiveBallWithIntake()}）时 transfer 功率 [-1,1] */
+    public static double GiveBallTransferPower = 0.9;
 
     /** 球道容量（仅用于遥测显示；吸球不再按此自动停止，防超持已解除） */
     public static int BallMax = 4;
@@ -167,31 +198,56 @@ public class Sweeper {
                 ? DcMotor.Direction.REVERSE : DcMotor.Direction.FORWARD);
     }
 
-    /** 吸球：intake 与 transfer **同时**转 */
+    /** 吸球：intake 与 transfer **同时**转，各自使用 {@link #EatIntakePower} / {@link #EatTransferPower} */
     public void setEat() {
-        targetIntakePower = EatPower;
-        targetTransferPower = EatPower;
+        targetIntakePower = EatIntakePower;
+        targetTransferPower = EatTransferPower;
         eatCommand = true;
         giveCommand = false;
         outputCommand = false;
     }
 
-    /** 发球（送球到炮台）：**只转 transfer**，intake 停 */
+    /** 发球（送球到炮台）：**只转 transfer**（{@link #GiveBallTransferPower}），intake 停 */
     public void setGiveBall() {
         targetIntakePower = 0;
-        targetTransferPower = GiveBallPower;
+        targetTransferPower = GiveBallTransferPower;
         eatCommand = false;
         giveCommand = true;
         outputCommand = false;
     }
 
-    /** 吐球：intake 与 transfer **同时**反转 */
+    /**
+     * 发射期间联动送球：intake 按 {@link #GiveBallIntakePower}、transfer 按 {@link #GiveBallTransferPower}
+     * 各自正转（两者功率独立）。球道计数方向仍按发球处理（出球）。
+     */
+    public void setGiveBallWithIntake() {
+        targetIntakePower = GiveBallIntakePower;
+        targetTransferPower = GiveBallTransferPower;
+        eatCommand = false;
+        giveCommand = true;
+        outputCommand = false;
+    }
+
+    /** 吐球：intake 与 transfer **同时**反转，各自使用 {@link #OutputIntakePower} / {@link #OutputTransferPower} */
     public void setOutput() {
-        targetIntakePower = OutputPower;
-        targetTransferPower = OutputPower;
+        targetIntakePower = OutputIntakePower;
+        targetTransferPower = OutputTransferPower;
         eatCommand = false;
         giveCommand = false;
         outputCommand = true;
+    }
+
+    /**
+     * 吸球结束退球：intake 按 {@link #EatEndIntakePower} 正转，transfer 按 {@link #EatEndTransferPower} 反转。
+     *
+     * <p>用于吸球长按结束瞬间短暂退一下球、防止球被吐出；持续时长由调用方控制（默认 0.2 s）。
+     */
+    public void setEatEndRetract() {
+        targetIntakePower = EatEndIntakePower;
+        targetTransferPower = EatEndTransferPower;
+        eatCommand = false;
+        giveCommand = false;
+        outputCommand = false;
     }
 
     /** 停转：两台都停 */

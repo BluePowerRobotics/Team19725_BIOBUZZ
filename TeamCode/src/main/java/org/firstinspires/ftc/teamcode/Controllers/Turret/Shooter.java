@@ -398,12 +398,13 @@ public class Shooter {
         BIG_PARAMS.speedModel.speedSlope = 128.299;
         BIG_PARAMS.speedModel.speedIntercept = 2119782.0;
 
-        //   M4: cot α = 0.008664·R + 0.219052
-        //   M5: s²   = 198.1856·R² + 1485849
-        SMALL_PARAMS.pitchCot.cotSlope = 0.008664;
-        SMALL_PARAMS.pitchCot.cotIntercept = 0.219052;
-        SMALL_PARAMS.speedModel.speedSlope = 198.1856;
-        SMALL_PARAMS.speedModel.speedIntercept = 1485849.0;
+        // 小球 M4/M5（实机标定）：
+        //   M4: cot α = 0.010115·R + 0.083594   （R² = 0.975，θ 残差 ≤ 1.33°）
+        //   M5: s²   = 233.988·R² + 1418326     （R² = 0.992，ω 残差 ≤ 17.1 tick/s / 1.17%）
+        SMALL_PARAMS.pitchCot.cotSlope = 0.010115;
+        SMALL_PARAMS.pitchCot.cotIntercept = 0.083594;
+        SMALL_PARAMS.speedModel.speedSlope = 233.988;
+        SMALL_PARAMS.speedModel.speedIntercept = 1418326.0;
 
         // M3（大球）/ M6（小球）：仰角 ↔ 俯仰舵机位置标定点。
         // 第一维为舵机位置（必须升序、与仰角一一对应），第二维为实测物理仰角 (deg)。
@@ -415,10 +416,10 @@ public class Shooter {
                 new double[]{66.4, 62.8, 59.3, 56.3, 54.3, 53.4});
 
         // 大球扳机位置：关闭 0.65 / 释放 0.4
-        BIG_PARAMS.triggerOffPos = 0.65;
-        BIG_PARAMS.triggerOnPos = 0.4;
+        BIG_PARAMS.triggerOffPos = 0.4;
+        BIG_PARAMS.triggerOnPos = 0.65;
         // 小球扳机位置：关闭 0.55 / 释放 0.3
-        SMALL_PARAMS.triggerOffPos = 0.55;
+        SMALL_PARAMS.triggerOffPos = 0.5;
         SMALL_PARAMS.triggerOnPos = 0.3;
         // 小球俯仰机械行程上限
         SMALL_PARAMS.pitchMax = 0.5;

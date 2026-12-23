@@ -63,8 +63,9 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        // 本组 PathOnly 固定跑 4 in 采样折线正式版（与 Dashboard 上的对比开关无关）
+        // 本组 PathOnly 固定跑 4 in 采样折线正式版（两个对比开关都清零，避免 Dashboard 残留）
         PathEngine.USE_TYPED_SPLINE = false;
+        PathEngine.USE_PEDRO_SPLINE = false;
 
         ActionRunner actionRunner = new ActionRunner();
         Chassis chassis = new Chassis(hardwareMap, teamColor(), actionRunner, telemetry,

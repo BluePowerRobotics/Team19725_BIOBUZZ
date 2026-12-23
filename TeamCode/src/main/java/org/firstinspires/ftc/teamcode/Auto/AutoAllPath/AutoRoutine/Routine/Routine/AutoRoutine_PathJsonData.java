@@ -106,7 +106,7 @@ public final class AutoRoutine_PathJsonData extends RoutinePathDataBase {
     /** line[4]：停靠段。tangential，控制点 (34,100)、(24,96)，终点 {@link #PATH_END_POSE}。 */
     private static List<PathEngine.Seg> segsParking() {
         return Collections.singletonList(
-                PathEngine.Seg.tangential(PATH_END_POSE, pedroPoint(34, 100), pedroPoint(24, 96)));
+                PathEngine.Seg.tangential(PATH_END_POSE, pedroPoint(34, 100), pedroPoint(24, 96)).reverse());
     }
 
     /** path3new line[0]：第二发射点 → 第一发射点（constant 75° → RR 165°）。 */

@@ -37,7 +37,7 @@ import java.util.List;
  *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
- *   <li>LB → 吃球；RB → 吐出</li>
+ *   <li>LB → 吃球；松开瞬间进入 0.2 s 退球状态（transfer 反转、intake 正转）；RB → 吐出</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -77,6 +77,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     public static double pitchRatePerSec = 0.8;
     /** 手动瞄准：仰角摇杆死区，|axis| 小于该值视为不动，避免松手后残余偏量导致缓慢漂移 */
     public static double pitchAxisDeadband = 0.08;
+
+    /** 吸球长按结束后的「退球」状态持续时长 (s)：transfer 反转、intake 正转 */
+    public static double eatEndRetractSec = 0.16;
 
     // ==================== 部件 ====================
 
@@ -149,6 +152,13 @@ public abstract class TeleOpMainBase extends LinearOpMode {
      * 初始为 false，因此按住 A 启动也不会立刻发射。
      */
     private boolean fireArmed = false;
+
+    /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
+    private boolean lastEatHeld = false;
+    /** 吸球结束退球状态：true 时 transfer 反转、intake 正转 */
+    private boolean eatEndRetractActive = false;
+    /** 吸球结束退球状态的截止时刻 (s)，基于 getRuntime() */
+    private double eatEndRetractUntil = 0.0;
 
     protected TeleOpMainBase(TeamColor teamColor) {
         this.teamColor = teamColor;
@@ -403,12 +413,28 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             boolean firing = autoAim
                     ? (turretBig.isFiring() || turretSmall.isFiring())
                     : (!assistHeld && fireKey);
+            // 吸球长按结束瞬间进入「退球」状态：transfer 反转、intake 正转，持续 eatEndRetractSec（默认 0.2 s）
+            double now = getRuntime();
+            boolean eatHeld = gamepad1.left_bumper;
+            if (lastEatHeld && !eatHeld) {
+                eatEndRetractActive = true;
+                eatEndRetractUntil = now + eatEndRetractSec;
+            }
+            lastEatHeld = eatHeld;
+            if (eatEndRetractActive && now >= eatEndRetractUntil) {
+                eatEndRetractActive = false;
+            }
             if (firing) {
+                eatEndRetractActive = false;   // 发射优先
                 sweeper.setGiveBall();
             } else if (gamepad1.right_bumper) {
+                eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
-            } else if (gamepad1.left_bumper) {
+            } else if (eatHeld) {
+                eatEndRetractActive = false;   // 重新按住吸球：立即离开退球状态
                 sweeper.setEat();
+            } else if (eatEndRetractActive) {
+                sweeper.setEatEndRetract();
             } else {
                 sweeper.setStop();
             }

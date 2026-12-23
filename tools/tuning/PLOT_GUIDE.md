@@ -36,6 +36,7 @@
 | clean 表 | `*_clean.csv`（11 列 + 可选 `voltage`） | `export_clean_table.py` | 视原始日志 |
 | 整定 OpMode CSV | `tuning/<前缀>_<时间戳>.csv`（`t,duty,velocity` 三列） | `TuningLogger`（RC 外部存储 `/tuning/`） | 无 |
 | 台架 CSV | `flywheel/*.csv`（`t,power,velocity,busV,motorV[,mode]`） | 台架测试程序 | 有（busV） |
+| 电机曲线 CSV | `tuning/motor_*.csv`（`t,phase,power,velocity,position,current,vbus`） | `Tune Motor Curve`（`MotorSpeedCurveTuner`） | 有（vbus） |
 | **FlywheelRun**（第 4 代） | Dashboard Logging 导出 `*.csv` | `OpModes/FlywheelRun`（`dashboardLog=true` → telemetry） | **有** |
 | **电压扫描**（第 4 代） | Dashboard Logging 导出 `*.csv` | `OpModes/VoltageSweep/VoltageSweepOp`（telemetry） | **有（目标+实测）** |
 | **多代对比**（第 4 代） | Dashboard Logging 导出 `*.csv` | `utility/pastcalculater/PastCompareOp`（telemetry） | **有** |
@@ -423,4 +424,46 @@ python tools/tuning/plot_csv.py .\PastCompare_log.csv --group gen
 | `stl_g1` 在 Gen1/Gen3 上很少为 1 | 它们没有速度滤波，`v_sd` 大 → 统一判据不容易满足（这是统一判据的预期结果） |
 | `vscale_g4` 恒为 1 | `useVoltageNorm=false` 或电压读数缺失（离线回放无 `vbus` 列时就是这种情况） |
 | `--group gen` 下 `gen=0` 的那组 | 离线回放（不驱动电机），横轴是原日志时间 |
+
+---
+
+## 13. `analyze_motor_curves.py` —— 底盘电机一致性对比（8 张）
+
+输入：`Tune Motor Curve`（`OpModes/Tuning/MotorSpeedCurveTuner`）写出的 `motor_<电机名>_<时间戳>.csv`，
+每次测试只有一个电机加电、按 `静止 → 满功率 → 断电` 记录；也接受 FTC Dashboard → Logging 导出的
+CSV（曲线键 `t/phase/power/velocity/position/current/vbus`，非数值列会被忽略）。
+把 4 个电机的 CSV 放进同一目录后：
+
+```bash
+python tools/tuning/analyze_motor_curves.py ./motor_data --out ./motor_out
+```
+
+产物（`<out>/` 下）：`motor_compare_report.txt` + 8 张图
+
+| 图 | 横轴 | 纵轴 | 看什么 |
+|---|---|---|---|
+| `motor_compare_velocity_accel.png` | 加电后时间 (s) | 转速 \|v\| (tick/s) | 各电机加速曲线；圆点 = 各自的 t90 |
+| `motor_compare_velocity_brake.png` | 断电后时间 (s) | 转速 \|v\| (tick/s) | 各电机制动/滑行曲线；方块 = 停住点 |
+| `motor_compare_steady_speed.png` | 电机/条件 | 稳态速度 (tick/s) | 极速差异；误差条 = 稳态窗口标准差 |
+| `motor_compare_rise_time.png` | 电机/条件 | 时间 (s) | 起速时间差异（tau63 / t90 分组） |
+| `motor_compare_brake_time.png` | 电机/条件 | 时间 (s) | 制动时间差异（降到 5%·vSteady） |
+| `motor_compare_decel.png` | 电机/条件 | 减速度 (tick/s²) | 制动段线性拟合斜率（越大制动越狠） |
+| `motor_compare_normalized_accel.png` | 加电后时间 (s) | v/vSteady | 归一化起速形状（不受极速大小影响） |
+| `motor_compare_normalized_brake.png` | 断电后时间 (s) | v/vAtOff | 归一化制动形状 |
+
+判读要点（报告里给数字与「带宽%」，经验带只作提示，不是硬判据）：
+
+| 图上看到 | 结论 |
+|---|---|
+| 某电机 `vSteady` 偏低且 `t90` 偏长 | 极速与起速都差 → 机械阻力/齿轮箱/供电回路 |
+| 仅 `t90` 偏长、`vSteady` 接近 | 静摩擦/转动惯量差异，稳态动力本身没差 |
+| `tBrake` 偏短、`decelFit` 大 | 该电机制动更狠 → 停车时车会向它一侧「拐」 |
+| `tBrake` 偏长、`decelFit` 小 | 制动弱/滑行多 → 停车时车向另一侧偏 |
+| 曲线跟着电机走（对调端口后） | 电机个体/齿轮箱问题 |
+| 曲线跟着端口走（对调电机后） | Hub 端口/线缆/供电问题 |
+| 报告里标 `no-encoder` | 速度与位置全程为 0：编码器线未接、或电机没转 |
+
+完整操作、参数与排查步骤见
+[`OpModes/Tuning/MotorSpeedCurveGuide.md`](../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/OpModes/Tuning/MotorSpeedCurveGuide.md)。
+
 

@@ -17,7 +17,9 @@
 | 6.7 | `BusVoltageFilterTuner` | `Tune6.7 BusVoltageFilter` | `tauBus` |
 
 另有 `ShooterTuningTester`（开环逐级功率扫描，`kS/kff` 的第二种来源）与
-`TuningLogger`（CSV 写入工具，不是 OpMode）。
+`TuningLogger`（CSV 写入工具，不是 OpMode）。底盘电机排查工具
+`MotorSpeedCurveTuner`（`Tune Motor Curve`）与飞轮无关，方法见
+[MotorSpeedCurveGuide.md](MotorSpeedCurveGuide.md)。
 
 > 第 4 代删除的整定项：`Tune6.2 ZieglerNichols`（与 6.3 方法重复，且其 P-only 实现没有关掉
 > `kS`，测出来的不是纯 P）、`Tune6.4 DropDetection`（boost 已从控制律移除）。2026-11-06 起
