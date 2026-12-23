@@ -45,10 +45,15 @@ public final class PathEngine {
 
     /** 路径渲染方式。 */
     public enum Mode {
-        /** 区分 heading 类型的三套 splineTo（语义最贴合 JSON）。 */
+        /** 区分 heading 类型的三套 splineTo（航向语义贴合 JSON；几何为近似，见 {@link Mode#PEDRO_SPLINE}）。 */
         SPLINE_HEADING_TYPED,
         /** 按 4 in 弧长采样成 strafeToLinearHeading 折线（正式版默认）。 */
-        SAMPLED_4IN
+        SAMPLED_4IN,
+        /**
+         * 用 Road Runner 五次样条<b>复刻 Pedro 贝塞尔几何</b>：
+         * 每 {@link #SPLINE_STEP_IN} 取一个<b>曲线上的点</b>作必经点，切线取该点贝塞尔导数方向。
+         */
+        PEDRO_SPLINE
     }
 
     /** JSON 的 {@code heading.type}。 */
@@ -70,13 +75,32 @@ public final class PathEngine {
      */
     public static boolean USE_TYPED_SPLINE = false;
 
+    /**
+     * <b>Pedro 复刻模式</b>开关（优先级高于 {@link #USE_TYPED_SPLINE}）。
+     *
+     * <p>{@code true} → {@link Mode#PEDRO_SPLINE}：仍用 Road Runner 的五次样条
+     * （{@code splineTo*}），但必经点取自贝塞尔曲线本身、切线取贝塞尔导数，
+     * 因此几何形状贴合 Pedro，而不是「把控制点当途径点」。
+     */
+    public static boolean USE_PEDRO_SPLINE = false;
+
     /** 当前生效的渲染方式。 */
     public static Mode mode() {
+        if (USE_PEDRO_SPLINE) {
+            return Mode.PEDRO_SPLINE;
+        }
         return USE_TYPED_SPLINE ? Mode.SPLINE_HEADING_TYPED : Mode.SAMPLED_4IN;
     }
 
     /** 采样步长（in）。 */
     public static double SAMPLE_STEP_IN = 4.0;
+
+    /**
+     * Pedro 复刻模式的样条必经点间距（in）。
+     *
+     * <p>越小越贴合原贝塞尔但样条段数越多；10 in 时相对原曲线的弓高误差约 0.05 in。
+     */
+    public static double SPLINE_STEP_IN = 10.0;
 
     /** 贝塞尔求值 / 弧长细分的参数份数。 */
     private static final int ARC_SUBDIV = 128;
@@ -101,49 +125,55 @@ public final class PathEngine {
         public final double startHeadingDeg;
         /** 本段结束后的停顿秒数（JSON 的 waitAfterMs）；0 表示不停顿 */
         public final double waitAfterSec;
+        /** JSON 的 heading.reverse：车体沿路径<b>反向</b>行驶（航向 = 切线 + 180°），仅 TANGENTIAL 有意义 */
+        public final boolean reverse;
 
         private Seg(HeadingType type, Pose2d end, double startHeadingDeg, List<Vector2d> controls,
-                    double waitAfterSec) {
+                    double waitAfterSec, boolean reverse) {
             this.type = type;
             this.end = end;
             this.startHeadingDeg = startHeadingDeg;
             this.controls = controls;
             this.waitAfterSec = waitAfterSec;
+            this.reverse = reverse;
         }
 
         /** 返回「本段结束后停顿 {@code sec} 秒」的副本。 */
         public Seg waitAfter(double sec) {
-            return new Seg(type, end, startHeadingDeg, controls, sec);
+            return new Seg(type, end, startHeadingDeg, controls, sec, reverse);
+        }
+
+        /**
+         * 返回「本段反向行驶」的副本：TANGENTIAL 段的航向变成切线 + 180°。
+         *
+         * <p>对应 JSON 的 {@code heading.reverse = true}。CONSTANT / LINEAR 的航向本身就是绝对值，
+         * 不受 reverse 影响。
+         */
+        public Seg reverse() {
+            return new Seg(type, end, startHeadingDeg, controls, waitAfterSec, true);
         }
 
         /** tangential：航向跟随路径切线。 */
         public static Seg tangential(Pose2d end, Vector2d... controls) {
-            return new Seg(HeadingType.TANGENTIAL, end, Double.NaN, Arrays.asList(controls), 0);
+            return new Seg(HeadingType.TANGENTIAL, end, Double.NaN, Arrays.asList(controls), 0, false);
         }
 
         /** constant：保持进场航向（要求进场航向已等于该段常量航向）。 */
         public static Seg constant(Pose2d end, Vector2d... controls) {
-            return new Seg(HeadingType.CONSTANT, end, Double.NaN, Arrays.asList(controls), 0);
+            return new Seg(HeadingType.CONSTANT, end, Double.NaN, Arrays.asList(controls), 0, false);
         }
 
         /** linear：从进场航向线性插值到终点航向。 */
         public static Seg linear(Pose2d end, Vector2d... controls) {
-            return new Seg(HeadingType.LINEAR, end, Double.NaN, Arrays.asList(controls), 0);
+            return new Seg(HeadingType.LINEAR, end, Double.NaN, Arrays.asList(controls), 0, false);
         }
 
         /** linear，且显式指定起始航向（用于「段内先转到常量航向再保持」）。 */
         public static Seg linearFrom(double startHeadingDeg, Pose2d end, Vector2d... controls) {
-            return new Seg(HeadingType.LINEAR, end, startHeadingDeg, Arrays.asList(controls), 0);
+            return new Seg(HeadingType.LINEAR, end, startHeadingDeg, Arrays.asList(controls), 0, false);
         }
     }
 
-    /**
-     * 把若干段渲染成一条连续 Action（从机器人<b>当前位姿</b>起算）。
-     *
-     * @param maxWheelVel 本链轮速上限 (in/s)
-     * @param endWaitSec  链末停顿秒数（&lt;= 0 表示不停顿）
-     * @param segs        路径段列表，按行驶顺序
-     */
     /** 起点吸附容差（in）：当前位姿与固定路径起点小于该距离时，改用固定起点。 */
     public static double START_SNAP_TOLERANCE_IN = 1.0;
 
@@ -180,9 +210,18 @@ public final class PathEngine {
         }
         TrajectoryActionBuilder builder = RobotPosition.getInstance().getDrive()
                 .actionBuilder(start, 0.0, maxWheelVel);
-        builder = mode() == Mode.SPLINE_HEADING_TYPED
-                ? splineTyped(builder, start, segs)
-                : sampled(builder, start, segs);
+        switch (mode()) {
+            case SPLINE_HEADING_TYPED:
+                builder = splineTyped(builder, start, segs);
+                break;
+            case PEDRO_SPLINE:
+                builder = pedroSpline(builder, start, segs);
+                break;
+            case SAMPLED_4IN:
+            default:
+                builder = sampled(builder, start, segs);
+                break;
+        }
         if (endWaitSec > 0) {
             builder = builder.waitSeconds(endWaitSec);
         }
@@ -203,7 +242,7 @@ public final class PathEngine {
                     new Vector2d(-s.end.position.x, -s.end.position.y),
                     s.end.heading.toDouble() + Math.PI);
             double startDeg = Double.isNaN(s.startHeadingDeg) ? Double.NaN : s.startHeadingDeg + 180.0;
-            out.add(new Seg(s.type, end, startDeg, controls, s.waitAfterSec));
+            out.add(new Seg(s.type, end, startDeg, controls, s.waitAfterSec, s.reverse));
         }
         return out;
     }
@@ -217,12 +256,30 @@ public final class PathEngine {
         Pose2d cursor = start;
         for (Seg seg : segs) {
             List<Vector2d> pts = points(cursor, seg);
-            int last = pts.size() - 1;
-            for (int i = 1; i < last; i++) {
-                b = appendTyped(b, seg, pts.get(i), chordTangent(pts, i), cursor,
-                        (double) i / last, pts);
+            if (isZeroLength(pts)) {
+                b = turnInPlace(b, cursor, seg.end);
+            } else {
+                int last = pts.size() - 1;
+                Vector2d lastPos = cursor.position;
+                double lastHeading = cursor.heading.toDouble();
+                for (int i = 1; i < last; i++) {
+                    Vector2d p = pts.get(i);
+                    double progress = chordProgress(pts, i);
+                    double tangent = chordTangent(pts, i);
+                    double heading = headingFor(seg, tangent, progress, progress, pts, cursor);
+                    if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
+                        continue;
+                    }
+                    b = appendHeadered(b, seg, p, tangent, heading);
+                    lastPos = p;
+                    lastHeading = heading;
+                }
+                double endTangent = chordTangent(pts, last);
+                double endHeading = headingFor(seg, endTangent, 1.0, 1.0, pts, cursor);
+                if (!(isSameSpot(seg.end.position, lastPos) && isSameAngle(endHeading, lastHeading))) {
+                    b = appendHeadered(b, seg, seg.end.position, endTangent, endHeading);
+                }
             }
-            b = appendTyped(b, seg, seg.end.position, chordTangent(pts, last), cursor, 1.0, pts);
             if (seg.waitAfterSec > 0) {
                 b = b.waitSeconds(seg.waitAfterSec);
             }
@@ -231,19 +288,62 @@ public final class PathEngine {
         return b;
     }
 
-    private static TrajectoryActionBuilder appendTyped(TrajectoryActionBuilder b, Seg seg,
-                                                       Vector2d pos, double tangent,
-                                                       Pose2d cursor, double progress,
-                                                       List<Vector2d> pts) {
+    // =====================================================================
+    // 实现三：用 RR 五次样条复刻 Pedro 贝塞尔几何
+    // =====================================================================
+
+    /**
+     * 与 {@link #splineTyped} 的关键差别：<b>不让样条穿过贝塞尔的控制点</b>。
+     *
+     * <p>Pedro 的控制点是贝塞尔<b>引力点</b>，曲线并不经过它们；若直接把控制点当
+     * {@code splineTo} 的必经点，曲线会被拽向控制点而明显鼓出。本实现改为在贝塞尔上
+     * 等弧长取点（每 {@link #SPLINE_STEP_IN} 一个），并以该点的贝塞尔一阶导数方向作为样条切线，
+     * 这样经过的点全部落在原曲线上、切线也与原曲线同向。
+     */
+    private static TrajectoryActionBuilder pedroSpline(TrajectoryActionBuilder b, Pose2d start,
+                                                       List<Seg> segs) {
+        Pose2d cursor = start;
+        for (Seg seg : segs) {
+            List<Vector2d> pts = points(cursor, seg);
+            if (isZeroLength(pts)) {
+                b = turnInPlace(b, cursor, seg.end);
+            } else {
+                Vector2d lastPos = cursor.position;
+                double lastHeading = cursor.heading.toDouble();
+                for (double[] sm : sampleByArcLength(pts, SPLINE_STEP_IN)) {
+                    Vector2d p = new Vector2d(sm[0], sm[1]);
+                    double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
+                    if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
+                        continue;
+                    }
+                    b = appendHeadered(b, seg, p, bezierTangent(pts, sm[2]), heading);
+                    lastPos = p;
+                    lastHeading = heading;
+                }
+            }
+            if (seg.waitAfterSec > 0) {
+                b = b.waitSeconds(seg.waitAfterSec);
+            }
+            cursor = seg.end;
+        }
+        return b;
+    }
+
+    /** 按 heading 类型追加一个样条点（切线、航向均已给定）。 */
+    private static TrajectoryActionBuilder appendHeadered(TrajectoryActionBuilder b, Seg seg,
+                                                          Vector2d pos, double tangent,
+                                                          double heading) {
         switch (seg.type) {
             case CONSTANT:
                 return b.splineToConstantHeading(pos, tangent);
             case TANGENTIAL:
-                return b.splineTo(pos, tangent);
+                // reverse 段车体背对行进方向：splineTo 会把航向强制成切线，故改用显式航向
+                return seg.reverse
+                        ? b.splineToLinearHeading(new Pose2d(pos, tangent + Math.PI), tangent)
+                        : b.splineTo(pos, tangent);
             case LINEAR:
             default:
-                return b.splineToLinearHeading(
-                        new Pose2d(pos, headingAt(seg, cursor, progress, progress, pts)), tangent);
+                return b.splineToLinearHeading(new Pose2d(pos, heading), tangent);
         }
     }
 
@@ -256,9 +356,21 @@ public final class PathEngine {
         Pose2d cursor = start;
         for (Seg seg : segs) {
             List<Vector2d> pts = points(cursor, seg);
-            for (double[] sm : sampleByArcLength(pts, SAMPLE_STEP_IN)) {
-                double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
-                b = b.strafeToLinearHeading(new Vector2d(sm[0], sm[1]), heading);
+            if (isZeroLength(pts)) {
+                b = turnInPlace(b, cursor, seg.end);
+            } else {
+                Vector2d lastPos = cursor.position;
+                double lastHeading = cursor.heading.toDouble();
+                for (double[] sm : sampleByArcLength(pts, SAMPLE_STEP_IN)) {
+                    Vector2d p = new Vector2d(sm[0], sm[1]);
+                    double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
+                    if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
+                        continue;
+                    }
+                    b = b.strafeToLinearHeading(p, heading);
+                    lastPos = p;
+                    lastHeading = heading;
+                }
             }
             if (seg.waitAfterSec > 0) {
                 b = b.waitSeconds(seg.waitAfterSec);
@@ -266,6 +378,33 @@ public final class PathEngine {
             cursor = seg.end;
         }
         return b;
+    }
+
+    /**
+     * 零长度段的处理：位置不变，只在航向不同时做<b>原地转向</b>；航向也相同则完全跳过。
+     *
+     * <p>避免向 Road Runner 提交「起点＝终点」的空轨迹（部分版本会抛
+     * {@code IllegalArgumentException} 或除零）。
+     */
+    private static TrajectoryActionBuilder turnInPlace(TrajectoryActionBuilder b, Pose2d cursor,
+                                                       Pose2d end) {
+        if (isSameAngle(end.heading.toDouble(), cursor.heading.toDouble())) {
+            return b;
+        }
+        return b.strafeToLinearHeading(end.position, end.heading.toDouble());
+    }
+
+    /**
+     * 该点航向：TANGENTIAL 直接由<b>本次实际下发的切线</b>推出（含 reverse 的 +180°），
+     * 其余类型交给 {@link #headingAt}。这样「切线」与「航向」始终自洽，
+     * 不会出现切线取弦方向、航向却取贝塞尔导数的情况。
+     */
+    private static double headingFor(Seg seg, double tangent, double t, double arcFrac,
+                                     List<Vector2d> pts, Pose2d cursor) {
+        if (seg.type == HeadingType.TANGENTIAL) {
+            return tangent + (seg.reverse ? Math.PI : 0.0);
+        }
+        return headingAt(seg, cursor, t, arcFrac, pts);
     }
 
     /**
@@ -280,7 +419,8 @@ public final class PathEngine {
             case CONSTANT:
                 return cursor.heading.toDouble();
             case TANGENTIAL:
-                return bezierTangent(pts, t);
+                // reverse：车体沿路径反向行驶，航向 = 切线 + 180°
+                return bezierTangent(pts, t) + (seg.reverse ? Math.PI : 0.0);
             case LINEAR:
             default: {
                 double startH = Double.isNaN(seg.startHeadingDeg)
@@ -326,6 +466,50 @@ public final class PathEngine {
             return 0.0;
         }
         return Math.atan2(dy, dx);
+    }
+
+    /**
+     * 第 {@code i} 个点处的<b>弦长进度</b> 0~1（累计折线长度占比）。
+     *
+     * <p>Pedro 的 linear heading 是按<b>弧长进度</b>插值的，因此不能用点序号占比。
+     */
+    private static double chordProgress(List<Vector2d> pts, int i) {
+        double total = 0;
+        double acc = 0;
+        for (int k = 1; k < pts.size(); k++) {
+            double len = Math.hypot(pts.get(k).x - pts.get(k - 1).x,
+                    pts.get(k).y - pts.get(k - 1).y);
+            total += len;
+            if (k <= i) {
+                acc += len;
+            }
+        }
+        return total < 1e-9 ? 1.0 : acc / total;
+    }
+
+    /** 位置判等容差（in）：小于此值视为同一点，用于跳过零长度段 / 重复采样点。 */
+    private static final double SAME_POS_EPS = 1e-3;
+    /** 航向判等容差（rad）。 */
+    private static final double SAME_ANG_EPS = 1e-4;
+
+    private static boolean isSameSpot(Vector2d a, Vector2d b) {
+        return Math.hypot(a.x - b.x, a.y - b.y) < SAME_POS_EPS;
+    }
+
+    /** 角度判等（先归一到 (-π, π] 再比，避免 ±2π 误判）。 */
+    private static boolean isSameAngle(double a, double b) {
+        double d = a - b;
+        return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < SAME_ANG_EPS;
+    }
+
+    /** 段几何长度是否为 0（含仅有控制点抖动、首末点重合的情形）。 */
+    private static boolean isZeroLength(List<Vector2d> pts) {
+        for (int i = 1; i < pts.size(); i++) {
+            if (!isSameSpot(pts.get(i - 1), pts.get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -93,7 +93,7 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
     /** line[5] 停靠段（tangential）：控制点 (34,100)、(24,96)，终点 {@link #PARK_END_POSE}。 */
     private static List<PathEngine.Seg> segsParking() {
         return Collections.singletonList(
-                PathEngine.Seg.tangential(PARK_END_POSE, pedroPoint(34, 100), pedroPoint(24, 96)));
+                PathEngine.Seg.tangential(PARK_END_POSE, pedroPoint(34, 100), pedroPoint(24, 96)).reverse());
     }
 
     /** path3.pp.json：第二发射点 → 第一发射点（3 控制点）。 */
