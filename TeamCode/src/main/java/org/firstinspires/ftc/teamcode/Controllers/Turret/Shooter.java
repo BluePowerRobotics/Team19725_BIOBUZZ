@@ -378,16 +378,16 @@ public class Shooter {
         //       M3/M6: α ↔ 俯仰舵机位置标定点（用 PitchInterpCalibration 标定后粘贴数组）
         //       任一模型未填完时 solve 安全回退（pitchMax + 转速 0，即不自动发射）。
         // 有效射程（区间外取端点、不外推）与预载转速上限，按发射器分别设置
-        BIG_PARAMS.pitchCot.minRange = 15.0;
-        BIG_PARAMS.pitchCot.maxRange = 65.0;
-        BIG_PARAMS.speedModel.minRange = 15.0;
-        BIG_PARAMS.speedModel.maxRange = 65.0;
+        BIG_PARAMS.pitchCot.minRange = 40.0;
+        BIG_PARAMS.pitchCot.maxRange = 80.0;
+        BIG_PARAMS.speedModel.minRange = 40.0;
+        BIG_PARAMS.speedModel.maxRange = 80.0;
         BIG_PARAMS.preSpeedMax = 1700;
 
-        SMALL_PARAMS.pitchCot.minRange = 20.0;
-        SMALL_PARAMS.pitchCot.maxRange = 60.0;
-        SMALL_PARAMS.speedModel.minRange = 20.0;
-        SMALL_PARAMS.speedModel.maxRange = 60.0;
+        SMALL_PARAMS.pitchCot.minRange = 40.0;
+        SMALL_PARAMS.pitchCot.maxRange = 70.0;
+        SMALL_PARAMS.speedModel.minRange = 40.0;
+        SMALL_PARAMS.speedModel.maxRange = 70.0;
         SMALL_PARAMS.preSpeedMax = 1850;
 
         // 大球 M1/M2（实机标定）：

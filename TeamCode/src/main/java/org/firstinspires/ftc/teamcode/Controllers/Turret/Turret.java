@@ -87,6 +87,10 @@ public class Turret {
     private Shooter.ShotSolution autoSolution;
     /** 底盘瞄准模式：true 时平转目标恒为 0（由底盘旋转瞄准） */
     private boolean chassisAimMode = false;
+    /** 自动瞄准射速微调（tick/s）：恒定叠加在模型解算转速上 */
+    private int autoSpeedTrim = 0;
+    /** 自动瞄准仰角微调偏移（舵机位置）：恒定叠加在模型解算俯仰上 */
+    private double autoPitchTrim = 0.0;
     /** 本实例的扳机状态机 */
     private final TriggerGate gate = new TriggerGate();
 
@@ -241,7 +245,14 @@ public class Turret {
         boolean triggerOn = !triggerInhibit;
         Target target = resolveTarget(shooter, sol,
                 triggerOn && forceRelease, triggerOn && allowFire, preload);
-        boolean mechReady = shooter.updateMechanisms(target.speed, target.pitch);
+        // 人工微调：恒定叠加在模型解上，并始终钳到有效区间
+        // （转速 [0, speedMax]，俯仰 [pitchMin, pitchMax]）
+        Shooter.Params params = shooter.getParams();
+        int speedMax = (params.flywheel != null) ? params.flywheel.speedMax : Integer.MAX_VALUE;
+        int trimmedSpeed = Math.max(0, Math.min(speedMax, target.speed + autoSpeedTrim));
+        double trimmedPitch = Math.max(params.pitchMin,
+                Math.min(params.pitchMax, target.pitch + autoPitchTrim));
+        boolean mechReady = shooter.updateMechanisms(trimmedSpeed, trimmedPitch);
 
         boolean canFire = autoYawFeasible && yawReady && mechReady && sol.rangeValid;
         double nowSec = seconds();
@@ -262,6 +273,22 @@ public class Turret {
     /** @return 最近一次自动解算是否可用于参数辅助 */
     public boolean isAutoAimReady() {
         return autoYawFeasible && autoSolution != null;
+    }
+
+    /**
+     * 设置自动瞄准的人工微调（恒定叠加在模型解算结果上）。
+     *
+     * @param speedTrim 射速偏移 (tick/s)，叠加后钳到 [0, speedMax]
+     * @param pitchTrim 俯仰偏移（舵机位置），叠加后钳到 [pitchMin, pitchMax]
+     */
+    public void setAutoTrims(int speedTrim, double pitchTrim) {
+        autoSpeedTrim = speedTrim;
+        autoPitchTrim = Double.isFinite(pitchTrim) ? pitchTrim : 0.0;
+    }
+
+    /** @return 最近一次自动解算的模型俯仰（未叠加微调）；无解算结果时为 NaN */
+    public double getAutoPitch() {
+        return (autoSolution != null) ? autoSolution.pitch : Double.NaN;
     }
 
     /** 临时指定扳机保持时长（秒）；<= 0 恢复全局 fireHoldTime */
@@ -550,6 +577,7 @@ public class Turret {
             telemetry.addData(p + "Auto preload", autoPreloadEnabled);
             telemetry.addData(p + "Auto in no-shoot area", autoInNoShootArea);
             telemetry.addData(p + "Auto fired", gate.isFired());
+            telemetry.addData(p + "Auto trim speed / pitch", "%d / %.3f", autoSpeedTrim, autoPitchTrim);
             if (autoSolution != null) {
                 telemetry.addData(p + "Auto range (in)", "%.1f", autoSolution.range);
                 telemetry.addData(p + "Auto pitch", "%.3f", autoSolution.pitch);
