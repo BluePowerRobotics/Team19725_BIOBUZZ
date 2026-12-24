@@ -37,7 +37,8 @@ import java.util.List;
  *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
- *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.06 s intake 正转回正；RB → 吐出</li>
+ *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出</li>
+ *   <li>Start（按下） → 切换铲子抬起 / 放下</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -269,6 +270,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         telemetry.addData("Auto: Dpad U/D / L/R", "Speed trim big / small (%d tick/s step)", autoSpeedTrimStep);
         telemetry.addData("Auto: Sticks Y", "Pitch trim: LstickY small | RstickY big");
         telemetry.addData("Auto: LB", "Clear all trim offsets");
+        telemetry.addData("P1: Start", "Toggle shovel up / down");
         telemetry.addData("Goal half width", "%.1f in", HypParams.GoalHalfWidthIn);
         telemetry.addData("Manual: Sticks", "LstickY small pitch rate | RstickY big pitch rate | LstickX yaw rate");
         telemetry.addData("Manual: X", "Cycle yaw mode REL / ABS / GOAL");
@@ -458,6 +460,15 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 }
             } else {
                 sweeper.setStop();
+            }
+
+            // Start（按下）：切换铲子抬起 / 放下（当前为抬起则放下，否则抬起）
+            if (gamepad1.startWasPressed()) {
+                if (sweeper.isShovelUp()) {
+                    sweeper.setShovelDown();
+                } else {
+                    sweeper.setShovelUp();
+                }
             }
 
             // ======== 更新 & 遥测 ========
