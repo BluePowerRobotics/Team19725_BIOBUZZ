@@ -37,7 +37,7 @@ import java.util.List;
  *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
- *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出</li>
+ *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.06 s intake 正转回正；RB → 吐出</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -63,7 +63,7 @@ import java.util.List;
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
  * 若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打）。启动时同理。
  *
- * <p><b>送球联动</b>：任一发射器释放扳机时，吃球器自动 {@code setGiveBall()} 向炮台送球，
+ * <p><b>送球联动</b>：任一发射器释放扳机时，吃球器自动 {@code setGiveBallWithIntake()} 向炮台送球，
  * 期间忽略一操的吃球/吐出指令；发射停止后恢复一操控制
  * （RB 吐出 &gt; LB 吃球 &gt; 均未按则停转）。
  */
@@ -91,7 +91,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
     public static double eatEndRetractSec = 0.16;
     /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
-    public static double eatEndRecoverSec = 0.04;
+    public static double eatEndRecoverSec = 0.06;
 
     // ==================== 部件 ====================
 
@@ -427,7 +427,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                     ? (turretBig.isFiring() || turretSmall.isFiring())
                     : (!assistHeld && fireKey);
             // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
-            // 随后 eatEndRecoverSec（默认 0.04 s）intake 正转回正、transfer 停转
+            // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
             double now = getRuntime();
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
@@ -443,7 +443,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             }
             if (firing) {
                 eatEndRetractActive = false;   // 发射优先
-                sweeper.setGiveBall();
+                sweeper.setGiveBallWithIntake();
             } else if (gamepad1.right_bumper) {
                 eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();

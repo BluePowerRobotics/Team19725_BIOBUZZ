@@ -27,7 +27,7 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
  *   <tr><td>{@link #setEat()}（吸球）</td><td>正转</td><td>周期正/反转</td><td>两台同时转，球一路被卷进球道；开启 {@link #EatTransferCycleEnabled} 时 transfer 正转 0.5 s、反转 0.1 s 循环，intake 始终正转</td></tr>
  *   <tr><td>{@link #setOutput()}（吐球）</td><td>转</td><td>转</td><td>两台同时反转，把球从球道退回地面</td></tr>
  *   <tr><td>{@link #setEatEndRetract()}（吸球结束退球）</td><td>反转</td><td>反转</td><td>吸球松开后的第一阶段（默认 0.16 s）：intake 与 transfer 同时反转，把球道里的球退回一点</td></tr>
- *   <tr><td>{@link #setEatEndRecover()}（吸球结束回正）</td><td>正转</td><td>停</td><td>吸球松开后的第二阶段（默认 0.04 s）：intake 正转把球带回球道，transfer 停转</td></tr>
+ *   <tr><td>{@link #setEatEndRecover()}（吸球结束回正）</td><td>正转</td><td>停</td><td>吸球松开后的第二阶段（默认 0.06 s）：intake 正转把球带回球道，transfer 停转</td></tr>
  *   <tr><td>{@link #setGiveBall()}（发球）</td><td>停</td><td>转</td><td><b>只转 transfer</b>，把球推向炮台</td></tr>
  *   <tr><td>{@link #setGiveBallWithIntake()}（发射联动）</td><td>正转</td><td>正转</td><td>发射期间 intake 与 transfer <b>一起转</b>，辅助送球</td></tr>
  *   <tr><td>{@link #setStop()}（停）</td><td>停</td><td>停</td><td>两台都停</td></tr>
@@ -305,7 +305,7 @@ public class Sweeper {
     /**
      * 吸球结束回正：intake 按 {@link #EatEndRecoverIntakePower} 正转，transfer 停转。
      *
-     * <p>接在退球阶段之后（默认持续 0.04 s），让 intake 把球带回球道、防止球被吐出；
+     * <p>接在退球阶段之后（默认持续 0.06 s），让 intake 把球带回球道、防止球被吐出；
      * 持续时长由调用方控制。
      */
     public void setEatEndRecover() {

@@ -42,7 +42,7 @@ import java.util.Locale;
  *   <li>LT / RT（按住） → 与 {@code FullTest} 相同的底盘瞄准：车头自动指向
  *       AudienceDown / AudienceUp 侧球门（按 {@link #teamColor} 取对应场地的球门）</li>
  *   <li>X（按下） → 切换有头/无头模式</li>
- *   <li>LB（按住） → 吸球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正</li>
+ *   <li>LB（按住） → 吸球；松开瞬间先 0.16 s 双反转退球，再 0.06 s intake 正转回正</li>
  *   <li>RB（按住） → 集球器输出</li>
  *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  *   <li>A（按下） → 重新做 {@link #CALIB_DURATION_MS} 毫秒视觉均值校准并重置定位
@@ -363,7 +363,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
             // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制 ----
             // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
-            // 随后 eatEndRecoverSec（默认 0.04 s）intake 正转回正、transfer 停转
+            // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
                 // 停止时若 transfer 正在反转，退球阶段扣减已经反转的时长，避免反转叠加把球吐出

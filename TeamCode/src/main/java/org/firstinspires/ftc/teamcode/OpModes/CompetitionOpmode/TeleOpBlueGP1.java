@@ -25,7 +25,7 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
  *   <li>LT / RT（按住） → 车头指向球门：LT = AudienceUp，RT = AudienceDown，松开恢复常规驾驶</li>
  *   <li>X → 切换无头模式</li>
  *   <li>A（按住） → 底盘静止并放下刹车；松开后把定位重设到蓝方 ResetPose</li>
- *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出；B（按下） → 清空球道计数</li>
+ *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.06 s intake 正转回正；RB → 吐出；B（按下） → 清空球道计数</li>
  * </ul>
  */
 @TeleOp(name = "TeleOpBlueGP1", group = "TeleOp")
@@ -38,7 +38,7 @@ public class TeleOpBlueGP1 extends LinearOpMode {
     /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
     public static double eatEndRetractSec = 0.16;
     /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
-    public static double eatEndRecoverSec = 0.04;
+    public static double eatEndRecoverSec = 0.06;
     /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
     private boolean lastEatHeld = false;
     /** 吸球结束退球/回正状态：true 时处于两阶段序列中（用截止时刻区分阶段） */
@@ -111,7 +111,7 @@ public class TeleOpBlueGP1 extends LinearOpMode {
 
             // ======== P1：吃球 / 吐球（无炮台，不存在发射供球联动） ========
             // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
-            // 随后 eatEndRecoverSec（默认 0.04 s）intake 正转回正、transfer 停转
+            // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
             double now = getRuntime();
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
