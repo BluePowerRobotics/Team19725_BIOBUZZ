@@ -27,8 +27,10 @@ import org.firstinspires.ftc.teamcode.utility.DashboardFieldPublisher;
  * <ul>
  *   <li>手动驾驶路径启用 {@code ChassisCompensation}（五块补偿的开关与参数在
  *       Dashboard → Config → {@code ChassisCompensation} 中实时调整）；</li>
- *   <li>启用 TeleOp profile 与手动补偿；本调参 OpMode 不创建电压闸门，
- *       不限制底盘功率（不受 {@code LimitedPowerScale} / 电压锁存影响），用于满占空比调参。</li>
+ *   <li>启用 TeleOp profile 与手动补偿；本调参 OpMode 不创建电压闸门、不读电压，
+ *       底盘指令系数由 {@link #drivePowerScale} 在 Config 中固定设置（默认 0.4，
+ *       与正式 TeleOp 未按 L3 时的 {@code Chassis.LimitedPowerScale} 一致；设 1.0 即不限速），
+ *       作用位置与正式 TeleOp 的受限系数相同，便于复现限速下的补偿行为。</li>
  * </ul>
  * 只创建底盘（Pinpoint 定位，不创建 Limelight / 不访问 Hub IMU / 无 shooter、intake、turret）。
  *
@@ -68,6 +70,13 @@ public class ChassisCompensationTuner extends LinearOpMode {
     /** 无头驾驶开关（运行中可由 X 键切换，也可在 Dashboard 修改） */
     public static boolean useNoHeadMode = false;
 
+    /**
+     * 手动驾驶限速系数（0~1，1=不限速，默认 0.4 与正式 TeleOp 未按 L3 时一致）。
+     * 由 {@link Chassis#setFixedPowerScale(double)} 每帧写入，运行中在 Dashboard 修改即时生效；
+     * 与正式 TeleOp 的受限系数作用位置相同，会同时缩放速度指令与补偿输出。
+     */
+    public static double drivePowerScale = 0.4;
+
     // ==================== 运行期成员 ====================
 
     private Chassis chassis;
@@ -81,13 +90,14 @@ public class ChassisCompensationTuner extends LinearOpMode {
         TeamColor teamColor = blueTeam ? TeamColor.BLUE : TeamColor.RED;
         Pose2d startPose = new Pose2d(startX, startY, Math.toRadians(startHeadingDeg));
         // isTeleOp=true：启用补偿 + TeleOp profile；pinpointOnly=true：纯 Pinpoint，不建视觉；
-        // enablePowerLimit=false：不创建电压闸门，功率不受限（纯调参）
+        // enablePowerLimit=false：不创建电压闸门、不读电压；限速由 Config 的 drivePowerScale 固定设置
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, true, true, false);
         chassis.setUseNoHeadMode(useNoHeadMode);
+        chassis.setFixedPowerScale(sanitizedDrivePowerScale());
 
         telemetry.addData("ChassisCompTuner", "Pinpoint only, manual compensation enabled");
         telemetry.addData("Start pose", "x=%.2f y=%.2f h=%.1f deg", startX, startY, startHeadingDeg);
-        telemetry.addData("Controls", "LS translate / RS-X rotate | A reset | X no-head (power unlimited)");
+        telemetry.addData("Controls", "LS translate / RS-X rotate | A reset | X no-head | power scale in Config");
         telemetry.update();
 
         waitForStart();
@@ -101,6 +111,7 @@ public class ChassisCompensationTuner extends LinearOpMode {
             }
 
             chassis.setUseNoHeadMode(useNoHeadMode);
+            chassis.setFixedPowerScale(sanitizedDrivePowerScale());
 
             // 先推进定位（纯 Pinpoint），再用手柄输入更新手动底盘 + 补偿
             Pose2d pose = RobotPosition.getInstance().update();
@@ -128,5 +139,13 @@ public class ChassisCompensationTuner extends LinearOpMode {
         Pose2d pose = new Pose2d(startX, startY, Math.toRadians(startHeadingDeg));
         RobotPosition.getInstance().ResetPoseTo(pose);
         DashboardFieldPublisher.reset();
+    }
+
+    /** 将 Dashboard 配置的限速系数钳位到 [0,1]；NaN 视为不限速（1.0） */
+    private static double sanitizedDrivePowerScale() {
+        if (Double.isNaN(drivePowerScale)) {
+            return 1.0;
+        }
+        return Math.max(0.0, Math.min(1.0, drivePowerScale));
     }
 }

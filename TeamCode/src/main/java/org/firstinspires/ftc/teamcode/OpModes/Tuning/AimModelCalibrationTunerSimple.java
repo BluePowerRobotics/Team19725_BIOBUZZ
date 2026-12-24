@@ -42,7 +42,7 @@ import java.util.Locale;
  *   <li>LT / RT（按住） → 与 {@code FullTest} 相同的底盘瞄准：车头自动指向
  *       AudienceDown / AudienceUp 侧球门（按 {@link #teamColor} 取对应场地的球门）</li>
  *   <li>X（按下） → 切换有头/无头模式</li>
- *   <li>LB（按住） → 吸球；松开瞬间进入 0.2 s 退球状态（transfer 反转、intake 正转）</li>
+ *   <li>LB（按住） → 吸球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正</li>
  *   <li>RB（按住） → 集球器输出</li>
  *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  *   <li>A（按下） → 重新做 {@link #CALIB_DURATION_MS} 毫秒视觉均值校准并重置定位
@@ -91,8 +91,10 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /** 视觉校准采样时长（毫秒），GP1.A 触发 */
     public static int CALIB_DURATION_MS = 2000;
 
-    /** 吸球长按结束后的「退球」状态持续时长 (s)：transfer 反转、intake 正转 */
+    /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
     public static double eatEndRetractSec = 0.16;
+    /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
+    public static double eatEndRecoverSec = 0.06;
 
     /** 校准前手动平转：GP2 左/右摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
     public static double maxYawRateDegPerSec = 10.0;
@@ -180,10 +182,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
     private boolean lastEatHeld = false;
-    /** 吸球结束退球状态：true 时 transfer 反转、intake 正转 */
+    /** 吸球结束退球/回正状态：true 时处于两阶段序列中（用截止时刻区分阶段） */
     private boolean eatEndRetractActive = false;
-    /** 吸球结束退球状态的截止时刻 (s)，基于 {@link Time#seconds()} */
+    /** 吸球结束退球阶段的截止时刻 (s)，基于 {@link Time#seconds()} */
     private double eatEndRetractUntil = 0.0;
+    /** 吸球结束回正阶段的截止时刻 (s)，基于 {@link Time#seconds()} */
+    private double eatEndRecoverUntil = 0.0;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -358,14 +362,18 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                     smallShooter.getTargetSpeed());
 
             // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制 ----
-            // 吸球长按结束瞬间进入「退球」状态：transfer 反转、intake 正转，持续 eatEndRetractSec（默认 0.2 s）
+            // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
+            // 随后 eatEndRecoverSec（默认 0.04 s）intake 正转回正、transfer 停转
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
+                // 停止时若 transfer 正在反转，退球阶段扣减已经反转的时长，避免反转叠加把球吐出
+                double alreadyReversed = sweeper.getTransferReverseElapsedSec();
                 eatEndRetractActive = true;
-                eatEndRetractUntil = now + eatEndRetractSec;
+                eatEndRetractUntil = now + Math.max(0.0, eatEndRetractSec - alreadyReversed);
+                eatEndRecoverUntil = eatEndRetractUntil + eatEndRecoverSec;
             }
             lastEatHeld = eatHeld;
-            if (eatEndRetractActive && now >= eatEndRetractUntil) {
+            if (eatEndRetractActive && now >= eatEndRecoverUntil) {
                 eatEndRetractActive = false;
             }
             // Start：切换铲子抬/放（当前为抬起则放下，否则抬起）；位置在 sweeper.update() 内下发
@@ -386,7 +394,11 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
             } else if (eatEndRetractActive) {
-                sweeper.setEatEndRetract();
+                if (now < eatEndRetractUntil) {
+                    sweeper.setEatEndRetract();
+                } else {
+                    sweeper.setEatEndRecover();
+                }
             } else {
                 sweeper.setStop();
             }

@@ -160,8 +160,8 @@ public class ChassisCompensation {
     /** 进入纯平移后先等待的稳定时间 (s)，避开起速瞬态 */
     public static double translationHoldSettleSec = 0.10;
 
-    /** 松杆后位置保持开关（默认开；复用 translationHold 的增益/死区/阈值/限幅） */
-    public static boolean releasePositionHoldEnabled = true;
+    /** 松杆后位置保持开关（默认关：实测无法在 0.5 s 内可靠回到松杆点；复用 translationHold 的增益/死区/阈值/限幅） */
+    public static boolean releasePositionHoldEnabled = false;
 
     // ==================================================================================
     //  常量与运行状态

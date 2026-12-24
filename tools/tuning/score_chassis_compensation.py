@@ -448,9 +448,11 @@ def find_release_episodes(log, straight_segments, settings):
 def _episode_heading_stats(log, episodes):
     errs = []
     for s, e in episodes:
-        if not (np.isfinite(log.heading[s]) and np.all(np.isfinite(log.heading[s:e + 1]))):
+        idx = np.arange(s, e + 1)
+        idx = idx[np.isfinite(log.heading[idx])]
+        if idx.size < 2:
             continue
-        errs.append(wrap_deg(log.heading[s:e + 1] - log.heading[s]))
+        errs.append(wrap_deg(log.heading[idx] - log.heading[idx[0]]))
     if not errs:
         return {}
     allerr = np.concatenate(errs)
@@ -695,19 +697,31 @@ def self_test():
     with tempfile.TemporaryDirectory(prefix="chassis_score_") as td:
         p_ideal = os.path.join(td, "ideal.csv")
         p_bad = os.path.join(td, "bad.csv")
+        p_sparse = os.path.join(td, "sparse.csv")
         _write_rows(p_ideal, _make_test_rows("ideal"))
         _write_rows(p_bad, _make_test_rows("bad"))
+        # 模拟 Dashboard 导出的两路遥测交替为空（实测 ChassisCompTuner 日志即如此）：
+        # 松杆段内每隔一行是空值行，松杆航向统计不能因空值行整段丢弃。
+        sparse_rows = []
+        for r in _make_test_rows("ideal"):
+            sparse_rows.append(r)
+            sparse_rows.append({"time": r["time"]})
+        _write_rows(p_sparse, sparse_rows)
         r_ideal = analyze_log(load_log(p_ideal), settings)
         r_bad = analyze_log(load_log(p_bad), settings)
+        r_sparse = analyze_log(load_log(p_sparse), settings)
     ok = True
     ok &= r_ideal["score"]["total"] is not None and r_ideal["score"]["total"] >= 99.9
     ok &= r_bad["score"]["total"] is not None and r_bad["score"]["total"] < r_ideal["score"]["total"] - 20.0
     ok &= r_ideal["score"]["grade"] == "A"
     ok &= r_bad["score"]["grade"] != "A"
     ok &= r_ideal["n_straight_segments"] == 1 and r_bad["n_straight_segments"] == 1
+    ok &= r_sparse["n_release_heading_episodes"] > 0
+    ok &= r_sparse["score"]["total"] is not None and r_sparse["score"]["total"] >= 99.9
     print("self-test:", "PASS" if ok else "FAIL",
           f"ideal={r_ideal['score']['total']:.1f} ({r_ideal['score']['grade']})",
-          f"degraded={r_bad['score']['total']:.1f} ({r_bad['score']['grade']})")
+          f"degraded={r_bad['score']['total']:.1f} ({r_bad['score']['grade']})",
+          f"sparse_ideal={r_sparse['score']['total']:.1f}")
     return 0 if ok else 1
 
 

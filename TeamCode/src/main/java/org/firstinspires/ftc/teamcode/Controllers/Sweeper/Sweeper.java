@@ -24,9 +24,10 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
  * <p><b>动作与电机对应</b>
  * <table border="1">
  *   <tr><th>动作</th><th>intake 电机</th><th>transfer 电机</th><th>说明</th></tr>
- *   <tr><td>{@link #setEat()}（吸球）</td><td>转</td><td>转</td><td>两台同时转，球一路被卷进球道</td></tr>
+ *   <tr><td>{@link #setEat()}（吸球）</td><td>正转</td><td>周期正/反转</td><td>两台同时转，球一路被卷进球道；开启 {@link #EatTransferCycleEnabled} 时 transfer 正转 0.5 s、反转 0.1 s 循环，intake 始终正转</td></tr>
  *   <tr><td>{@link #setOutput()}（吐球）</td><td>转</td><td>转</td><td>两台同时反转，把球从球道退回地面</td></tr>
- *   <tr><td>{@link #setEatEndRetract()}（吸球结束退球）</td><td>正转</td><td>反转</td><td>吸球松开后的短暂状态：intake 继续顶住球，transfer 倒转退球</td></tr>
+ *   <tr><td>{@link #setEatEndRetract()}（吸球结束退球）</td><td>反转</td><td>反转</td><td>吸球松开后的第一阶段（默认 0.16 s）：intake 与 transfer 同时反转，把球道里的球退回一点</td></tr>
+ *   <tr><td>{@link #setEatEndRecover()}（吸球结束回正）</td><td>正转</td><td>停</td><td>吸球松开后的第二阶段（默认 0.04 s）：intake 正转把球带回球道，transfer 停转</td></tr>
  *   <tr><td>{@link #setGiveBall()}（发球）</td><td>停</td><td>转</td><td><b>只转 transfer</b>，把球推向炮台</td></tr>
  *   <tr><td>{@link #setGiveBallWithIntake()}（发射联动）</td><td>正转</td><td>正转</td><td>发射期间 intake 与 transfer <b>一起转</b>，辅助送球</td></tr>
  *   <tr><td>{@link #setStop()}（停）</td><td>停</td><td>停</td><td>两台都停</td></tr>
@@ -34,8 +35,8 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
  *
  * <p><b>功率参数</b>：以上四种动作的 intake 与 transfer 功率<b>各自独立</b>，均可在 Dashboard 实时调整：
  * <ul>
- *   <li>吸球：{@link #EatIntakePower} / {@link #EatTransferPower}</li>
- *   <li>吸球结束退球：{@link #EatEndIntakePower} / {@link #EatEndTransferPower}</li>
+ *   <li>吸球：{@link #EatIntakePower} / {@link #EatTransferPower}；吸球周期反转：{@link #EatTransferCycleEnabled} / {@link #EatTransferForwardSec} / {@link #EatTransferReverseSec} / {@link #EatTransferReversePower}</li>
+ *   <li>吸球结束退球：{@link #EatEndIntakePower} / {@link #EatEndTransferPower}；结束回正：{@link #EatEndRecoverIntakePower}</li>
  *   <li>吐球：{@link #OutputIntakePower} / {@link #OutputTransferPower}</li>
  *   <li>发射送球：{@link #GiveBallIntakePower}（仅联动版）/ {@link #GiveBallTransferPower}</li>
  * </ul>
@@ -86,16 +87,36 @@ public class Sweeper {
 
     /** 吸球（{@link #setEat()}）时 intake 功率 [-1,1] */
     public static double EatIntakePower = 0.9;
-    /** 吸球（{@link #setEat()}）时 transfer 功率 [-1,1] */
-    public static double EatTransferPower = 0.9;
+    /** 吸球（{@link #setEat()}）时 transfer 正转功率 [-1,1] */
+    public static double EatTransferPower = 0.7;
+
+    /**
+     * 吸球时 transfer 周期正/反转开关。
+     * true：transfer 按 {@link #EatTransferForwardSec}（默认 0.5 s）正转、
+     * {@link #EatTransferReverseSec}（默认 0.1 s）反转循环；false：transfer 持续正转。
+     * 无论开关如何，intake 始终按 {@link #EatIntakePower} 正转。
+     */
+    public static boolean EatTransferCycleEnabled = true;
+    /** 吸球周期中 transfer 正转时长 (s) */
+    public static double EatTransferForwardSec = 0.45;
+    /** 吸球周期中 transfer 反转时长 (s) */
+    public static double EatTransferReverseSec = 0.12;
+    
+    /** 吸球周期中 transfer 反转时的功率 [-1,1] */
+    public static double EatTransferReversePower = -0.6;
 
     /**
      * 吸球结束「退球」（{@link #setEatEndRetract()}）时 intake 功率 [-1,1]。
-     * 默认正转，保证球不会被吐出。
+     * 与 transfer 同时反转，把球退回一点。
      */
-    public static double EatEndIntakePower = -0.1;
+    public static double EatEndIntakePower = 0.6;
     /** 吸球结束「退球」（{@link #setEatEndRetract()}）时 transfer 功率 [-1,1]（默认反向） */
     public static double EatEndTransferPower = -0.8;
+    /**
+     * 吸球结束「回正」（{@link #setEatEndRecover()}）时 intake 功率 [-1,1]。
+     * 默认正转，把退球阶段带出的球带回球道，防止球被吐出。
+     */
+    public static double EatEndRecoverIntakePower = 0.7;
 
     /** 吐球（{@link #setOutput()}）时 intake 功率 [-1,1]（负值即反转） */
     public static double OutputIntakePower = -0.7;
@@ -106,7 +127,7 @@ public class Sweeper {
      * 发射联动送球（{@link #setGiveBallWithIntake()}）时 intake 功率 [-1,1]。
      * 仅联动送球（intake 与 transfer 一起转）时生效；{@link #setGiveBall()} 仍只转 transfer。
      */
-    public static double GiveBallIntakePower = 0.5;
+    public static double GiveBallIntakePower = 0.7;
     /** 发射送球（{@link #setGiveBall()} / {@link #setGiveBallWithIntake()}）时 transfer 功率 [-1,1] */
     public static double GiveBallTransferPower = 0.9;
 
@@ -117,10 +138,18 @@ public class Sweeper {
     private double targetIntakePower = 0;
     /** 本帧 transfer 目标功率 [-1,1] */
     private double targetTransferPower = 0;
+    /** 吸球周期计时起点（System.nanoTime），仅在吃球时有效 */
+    private long eatCycleStartNanos = 0;
+    /** 吸球周期是否已启动（离开吸球命令时复位） */
+    private boolean eatCycleActive = false;
     /** 上一帧实际下发的 intake 功率，供遥测与计数方向判定 */
     private double lastIntakePower = 0;
     /** 上一帧实际下发的 transfer 功率，供遥测与计数方向判定 */
     private double lastTransferPower = 0;
+    /** transfer 是否处于连续反转状态（按实际下发功率判定） */
+    private boolean transferReversing = false;
+    /** transfer 本轮连续反转的起始时刻（System.nanoTime） */
+    private long transferReverseStartNanos = 0;
 
     /** 本帧目标是否为"吸球"（用于球道计数方向判定） */
     private boolean eatCommand = false;
@@ -198,10 +227,32 @@ public class Sweeper {
                 ? DcMotor.Direction.REVERSE : DcMotor.Direction.FORWARD);
     }
 
-    /** 吸球：intake 与 transfer **同时**转，各自使用 {@link #EatIntakePower} / {@link #EatTransferPower} */
+    /**
+     * 吸球：intake 始终按 {@link #EatIntakePower} 正转；transfer 按 {@link #EatTransferPower} 正转。
+     *
+     * <p>开启 {@link #EatTransferCycleEnabled} 时，transfer 会按
+     * {@link #EatTransferForwardSec} 正转、{@link #EatTransferReverseSec} 反转循环，
+     * 反转功率为 {@link #EatTransferReversePower}；关闭时 transfer 持续正转。
+     */
     public void setEat() {
         targetIntakePower = EatIntakePower;
-        targetTransferPower = EatTransferPower;
+        if (EatTransferCycleEnabled) {
+            if (!eatCycleActive) {
+                eatCycleStartNanos = System.nanoTime();
+                eatCycleActive = true;
+            }
+            double period = EatTransferForwardSec + EatTransferReverseSec;
+            if (period <= 0) {
+                targetTransferPower = EatTransferPower;
+            } else {
+                double elapsed = (System.nanoTime() - eatCycleStartNanos) / 1e9;
+                targetTransferPower = (elapsed % period < EatTransferForwardSec)
+                        ? EatTransferPower : EatTransferReversePower;
+            }
+        } else {
+            eatCycleActive = false;
+            targetTransferPower = EatTransferPower;
+        }
         eatCommand = true;
         giveCommand = false;
         outputCommand = false;
@@ -238,13 +289,28 @@ public class Sweeper {
     }
 
     /**
-     * 吸球结束退球：intake 按 {@link #EatEndIntakePower} 正转，transfer 按 {@link #EatEndTransferPower} 反转。
+     * 吸球结束退球：intake 与 transfer 同时按 {@link #EatEndIntakePower} / {@link #EatEndTransferPower} 反转。
      *
-     * <p>用于吸球长按结束瞬间短暂退一下球、防止球被吐出；持续时长由调用方控制（默认 0.2 s）。
+     * <p>用于吸球长按结束瞬间把球退回一点（默认持续 0.16 s）；随后由调用方切换到
+     * {@link #setEatEndRecover()}，把球带回球道、防止球被吐出。
      */
     public void setEatEndRetract() {
         targetIntakePower = EatEndIntakePower;
         targetTransferPower = EatEndTransferPower;
+        eatCommand = false;
+        giveCommand = false;
+        outputCommand = false;
+    }
+
+    /**
+     * 吸球结束回正：intake 按 {@link #EatEndRecoverIntakePower} 正转，transfer 停转。
+     *
+     * <p>接在退球阶段之后（默认持续 0.04 s），让 intake 把球带回球道、防止球被吐出；
+     * 持续时长由调用方控制。
+     */
+    public void setEatEndRecover() {
+        targetIntakePower = EatEndRecoverIntakePower;
+        targetTransferPower = 0;
         eatCommand = false;
         giveCommand = false;
         outputCommand = false;
@@ -336,8 +402,20 @@ public class Sweeper {
         transferMotor.setPower(targetTransferPower);
         lastIntakePower = targetIntakePower;
         lastTransferPower = targetTransferPower;
+        // 记录 transfer 连续反转的起始时刻，供吸球结束时扣减已反转时长
+        if (targetTransferPower < 0) {
+            if (!transferReversing) {
+                transferReversing = true;
+                transferReverseStartNanos = System.nanoTime();
+            }
+        } else {
+            transferReversing = false;
+        }
         // 把本帧实际下发的指令折算为球道计数方向（供下一帧 BallCounter 采样使用）
         publishBallLaneMode();
+        if (!eatCommand) {
+            eatCycleActive = false;   // 离开吸球命令后，下次吸球重新从正转阶段开始
+        }
         targetIntakePower = 0;    // 每帧必须重新调用set函数，否则自动归零
         targetTransferPower = 0;
         eatCommand = false;
@@ -362,6 +440,8 @@ public class Sweeper {
      * 吸球 = {@link BallCounter#MODE_INTAKE}（进球 +1）；
      * 停转 = {@link BallCounter#MODE_IDLE}（不改变方向，出球锁存逐帧衰减）。
      *
+     * <p>吸球周期中 transfer 的短暂反转仍按吸球上报（{@link #eatCommand}），不改变计数方向。
+     *
      * <p>手动直通功率（{@link #setRawPowers}）按物理含义推断：
      * 进料辊正转 = 球进球道 → 进球；传球辊单独正转 = 球推向炮台、离开球道 → 出球；
      * 任一侧反转 = 球退回 → 出球。
@@ -373,9 +453,11 @@ public class Sweeper {
         int mode;
         if (outputCommand || giveCommand) {
             mode = BallCounter.MODE_OUTPUT;
+        } else if (eatCommand) {
+            mode = BallCounter.MODE_INTAKE;
         } else if (lastIntakePower < 0 || lastTransferPower < 0) {
             mode = BallCounter.MODE_OUTPUT;
-        } else if (eatCommand || lastIntakePower > 0) {
+        } else if (lastIntakePower > 0) {
             mode = BallCounter.MODE_INTAKE;
         } else if (lastTransferPower > 0) {
             mode = BallCounter.MODE_OUTPUT;
@@ -431,6 +513,18 @@ public class Sweeper {
     /** @return transfer 电机上一帧实际下发的功率 [-1,1] */
     public double getTransferTargetPower() {
         return lastTransferPower;
+    }
+
+    /**
+     * @return 若 transfer 当前处于连续反转状态，返回本轮已反转的时长 (s)；否则返回 0。
+     *
+     * <p>用于吸球结束退球时扣减已经在反转的时间，避免反转叠加把球吐出。
+     */
+    public double getTransferReverseElapsedSec() {
+        if (!transferReversing) {
+            return 0;
+        }
+        return (System.nanoTime() - transferReverseStartNanos) / 1e9;
     }
 
     /** @return 最近一帧的球道计数方向（{@link BallCounter} 的 MODE_INTAKE / MODE_OUTPUT / MODE_IDLE） */
