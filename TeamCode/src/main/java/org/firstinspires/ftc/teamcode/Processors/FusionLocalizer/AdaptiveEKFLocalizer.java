@@ -301,9 +301,9 @@ public class AdaptiveEKFLocalizer implements Localizer {
         imuAngularVelocity = hubImu.getRobotAngularVelocity(AngleUnit.RADIANS);
 
         // ---- 2. 里程计速度 (D3 复用本帧 IMU 姿态，不再单独读 IMU) ----
-        lastVel = useD3
+        lastVel = sanitizeVelocity(useD3
                 ? ((PinpointD3Localizer) odom).update(imuAngles)
-                : odom.update();
+                : odom.update());
 
         // ---- 3. IMU 角速度 → 自适应 Q 矩阵 (D2/D3 策略不同) ----
         ekf.setQ(adaptQ(dt));
@@ -341,6 +341,11 @@ public class AdaptiveEKFLocalizer implements Localizer {
 
             ekf.setR(adaptR());
             Pose2d visionPose = mt1.getPose();              // (英寸, 英寸, 弧度)
+            // 非有限视觉位姿 (固件返回 NaN/Inf) 整帧丢弃, 避免污染 EKF
+            if (!isFinitePose(visionPose)) {
+                reacquireCandidateCount = 0;
+                return lastVel;
+            }
 
             // 绝对新息门控：与 P 无关的物理界限 + 连续帧确认，破解"P 小导致马氏门控自锁"
             double[] ekfPose = ekf.getPose();
@@ -438,6 +443,10 @@ public class AdaptiveEKFLocalizer implements Localizer {
                 double pitchRate = angVel.xRotationRate;
                 double rollRate  = angVel.yRotationRate;
                 double yawRate   = angVel.zRotationRate;  // 仅用于角速度变化率检测, 非绝对值
+                // IMU 异常帧 (NaN/Inf) 按 0 处理, 避免角加速度/boost 被污染
+                if (!Double.isFinite(pitchRate)) pitchRate = 0.0;
+                if (!Double.isFinite(rollRate))  rollRate  = 0.0;
+                if (!Double.isFinite(yawRate))   yawRate   = 0.0;
 
                 if (!ratesInitialized) {
                     // 首帧仅采样上次角速度, 避免 (rate - 0) / dt 产生虚假的大角加速度并误触发 Q 提升
@@ -491,10 +500,14 @@ public class AdaptiveEKFLocalizer implements Localizer {
         }
 
         // 构建 3x3 对角 Q 矩阵 (θ 使用独立基值 qBaseTheta，与 x/y 解耦)
+        // boost 非有限时回落到 1.0, 保证 Q 恒为有限值
+        double qx = qBase * (Double.isFinite(qBoostX) ? qBoostX : 1.0);
+        double qy = qBase * (Double.isFinite(qBoostY) ? qBoostY : 1.0);
+        double qt = qBaseTheta * (Double.isFinite(qBoostTheta) ? qBoostTheta : 1.0);
         SimpleMatrix Q = new SimpleMatrix(3, 3);
-        Q.set(0, 0, qBase * qBoostX);
-        Q.set(1, 1, qBase * qBoostY);
-        Q.set(2, 2, qBaseTheta * qBoostTheta);
+        Q.set(0, 0, Double.isFinite(qx) ? Math.max(1e-9, qx) : 0.005);
+        Q.set(1, 1, Double.isFinite(qy) ? Math.max(1e-9, qy) : 0.005);
+        Q.set(2, 2, Double.isFinite(qt) ? Math.max(1e-9, qt) : 0.0035);
         return Q;
     }
 
@@ -519,12 +532,18 @@ public class AdaptiveEKFLocalizer implements Localizer {
         double distF = computeDistFactor();
         double tagF = computeTagFactor();
 
+        // stdDev 非有限 (固件偶发返回 NaN/Inf) 时用保守兜底值, 避免 R 含 NaN 导致
+        // gateVision 的 S=P+R 求逆抛 SingularMatrixException
+        double stdXIn = finiteStdInch(stdDevs, 0);
+        double stdYIn = finiteStdInch(stdDevs, 1);
+        double stdYawRad = finiteStdRad(stdDevs, 5);
+
         // 位置: stdDev 从米 → 英寸，与 EKF 状态单位一致
-        double rX = mapStdToR(stdDevs[0] * M_TO_INCH) * distF * tagF;
-        double rY = mapStdToR(stdDevs[1] * M_TO_INCH) * distF * tagF;
+        double rX = mapStdToR(stdXIn) * distF * tagF;
+        double rY = mapStdToR(stdYIn) * distF * tagF;
         // 角度: yaw 从度 → 弧度，使用角度专用阈值；硬上限 0.02 rad²，
         // 使正常场景 Kθ 回到 0.2~0.35（30° 误差 0.4~0.8 s 收敛），仍远离 Kθ≈0.04 的死亡区
-        double rTheta = Math.min(mapStdToRAngle(Math.toRadians(stdDevs[5])), 0.02);
+        double rTheta = Math.min(mapStdToRAngle(stdYawRad), 0.02);
 
         // 视觉高模糊帧降权：MegaTag 帧级双解翻转（ambiguity 大）时放大位置 R
         if (mt1.getAmbiguity() > 0.10) {
@@ -533,8 +552,14 @@ public class AdaptiveEKFLocalizer implements Localizer {
         }
 
         // 重捕获斜坡：仅放大位置（x/y）；θ 不乘斜坡，避免把本已较大的 Rθ 再压死 Kθ
-        rX *= reacquireScale;
-        rY *= reacquireScale;
+        double scale = Double.isFinite(reacquireScale) ? reacquireScale : 1.0;
+        rX *= scale;
+        rY *= scale;
+
+        // 结果有限性兜底: 任一轴非有限则退回保守 R (大噪声 → 本帧几乎不修正)
+        if (!Double.isFinite(rX) || rX <= 0) rX = 0.01 * R_MAX_SCALE;
+        if (!Double.isFinite(rY) || rY <= 0) rY = 0.01 * R_MAX_SCALE;
+        if (!Double.isFinite(rTheta) || rTheta <= 0) rTheta = 0.02;
 
         // 缓存 rBase 供调试展示
         rBase = rTheta;
@@ -544,6 +569,20 @@ public class AdaptiveEKFLocalizer implements Localizer {
         R.set(1, 1, rY);
         R.set(2, 2, rTheta);
         return R;
+    }
+
+    /** 读取 stdDevs[index] 并换算为英寸；数组/数值非法时返回保守上界 (STD_HIGH_INCH)。 */
+    private static double finiteStdInch(double[] stdDevs, int index) {
+        double v = (stdDevs != null && stdDevs.length > index && Double.isFinite(stdDevs[index]))
+                ? Math.max(0.0, stdDevs[index]) * M_TO_INCH : STD_HIGH_INCH;
+        return Double.isFinite(v) ? v : STD_HIGH_INCH;
+    }
+
+    /** 读取 stdDevs[index] (度) 并换算为弧度；数组/数值非法时返回保守上界 (STD_HIGH_ANGLE)。 */
+    private static double finiteStdRad(double[] stdDevs, int index) {
+        double v = (stdDevs != null && stdDevs.length > index && Double.isFinite(stdDevs[index]))
+                ? Math.toRadians(Math.max(0.0, stdDevs[index])) : STD_HIGH_ANGLE;
+        return Double.isFinite(v) ? v : STD_HIGH_ANGLE;
     }
 
     // ==================== 工具函数 ====================
@@ -634,6 +673,9 @@ public class AdaptiveEKFLocalizer implements Localizer {
     /** 设置定位器位姿。 */
     @Override
     public void setPose(Pose2d pose) {
+        if (!isFinitePose(pose)) {
+            return;     // 非有限位姿拒绝写入, 保持当前有效定位
+        }
         ekf.reset(pose.position.x, pose.position.y, pose.heading.toDouble());
         odom.setPose(pose);
         lastTimestamp = getNow();
@@ -717,6 +759,9 @@ public class AdaptiveEKFLocalizer implements Localizer {
 
     /** 重置定位到指定位姿。 */
     public void reset(Pose2d pose) {
+        if (!isFinitePose(pose)) {
+            return;     // 非有限位姿拒绝写入, 保持当前有效定位
+        }
         ekf.reset(pose.position.x, pose.position.y, pose.heading.toDouble());
         odom.setPose(pose);
         lastTimestamp = getNow();
@@ -736,6 +781,28 @@ public class AdaptiveEKFLocalizer implements Localizer {
     }
 
     // ==================== 内部工具 ====================
+
+    /** 速度非有限时按零速降级, 避免 NaN 进入 EKF 预测。 */
+    private static PoseVelocity2d sanitizeVelocity(PoseVelocity2d v) {
+        if (v == null) {
+            return new PoseVelocity2d(new Vector2d(0, 0), 0);
+        }
+        double vx = Double.isFinite(v.linearVel.x) ? v.linearVel.x : 0.0;
+        double vy = Double.isFinite(v.linearVel.y) ? v.linearVel.y : 0.0;
+        double omega = Double.isFinite(v.angVel) ? v.angVel : 0.0;
+        if (vx == v.linearVel.x && vy == v.linearVel.y && omega == v.angVel) {
+            return v;
+        }
+        return new PoseVelocity2d(new Vector2d(vx, vy), omega);
+    }
+
+    /** 位姿是否所有分量均为有限值。 */
+    private static boolean isFinitePose(Pose2d pose) {
+        return pose != null
+                && Double.isFinite(pose.position.x)
+                && Double.isFinite(pose.position.y)
+                && Double.isFinite(pose.heading.toDouble());
+    }
 
     private double getNow() {
         return System.nanoTime() / 1e9;

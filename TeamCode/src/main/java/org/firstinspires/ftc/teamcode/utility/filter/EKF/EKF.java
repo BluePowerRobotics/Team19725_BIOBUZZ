@@ -77,10 +77,14 @@ public class EKF {
      *                      (收到带延迟的视觉观测时先回滚到观测时刻更新，再重放里程计预测)
      */
     public EKF(double initialX, double initialY, double initialTheta, boolean allowReplay) {
+        // 非有限初值 (NaN/Inf) 会让滤波器一启动就中毒, 统一退化为原点
+        double ix = Double.isFinite(initialX) ? initialX : 0.0;
+        double iy = Double.isFinite(initialY) ? initialY : 0.0;
+        double it = Double.isFinite(initialTheta) ? initialTheta : 0.0;
         state = new SimpleMatrix(new double[][]{
-                {initialX},
-                {initialY},
-                {initialTheta}
+                {ix},
+                {iy},
+                {it}
         });
 
         // 初始协方差：位置中等不确定，角度不确定较小
@@ -137,6 +141,13 @@ public class EKF {
             return;
         }
 
+        // 非有限速度/时间戳保护: NaN/Inf 会直接污染状态与协方差, 导致后续求逆抛
+        // SingularMatrixException("Solution contains uncountable numbers"), 本帧跳过预测
+        if (!Double.isFinite(vx) || !Double.isFinite(vy) || !Double.isFinite(omega)
+                || !isFinite(Q)) {
+            return;
+        }
+
         applyMotion(vx, vy, omega, dt, Q);
 
         // 记录快照供视觉回滚重放使用 (连同本段所用的历史 Q)
@@ -179,13 +190,21 @@ public class EKF {
         // ---- 3. 协方差传播 P = A * P * A^T + Q*dt ----
         // Q 乘以 dt 体现过程噪声随时间累积；回放时传入该段快照记录的历史 Q
         SimpleMatrix Qdt = Qused.scale(dt);
-        P = A.mult(P).mult(A.transpose()).plus(Qdt);
+        SimpleMatrix newP = A.mult(P).mult(A.transpose()).plus(Qdt);
+        double newTheta = normalizeAngle(thetaNew);
+
+        // 数值保护: 任何非有限结果都不写回, 保持上一帧有效状态/协方差
+        if (!Double.isFinite(xNew) || !Double.isFinite(yNew) || !Double.isFinite(newTheta)
+                || !isFinite(newP)) {
+            return;
+        }
 
         // ---- 4. 更新状态 ----
+        P = newP;
         state = new SimpleMatrix(new double[][]{
                 {xNew},
                 {yNew},
-                {normalizeAngle(thetaNew)}
+                {newTheta}
         });
     }
 
@@ -224,6 +243,12 @@ public class EKF {
      * @param thetaMeas 视觉全局朝向 (弧度)
      */
     private void applyVisionUpdate(double xMeas, double yMeas, double thetaMeas) {
+        // 非有限观测 / 状态直接丢弃, 避免 NaN 进入协方差
+        if (!Double.isFinite(xMeas) || !Double.isFinite(yMeas) || !Double.isFinite(thetaMeas)
+                || !isFinite(state) || !isFinite(P) || !isFinite(R)) {
+            return;
+        }
+
         // ---- 1. 观测向量 z = [xMeas, yMeas, thetaMeas]^T ----
         SimpleMatrix z = new SimpleMatrix(new double[][]{
                 {xMeas},
@@ -243,7 +268,11 @@ public class EKF {
         SimpleMatrix S = H.mult(P).mult(H.transpose()).plus(R);
 
         // ---- 4. 卡尔曼增益 K = P * H^T * S^{-1} ----
-        SimpleMatrix K = P.mult(H.transpose()).mult(safeInvert(S));
+        SimpleMatrix SInv = safeInvert(S);
+        if (SInv == null) {
+            return;     // S 非有限或无法求逆: 本帧放弃更新, 不污染状态
+        }
+        SimpleMatrix K = P.mult(H.transpose()).mult(SInv);
 
         // ---- 4.5 按轴独立门控：某轴新息过大时仅冻结该轴，其余轴照常修正 ----
         // 归一化新息 |y_i|/sqrt(S_ii) 超过该轴阈值 → K 第 i 行清零（状态第 i 轴本帧不更新）。
@@ -251,18 +280,25 @@ public class EKF {
         for (int i = 0; i < 3; i++) {
             double gate = (i == 2) ? AXIS_GATE_THETA : AXIS_GATE_XY;
             double s = S.get(i, i);
-            if (Math.abs(yInnov.get(i, 0)) > gate * Math.sqrt(s)) {
+            if (!(s > 0) || Math.abs(yInnov.get(i, 0)) > gate * Math.sqrt(s)) {
                 K.setRow(i, 0, 0.0, 0.0, 0.0);
             }
         }
 
         // ---- 5. 状态更新 x = x + K * y_innov ----
-        state = state.plus(K.mult(yInnov));
-        state.set(2, 0, normalizeAngle(state.get(2, 0)));
+        SimpleMatrix newState = state.plus(K.mult(yInnov));
+        newState.set(2, 0, normalizeAngle(newState.get(2, 0)));
 
         // ---- 6. 协方差更新 P = (I - K*H) * P ----
         SimpleMatrix I = SimpleMatrix.identity(3);
-        P = I.minus(K.mult(H)).mult(P);
+        SimpleMatrix newP = I.minus(K.mult(H)).mult(P);
+
+        // 数值保护: 非有限结果不写回
+        if (!isFinite(newState) || !isFinite(newP)) {
+            return;
+        }
+        state = newState;
+        P = newP;
     }
 
     /**
@@ -334,6 +370,11 @@ public class EKF {
      * @return true 表示测量可接受 (马氏距离 ≤ gateThreshold)
      */
     public boolean gateVision(double xMeas, double yMeas, double thetaMeas, double gateThreshold) {
+        // 非有限观测/状态/协方差: 视为不通过, 不让 NaN 进入求逆
+        if (!Double.isFinite(xMeas) || !Double.isFinite(yMeas) || !Double.isFinite(thetaMeas)
+                || !isFinite(state) || !isFinite(P) || !isFinite(R)) {
+            return false;
+        }
         SimpleMatrix z = new SimpleMatrix(new double[][]{
                 {xMeas},
                 {yMeas},
@@ -344,8 +385,13 @@ public class EKF {
 
         // H = I → S = P + R
         SimpleMatrix S = P.plus(R);
-        SimpleMatrix d2 = innov.transpose().mult(safeInvert(S)).mult(innov);
-        return d2.get(0, 0) <= gateThreshold * gateThreshold;
+        SimpleMatrix SInv = safeInvert(S);
+        if (SInv == null) {
+            return false;
+        }
+        SimpleMatrix d2 = innov.transpose().mult(SInv).mult(innov);
+        double d2Value = d2.get(0, 0);
+        return Double.isFinite(d2Value) && d2Value <= gateThreshold * gateThreshold;
     }
 
     // ==================== 输出 ====================
@@ -450,6 +496,10 @@ public class EKF {
      * 重置滤波器到新的初始位姿，同时清空时间戳。
      */
     public void reset(double x, double y, double theta) {
+        // 非有限位姿拒绝写入, 保持当前有效状态
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(theta)) {
+            return;
+        }
         state = new SimpleMatrix(new double[][]{
                 {x},
                 {y},
@@ -495,11 +545,35 @@ public class EKF {
      * 求逆失败时对角加扰动 (jitter) 后重试, 避免抛出异常或产生爆炸增益。
      */
     private SimpleMatrix safeInvert(SimpleMatrix m) {
+        // 含 NaN/Inf 的矩阵无法通过加 jitter 挽救 (EJML 会抛
+        // SingularMatrixException: "Solution contains uncountable numbers"), 直接返回 null
+        if (!isFinite(m)) {
+            return null;
+        }
         try {
             return m.invert();
         } catch (RuntimeException e) {
-            SimpleMatrix jittered = m.plus(SimpleMatrix.identity(m.numRows()).scale(1e-9));
-            return jittered.invert();
+            try {
+                SimpleMatrix jittered = m.plus(SimpleMatrix.identity(m.numRows()).scale(1e-9));
+                return jittered.invert();
+            } catch (RuntimeException e2) {
+                return null;
+            }
         }
+    }
+
+    /** 矩阵所有元素是否均为有限值 (非 NaN/Inf)。 */
+    private static boolean isFinite(SimpleMatrix m) {
+        if (m == null) {
+            return false;
+        }
+        for (int i = 0; i < m.numRows(); i++) {
+            for (int j = 0; j < m.numCols(); j++) {
+                if (!Double.isFinite(m.get(i, j))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }

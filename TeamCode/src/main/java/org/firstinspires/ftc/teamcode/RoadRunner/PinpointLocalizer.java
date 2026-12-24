@@ -107,16 +107,30 @@ public final class PinpointLocalizer implements Localizer {
     public PoseVelocity2d update() {
         driver.update();
         if (Objects.requireNonNull(driver.getDeviceStatus()) == GoBildaPinpointDriver.DeviceStatus.READY) {
-            // 更新 Pinpoint 到机器人的变换
-            txPinpointRobot = new Pose2d(driver.getPosX(DistanceUnit.INCH), driver.getPosY(DistanceUnit.INCH), driver.getHeading(UnnormalizedAngleUnit.RADIANS));
-            
+            double posX = driver.getPosX(DistanceUnit.INCH);
+            double posY = driver.getPosY(DistanceUnit.INCH);
+            double heading = driver.getHeading(UnnormalizedAngleUnit.RADIANS);
+            double velX = driver.getVelX(DistanceUnit.INCH);
+            double velY = driver.getVelY(DistanceUnit.INCH);
+            double headingVel = driver.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS);
+
+            // 非有限读数 (NaN/Inf) 保护: 不污染位姿变换, 本帧按零速处理
+            if (Double.isFinite(posX) && Double.isFinite(posY) && Double.isFinite(heading)) {
+                // 更新 Pinpoint 到机器人的变换
+                txPinpointRobot = new Pose2d(posX, posY, heading);
+            }
+            if (!Double.isFinite(velX) || !Double.isFinite(velY) || !Double.isFinite(headingVel)
+                    || !Double.isFinite(txPinpointRobot.heading.log())) {
+                return new PoseVelocity2d(new Vector2d(0, 0), 0);
+            }
+
             // 计算世界坐标系下的速度
-            Vector2d worldVelocity = new Vector2d(driver.getVelX(DistanceUnit.INCH), driver.getVelY(DistanceUnit.INCH));
-            
+            Vector2d worldVelocity = new Vector2d(velX, velY);
+
             // 将世界坐标系速度转换为机器人坐标系速度
             Vector2d robotVelocity = Rotation2d.fromDouble(-txPinpointRobot.heading.log()).times(worldVelocity);
 
-            return new PoseVelocity2d(robotVelocity, driver.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS));
+            return new PoseVelocity2d(robotVelocity, headingVel);
         }
         return new PoseVelocity2d(new Vector2d(0, 0), 0);
     }

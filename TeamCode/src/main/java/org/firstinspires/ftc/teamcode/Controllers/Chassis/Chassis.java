@@ -65,7 +65,7 @@ public class Chassis {
     public static double aimMaxOmega = Math.PI;
 
     /** 受限时底盘指令系数的默认值（先取小，上车按实车手感再放大） */
-    private static final double DEFAULT_LIMITED_POWER_SCALE = 0.4;
+    private static final double DEFAULT_LIMITED_POWER_SCALE = 0.7;
 
     /** 受限时的底盘指令系数，Dashboard 可调；作用在速度指令上，不下调电机功率 */
     public static double LimitedPowerScale = DEFAULT_LIMITED_POWER_SCALE;

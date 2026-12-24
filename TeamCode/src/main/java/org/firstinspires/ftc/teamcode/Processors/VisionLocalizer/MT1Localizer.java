@@ -47,6 +47,7 @@ import java.util.List;
  * 位姿跳变由融合定位器自身的绝对新息门控负责剔除。
  * {@link #getHiveAngle()} / {@link #getHiveState()} 的输出不受影响。
  */
+//limelight offset: front 0.2267 up 0.2072 right 0 pitch 45
 @Config
 public class MT1Localizer implements Localizer {
 
@@ -74,6 +75,11 @@ public class MT1Localizer implements Localizer {
     private static final int PIPELINE_RED = 0;
     /** 蓝方使用的 Limelight pipeline 索引 */
     private static final int PIPELINE_BLUE = 1;
+    /**
+     * stdDev 非有限/非法时的兜底值 {x, y, z, roll, pitch, yaw} (米/度):
+     * x/y/z 取 1 m、角度取 30°, 属高不确定度, 下游 R 会被放大而非误信。
+     */
+    private static final double[] STD_DEV_FALLBACK = {1.0, 1.0, 1.0, 30.0, 30.0, 30.0};
 
     // ---- 最新结果缓存 ----
     private LLResult latestResult;
@@ -196,7 +202,15 @@ public class MT1Localizer implements Localizer {
         // 保留上一次有效值 (避免整组置 0 被误判为高置信度), 保证 stdDevs 恒为非空且长度 6。
         double[] mt1StdDevs = latestResult.getStddevMt1();
         if (mt1StdDevs != null && mt1StdDevs.length >= stdDevs.length) {
-            stdDevs = mt1StdDevs;
+            // 固件偶发返回 NaN/Inf (如无质量估计时输出 nan JSON):
+            // 复制一份并逐项清洗, 非有限值用保守上界替代, 避免下游 adaptR 生成 NaN 的 R
+            double[] cleaned = mt1StdDevs.clone();
+            for (int i = 0; i < stdDevs.length; i++) {
+                if (!Double.isFinite(cleaned[i]) || cleaned[i] < 0) {
+                    cleaned[i] = STD_DEV_FALLBACK[i];
+                }
+            }
+            stdDevs = cleaned;
         }
         tagCount = latestResult.getBotposeTagCount();
         avgDist = latestResult.getBotposeAvgDist();
@@ -242,6 +256,14 @@ public class MT1Localizer implements Localizer {
         rawZIn = botpose.getPosition().z * M_TO_INCH;
         rawYaw = botpose.getOrientation().getYaw(AngleUnit.RADIANS);
         rawPitch = botpose.getOrientation().getPitch(AngleUnit.RADIANS);
+
+        // 位姿非有限 (NaN/Inf) 视为本帧无效, 不输出给下游
+        if (!Double.isFinite(rawXIn) || !Double.isFinite(rawYIn) || !Double.isFinite(rawZIn)
+                || !Double.isFinite(rawYaw) || !Double.isFinite(rawPitch)) {
+            valid = false;
+            resetHiveObservation();
+            return new PoseVelocity2d(new Vector2d(0, 0), 0);
+        }
 
         valid = true;
 
@@ -295,7 +317,8 @@ public class MT1Localizer implements Localizer {
         final double sinPredicted = Math.sin(phi) * Math.cos(rawYaw);
         final double predictedPitch = Math.asin(Math.max(-1.0, Math.min(1.0, sinPredicted)));
         pitchCheckErrDeg = Math.toDegrees(Math.abs(normalize(rawPitch - predictedPitch)));
-        if (pitchCheckErrDeg > HypParams.hivePitchCheckTolDeg) {
+        // 用 !(<=) 而非 >: NaN 时 > 为 false 会误通过校验
+        if (!(pitchCheckErrDeg <= HypParams.hivePitchCheckTolDeg)) {
             return;
         }
 
@@ -311,6 +334,12 @@ public class MT1Localizer implements Localizer {
         final double r10 = Math.sin(rawYaw) * Math.cos(rawPitch);
         final double r20 = -Math.sin(rawPitch);
         correctedYaw = Math.atan2(r10, cosPhi * r00 - sinPhi * r20);
+
+        // 修正结果非有限则整帧判为解算失败, 不输出 hiveEstimated
+        if (!Double.isFinite(correctedXIn) || !Double.isFinite(correctedYIn)
+                || !Double.isFinite(correctedYaw)) {
+            return;
+        }
 
         // ---- §3.1 / §3.4 倾角观测与瞬时状态 ----
         hiveAngle = -phi;                       // θ = -φ

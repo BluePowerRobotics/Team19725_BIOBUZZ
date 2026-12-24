@@ -181,7 +181,7 @@ public class Sweeper {
     /** 铲子抬起时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
     public static double ShovelUpPosL = 0.3;
     /** 铲子放下时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
-    public static double ShovelDownPosL = 0.68;
+    public static double ShovelDownPosL = 0.69;
 
     /**
      * 左右铲子舵机位置之和的固定值：两侧为镜像机构，运行时恒有
