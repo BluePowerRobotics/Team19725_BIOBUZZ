@@ -191,8 +191,10 @@ public final class PathEngine {
     private static TrajectoryActionBuilder append(TrajectoryActionBuilder b, Seg seg) {
         Vector2d pos = seg.end.position;
         double heading = seg.end.heading.toDouble();
-        // reversed：切线与行进方向相反，按「切线 + 180°」处理；heading 用 JSON 给的值
-        double tangent = seg.reversed ? seg.endTangentRad + Math.PI : seg.endTangentRad;
+        // 切线 = 行进方向，直接取 JSON 的 endTangentDeg，**不因 reversed 翻转**：
+        // reversed 表示车体背对行进方向，这一信息已由 JSON 的 headingDeg 表达（heading ≈ 切线 + 180°），
+        // 若在这里再给切线加 180°，样条末端的切线会与真实行进方向相反，路径会外鼓/绕圈。
+        double tangent = seg.endTangentRad;
         if (seg.route == Route.STRAFE_TO) {
             switch (seg.headingMode) {
                 case CONSTANT:
