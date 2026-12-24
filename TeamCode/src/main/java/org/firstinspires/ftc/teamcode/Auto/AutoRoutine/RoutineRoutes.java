@@ -68,23 +68,28 @@ public final class RoutineRoutes {
     }
 
     /**
-     * 固定外车道绕行途径点（不含起点与终点，末项为「终点 x 侧的纵向车道 + 终点 y」）。
+     * 固定外车道绕行途径点（不含起点与终点）。
+     *
+     * <p>同侧时直接经过两个停靠接近点；跨侧时先经过起点侧外车道，再接入相同的两个接近点。
+     * 红方停靠侧的两个接近点为 {@code (-24, -44.28)}、{@code (-18, -54)}，
+     * 蓝方及终点另一侧按对应符号生成。
      *
      * @param team 队伍颜色（决定车道在 ±y 哪一侧）
      * @param from 本段起点（只用其 x 符号决定起始侧，不参与避让判定）
      * @param to   本段终点
      */
     public static List<Pose2d> outerLaneVia(TeamColor team, Pose2d from, Pose2d to) {
-        double outerY = HiveRoutePlanner.ySign(team) * outerLaneAbsY();
+        double sideY = HiveRoutePlanner.ySign(team);
+        double outerY = sideY * outerLaneAbsY();
         int fromSide = from.position.x >= 0 ? 1 : -1;
         int toSide = to.position.x >= 0 ? 1 : -1;
 
         List<Pose2d> via = new ArrayList<>();
-        via.add(new Pose2d(approachAbsX() * fromSide, outerY, HiveRoutePlanner.TRANSIT_HEADING));
         if (toSide != fromSide) {
-            via.add(new Pose2d(approachAbsX() * toSide, outerY, HiveRoutePlanner.TRANSIT_HEADING));
+            via.add(new Pose2d(36.0 * fromSide, outerY, HiveRoutePlanner.TRANSIT_HEADING));
         }
-        via.add(new Pose2d(approachAbsX() * toSide, to.position.y, to.heading.toDouble()));
+        via.add(new Pose2d(24.0 * toSide, sideY * 44.28, HiveRoutePlanner.TRANSIT_HEADING));
+        via.add(new Pose2d(18.0 * toSide, sideY * 54.0, to.heading.toDouble()));
         return via;
     }
 
