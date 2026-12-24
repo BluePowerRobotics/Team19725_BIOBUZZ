@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Team19725 自适应停靠 — 所有路径情况</title>
+<style>
+  :root{--bg:#0f1216;--fg:#e6edf3;--dim:#8b949e;--line:#30363d;--red:#e5534b;--blue:#4b8ce5;--gold:#d29922;--green:#3fb950}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+  header{padding:14px 20px;border-bottom:1px solid var(--line)}
+  h1{margin:0 0 4px;font-size:16px;font-weight:600}
+  .sub{color:var(--dim);font-size:12px}
+  .wrap{display:flex;gap:18px;padding:16px 20px;align-items:flex-start}
+  .left{flex:0 0 250px}
+  .right{flex:1;min-width:0}
+  canvas{background:#12161b;border:1px solid var(--line);border-radius:6px;display:block;max-width:100%}
+  .grp{margin-bottom:14px}
+  .grp>h2{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px}
+  label.chk{display:flex;gap:7px;align-items:flex-start;padding:5px 7px;border-radius:5px;cursor:pointer}
+  label.chk:hover{background:#1a1f26}
+  label.chk input{margin-top:3px;accent-color:var(--blue)}
+  label.chk.on{background:#1d2530;outline:1px solid var(--blue)}
+  .tag{font-size:11px;color:var(--dim)}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+  th,td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left}
+  th{color:var(--dim);font-weight:500}
+  code{background:#1a1f26;padding:1px 5px;border-radius:3px;font-size:11.5px}
+  .note{color:var(--dim);font-size:11.5px;margin:10px 0 0}
+  .k-red{color:var(--red)}.k-blue{color:var(--blue)}.k-gold{color:var(--gold)}.k-green{color:var(--green)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Team19725 · 自适应停靠（smartPark）所有路径情况</h1>
+  <div class="sub">左侧选一项，右侧绘制实际会下发的途经点与路径。几何常数取自主代码当前值（laneExtraMarginIn = 0）。</div>
+</header>
+
+<div class="wrap">
+  <div class="left">
+    <div class="grp">
+      <h2>队伍</h2>
+      <label class="chk"><input type="radio" name="team" value="RED" checked> 红方（外车道 y = −42.28）</label>
+      <label class="chk"><input type="radio" name="team" value="BLUE"> 蓝方（外车道 y = +42.28）</label>
+    </div>
+    <div class="grp">
+      <h2>触发情况</h2>
+      <div id="cases"></div>
+    </div>
+    <div class="grp">
+      <h2>显示</h2>
+      <label class="chk"><input type="checkbox" id="cbVia" checked> 途经点与编号</label>
+      <label class="chk"><input type="checkbox" id="cbSpl" checked> 样条近似（示意）</label>
+      <label class="chk"><input type="checkbox" id="cbTol" checked> 6 in 判定圈</label>
+      <label class="chk"><input type="checkbox" id="cbLane" checked> 外车道 / 走廊参考线</label>
+    </div>
+  </div>
+  <div class="right">
+    <canvas id="cv" width="760" height="760"></canvas>
+    <table id="tb"></table>
+    <p class="note" id="nt"></p>
+  </div>
+</div>
+
+<script>
+// ===== 常量：全部来自主代码当前取值 =====
+const HALF_L = 8.81968504, HALF_W = 8.54330709;       // HypParams
+const DIAG   = Math.hypot(HALF_L, HALF_W);            // 12.278
+const CLEAR  = 5.0;                                   // hiveAvoidClearanceIn
+const HIVE_HALF_X = 24.0, HIVE_OUTER_Y = 25.0;        // RoutineRoutes
+const MARGIN = 0.0;                                   // laneExtraMarginIn
+const APP_X  = HIVE_HALF_X + DIAG + CLEAR + MARGIN;    // 41.278
+const LANE_Y = HIVE_OUTER_Y + DIAG + CLEAR + MARGIN;   // 42.278
+const TOL    = 6.0;                                    // PARK_FIXED_START_TOLERANCE_IN
+const D2R = Math.PI/180;
+
+// 位姿：{x,y,h}，h 用弧度（RR 场坐标）
+const START        = {x: 63.18, y: -13,   h: 180*D2R};
+const SECOND_SHOOT = {x: -43,   y: -36,   h: 20*D2R};
+const FIRST_SHOOT  = {x: 51,    y: -27,   h: 165*D2R};
+const PATH3_MID    = {x: 0,     y: -50,   h: 150*D2R};
+const NEAR_PARK    = {x: -41,   y: -24,   h: 15*D2R};   // = PARKING_SEG_START
+const FAR_SIDE     = {x: -60,   y: 50,    h: 0};
+const STOP_RED     = {x: -24,   y: -63.16,h: 90*D2R};   // pedro(8.84,96,0)
+const PARK_START_R = {x: -41,   y: -24,   h: 15*D2R};   // line[3] 终点
+// 固定末段（path1 line[4] / routinePush line[5]）的贝塞尔控制点
+const PARK_CP_R    = [{x:-28,y:-38},{x:-24,y:-48}];
+
+function mirror(p){ return {x:-p.x, y:-p.y, h:p.h+Math.PI}; }
+function mirrorPts(a){ return a.map(mirror); }
+
+function cfg(team){
+  if(team==='RED')  return {stop:STOP_RED, parkStart:PARK_START_R, cp:PARK_CP_R, lane:-LANE_Y, appSignStop:-1};
+  return {stop:mirror(STOP_RED), parkStart:mirror(PARK_START_R), cp:mirrorPts(PARK_CP_R), lane:LANE_Y, appSignStop:1};
+}
+function poseFor(team,p){ return team==='RED'?p:mirror(p); }
+
+// 完全复刻 RoutineRoutes.outerLaneVia
+function outerLaneVia(team, from, to){
+  const sideY = team==='RED' ? -1 : 1;
+  const outerY = sideY * LANE_Y;
+  const fromSide = from.x >= 0 ? 1 : -1;
+  const toSide   = to.x   >= 0 ? 1 : -1;
+  const via = [];
+  if(toSide !== fromSide) via.push({x: 36*fromSide, y: outerY, h: 0});
+  via.push({x: 24*toSide, y: sideY*44.28, h: 0});
+  via.push({x: 18*toSide, y: sideY*54, h: to.h});
+  return via;
+}
+
+// 固定末段：三次贝塞尔（起点 + 2 控制点 + 终点）= Pedro 的 3 次曲线
+function bezier(pts, t){
+  let a = pts.map(p=>[p.x,p.y]);
+  for(let k=a.length-1;k>0;k--)
+    for(let i=0;i<k;i++) a[i]=[a[i][0]*(1-t)+a[i+1][0]*t, a[i][1]*(1-t)+a[i+1][1]*t];
+  return {x:a[0][0], y:a[0][1]};
+}
+// Catmull-Rom：经全部途经点的平滑近似（仅示意 RR 的 splineToLinearHeading）
+function catmull(pts, per){
+  if(pts.length<2) return pts.slice();
+  const P=[pts[0],...pts,pts[pts.length-1]], out=[];
+  for(let i=1;i<P.length-2;i++){
+    const p0=P[i-1],p1=P[i],p2=P[i+1],p3=P[i+2];
+    for(let j=0;j<per;j++){
+      const t=j/per,t2=t*t,t3=t2*t;
+      out.push({
+        x:0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+        y:0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)
+      });
+    }
+  }
+  out.push(pts[pts.length-1]);
+  return out;
+}
+
+// ===== 情况表 =====
+const CASES = [
+  {id:'fixed', name:'① 已到末段起点（≤6 in）→ 固定末段', kind:'fixed', from:NEAR_PARK},
+  {id:'cross', name:'② 起点处触发（跨侧）',                 kind:'lane',  from:START},
+  {id:'same',  name:'③ 第二发射点触发（同侧）',             kind:'lane',  from:SECOND_SHOOT},
+  {id:'first', name:'④ 第一发射点触发（跨侧）',             kind:'lane',  from:FIRST_SHOOT},
+  {id:'mid',   name:'⑤ path3 绕行途中触发',                 kind:'lane',  from:PATH3_MID},
+  {id:'far',   name:'⑥ 远侧角落触发（同侧但反向）',         kind:'lane',  from:FAR_SIDE},
+];
+
+let team='RED', caseId='fixed';
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const cbVia=document.getElementById('cbVia'), cbSpl=document.getElementById('cbSpl'),
+      cbTol=document.getElementById('cbTol'), cbLane=document.getElementById('cbLane');
+
+// ---- 坐标映射 ----
+const R=72, PAD=26, SIZE=760;
+const sc = (SIZE-2*PAD)/(2*R);
+function X(x){ return PAD + (x+R)*sc; }
+function Y(y){ return SIZE - PAD - (y+R)*sc; }
+
+function drawField(){
+  ctx.fillStyle='#12161b'; ctx.fillRect(0,0,SIZE,SIZE);
+  // 栅格
+  ctx.strokeStyle='#1c2229'; ctx.lineWidth=1;
+  for(let v=-72; v<=72; v+=24){
+    ctx.beginPath(); ctx.moveTo(X(v),Y(-72)); ctx.lineTo(X(v),Y(72)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(-72),Y(v)); ctx.lineTo(X(72),Y(v)); ctx.stroke();
+  }
+  // 边框
+  ctx.strokeStyle='#3d444d'; ctx.lineWidth=1.6;
+  ctx.strokeRect(X(-72),Y(72),144*sc,144*sc);
+  // 坐标轴
+  ctx.strokeStyle='#2a3138'; ctx.beginPath();
+  ctx.moveTo(X(-72),Y(0)); ctx.lineTo(X(72),Y(0));
+  ctx.moveTo(X(0),Y(-72)); ctx.lineTo(X(0),Y(72)); ctx.stroke();
+  // Hive（Pedro 矩形换算到 RR）
+  hive('RED HIVE', -19.4, -26.0, 22.0, -23.4, 'rgba(229,83,75,.22)', '#e5534b');
+  hive('BLUE HIVE', -19.4, 21.9, 22.0, 24.5, 'rgba(75,140,229,.22)', '#4b8ce5');
+  // 标签
+  ctx.fillStyle='#6e7681'; ctx.font='11px Consolas,monospace';
+  ctx.fillText('RR 场坐标  x→右  y→上  (±72 in)', PAD, 16);
+}
+function hive(name,x0,y0,x1,y1,fill,stroke){
+  ctx.fillStyle=fill; ctx.strokeStyle=stroke; ctx.lineWidth=1.4;
+  ctx.fillRect(X(x0),Y(y1),(x1-x0)*sc,(y1-y0)*sc);
+  ctx.strokeRect(X(x0),Y(y1),(x1-x0)*sc,(y1-y0)*sc);
+  ctx.fillStyle=stroke; ctx.font='10px Consolas,monospace';
+  ctx.fillText(name, X(x0)+3, Y(y1)-4);
+}
+
+function dot(p,{r=3.4,fill='#e6edf3',stroke=null}={}){
+  ctx.beginPath(); ctx.arc(X(p.x),Y(p.y),r,0,7); ctx.fillStyle=fill; ctx.fill();
+  if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=1.2; ctx.stroke(); }
+}
+function poly(pts,color,width,dash){
+  if(pts.length<2) return;
+  ctx.beginPath(); ctx.moveTo(X(pts[0].x),Y(pts[0].y));
+  for(let i=1;i<pts.length;i++) ctx.lineTo(X(pts[i].x),Y(pts[i].y));
+  ctx.setLineDash(dash||[]); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.stroke();
+  ctx.setLineDash([]);
+}
+function label(p,txt,color,dx,dy){
+  ctx.fillStyle=color; ctx.font='11px Consolas,monospace';
+  ctx.fillText(txt, X(p.x)+(dx||6), Y(p.y)+(dy||-7));
+}
+function arrow(p,h,color,len){
+  len=len||22;
+  const a=Math.atan2(-Math.sin(h), Math.cos(h)); // RR heading: 0=+x
+  const ex=p.x+Math.cos(h)*len/ sc/1, ey=p.y+Math.sin(h)*len/ sc/1;
+  ctx.beginPath(); ctx.moveTo(X(p.x),Y(p.y)); ctx.lineTo(X(ex),Y(ey));
+  ctx.strokeStyle=color; ctx.lineWidth=2.2; ctx.stroke();
+  const ang=Math.atan2(Y(ey)-Y(p.y), X(ex)-X(p.x));
+  ctx.beginPath();
+  ctx.moveTo(X(ex),Y(ey));
+  ctx.lineTo(X(ex)-9*Math.cos(ang-0.4), Y(ey)-9*Math.sin(ang-0.4));
+  ctx.lineTo(X(ex)-9*Math.cos(ang+0.4), Y(ey)-9*Math.sin(ang+0.4));
+  ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+}
+function circ(p,r,color){
+  ctx.beginPath(); ctx.arc(X(p.x),Y(p.y),r*sc,0,7);
+  ctx.setLineDash([4,3]); ctx.strokeStyle=color; ctx.lineWidth=1.2; ctx.stroke(); ctx.setLineDash([]);
+}
+const R2=(v)=>(Math.round(v*100)/100).toFixed(2);
+const D=(deg)=>(deg*180/Math.PI).toFixed(0)+'°';
+
+function buildCase(cs){
+  const c=cfg(team);
+  const from=poseFor(team,cs.from);
+  if(cs.kind==='fixed'){
+    const pts=[c.parkStart, c.cp[0], c.cp[1], c.stop];
+    const curve=[];
+    for(let i=0;i<=90;i++) curve.push(bezier(pts,i/90));
+    let len=0;
+    for(let i=1;i<curve.length;i++) len+=Math.hypot(curve[i].x-curve[i-1].x, curve[i].y-curve[i-1].y);
+    return {mode:'fixed', from, way:[c.parkStart,...c.cp,c.stop], curve, len,
+            fromSide: c.parkStart.x>=0?1:-1, toSide: c.stop.x>=0?1:-1, vias:[]};
+  }
+  const vias=outerLaneVia(team, from, c.stop);
+  const way=[from,...vias,c.stop];
+  let len=0;
+  for(let i=1;i<way.length;i++) len+=Math.hypot(way[i].x-way[i-1].x, way[i].y-way[i-1].y);
+  const dFromStart=Math.hypot(from.x-c.parkStart.x, from.y-c.parkStart.y);
+  return {mode:'lane', from, way, vias, len, curve:catmull(way,22),
+          fromSide: from.x>=0?1:-1, toSide: c.stop.x>=0?1:-1,
+          dFromStart};
+}
+
+function render(){
+  const cs=CASES.find(c=>c.id===caseId);
+  const r=buildCase(cs);
+  const c=cfg(team);
+  drawField();
+
+  if(cbLane.checked){
+    // 外车道（横向）与近 Hive 通道（纵向）参考线
+    const lane=c.lane;
+    poly([{x:-72,y:lane},{x:72,y:lane}], '#7c8798', 1.1, [6,5]);
+    label({x:-70,y:lane}, '外车道 y='+R2(lane), '#7c8798', 2, -5);
+    poly([{x:-APP_X,y:-72},{x:-APP_X,y:72}], '#39424d', 1, [3,4]);
+    poly([{x: APP_X,y:-72},{x: APP_X,y:72}], '#39424d', 1, [3,4]);
+    label({x:-APP_X,y:66}, 'x=−'+R2(APP_X), '#5a646f', 2, 0);
+    label({x: APP_X,y:66},  'x=+'+R2(APP_X), '#5a646f', 2, 0);
+  }
+
+  // 停靠终点与固定末段起点
+  dot(c.stop,{r:5,fill:'#3fb950'}); label(c.stop,'停靠 '+R2(c.stop.x)+','+R2(c.stop.y)+'  h='+D(c.stop.h),'#3fb950',7,-8);
+  arrow(c.stop,c.stop.h,'#3fb950',20);
+  dot(c.parkStart,{r:4,fill:'#d29922'}); label(c.parkStart,'末段起点','#d29922',7,-8);
+  if(cbTol.checked) circ(c.parkStart,TOL,'rgba(210,153,34,.7)');
+
+  // 路径
+  if(r.mode==='fixed'){
+    poly(r.curve,'#3fb950',2.6);
+    r.way.forEach((p,i)=>dot(p,{r:3,fill:i===0?'#d29922':'#3fb950'}));
+    label(r.way[1],'c1','#3fb950',4,-6); label(r.way[2],'c2','#3fb950',4,-6);
+  }else{
+    if(cbSpl.checked) poly(r.curve,'rgba(210,153,34,.55)',2.2);
+    poly(r.way,'#d29922',2.0,[7,5]);
+    r.vias.forEach((p,i)=>{
+      dot(p,{r:4,fill:'#d29922'});
+      label(p,'v'+(i+1)+' ('+R2(p.x)+','+R2(p.y)+')','#d29922',6,12);
+    });
+    label(r.from,'起点 ('+R2(r.from.x)+','+R2(r.from.y)+')','#4b8ce5',7,-8);
+    arrow(r.from,r.from.h,'#4b8ce5',20);
+  }
+  dot(r.from,{r:4.6,fill:'#4b8ce5'});
+
+  // 表格
+  const cross = r.fromSide!==r.toSide;
+  const rows = r.mode==='fixed'
+    ? [['判定','距末段起点 ≤ '+TOL+' in → 走 JSON 固定末段（line[4]/line[5]）'],
+       ['曲线','1 段 3 次贝塞尔（2 控制点），PathEngine 按 4 in 结点渲染'],
+       ['途经点','起点 → c1 → c2 → 停靠点（控制点非必经，曲线为其牵引）'],
+       ['长度','≈ '+R2(r.len)+' in']]
+    : [['判定','距末段起点 '+R2(r.dFromStart)+' in > '+TOL+' in → 外车道自适应'],
+       ['侧别','起点 x 侧 '+r.fromSide+' / 停靠 x 侧 '+r.toSide+(cross?'（跨侧，多 1 个途径点）':'（同侧）')],
+       ['途经点', r.vias.map((p,i)=>'v'+(i+1)+'('+R2(p.x)+','+R2(p.y)+')').join(' → ')],
+       ['渲染','GoToStopPose：splineToLinearHeading 依次过 起点→v…→停靠，切线 = 上一点到本点连线'],
+       ['长度','≈ '+R2(r.len)+' in（折线近似，样条实际略短）']];
+  document.getElementById('tb').innerHTML =
+    '<tr><th style="width:88px">项</th><th>值</th></tr>' +
+    rows.map(x=>'<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>').join('');
+
+  document.getElementById('nt').innerHTML =
+    '外车道常数：<code>APP_X = 24 + '+R2(DIAG)+' + 5.0 = '+R2(APP_X)+'</code>、'+
+    '<code>LANE_Y = 25 + '+R2(DIAG)+' + 5.0 = '+R2(LANE_Y)+'</code>、'+
+    '<code>laneExtraMarginIn = 0</code>。虚线=精确途经点折线；金色曲线为示意样条（RR 实际形状为五次样条，端点切线沿上一点连线方向）。'+
+    ' Θ 盟友禁区脱困：终点换成 <code>nearestSafePose</code>（运行时计算），途经点仍为 <code>outerLaneVia</code>。';
+}
+
+// ---- 按钮 ----
+const cw=document.getElementById('cases');
+CASES.forEach(cs=>{
+  const l=document.createElement('label'); l.className='chk'; l.dataset.id=cs.id;
+  l.innerHTML='<input type="radio" name="case" value="'+cs.id+'"> '+cs.name;
+  l.onclick=()=>{ caseId=cs.id; markCase(); render(); };
+  cw.appendChild(l);
+});
+function markCase(){
+  [...cw.children].forEach(el=>el.classList.toggle('on', el.dataset.id===caseId));
+  [...cw.querySelectorAll('input')].forEach(i=>{ i.checked = i.value===caseId; });
+}
+document.querySelectorAll('input[name=team]').forEach(i=>{
+  i.onchange=()=>{ team=i.value; render(); };
+});
+[cbVia,cbSpl,cbTol,cbLane].forEach(cb=>cb.onchange=render);
+
+markCase();
+render();
+</script>
+</body>
+</html>
