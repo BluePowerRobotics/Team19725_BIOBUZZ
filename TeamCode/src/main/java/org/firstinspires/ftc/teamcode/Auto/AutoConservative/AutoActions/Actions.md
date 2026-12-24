@@ -119,8 +119,8 @@ new GoToShootAreaNearestVerticesAction(TeamColor.RED, HypParams.RedAudienceUp);
 ## 4. GoToEatPointAction
 
 **作用**：取球点为底盘前端（按**放下铲子的最前端 / 铲尖**计）的目标点，红蓝队各有专属坐标
-（`HypParams.EatPoint1/EatPoint2` 红队 `(24,-72)` / `(-72,-24)`；
-`HypParams.EatPoint1Blue/EatPoint2Blue` 蓝队 `(-24,72)` / `(72,24)`，互为原点中心对称）。
+（`HypParams.EatPoint1/EatPoint2` 红队 `(24,-70.56299213)` / `(-70.56299213,-24)`；
+`HypParams.EatPoint1Blue/EatPoint2Blue` 蓝队 `(-24,70.56299213)` / `(70.56299213,24)`，互为原点中心对称）。
 构造时：
 1. 用 `ChassisGeometry.centerPoseFromShovelFrontTarget` 由取球点反推底盘中心位姿
    ——铲尖恰好落在取球点，且车头面朝取球点（中心到铲尖距离 =
@@ -658,7 +658,7 @@ STOP
 「非我方联盟半区」= 对方的半区（红队为 `y > 0`，蓝队为 `y < 0`）。
 各 OpMode 把它作为遥测项 `In Forbidden Half` 上报，**不在规划层做绕行**。
 
-> 按此约定，红队两个吃球点 `(24,-72)`、`(-72,-24)`、两个发射区域（`y ∈ [-30,-3]`）、
+> 按此约定，红队两个吃球点 `(24,-70.56299213)`、`(-70.56299213,-24)`、两个发射区域（`y ∈ [-30,-3]`）、
 > Hive 正下方矩形（`y ∈ [-25,-1]`）与 `HiveRoutePlanner` 的全部车道
 > （内侧 `y ≈ -11.4`、外侧 `y ≈ -41.4`）均落在 `y < 0`，属于红队本方半区，与「不走非我方联盟半区」一致；
 > 蓝队为中心对称（`y > 0`），同样一致。
