@@ -189,7 +189,7 @@ routeTargetAreaIndex 也正确传入 HiveRouteAction 构造。
 | `startPoseRedMirrorY/BlueMirrorY` | `(41.3, -55, π)` | `(41.3, 55, π)` | y 轴镜像起始位姿（`x↦-x`, y 不变, `heading↦π-heading`） |
 | `StopPoseRed/Blue` | `(0, -24, π)` | `(0, 24, π)` | 固定停靠位姿 |
 | `RedAudienceUp` / `BlueAudienceUp` | `(17.7, -12.75, 0)` | `(17.7, 12.75, 0)` | 固定预瞄准球门（规定路线不动态切换） |
-| `EatPoint1` / `EatPoint2` | `(24, -70.56299213)` / `(-70.56299213, -24)` | 同左（两队共用） | 取球点 1 / 2（`Vector2D`） |
+| `EatPoint1` / `EatPoint2` | `(24, -69.12598425)` / `(-69.12598425, -24)` | 同左（两队共用） | 取球点 1 / 2（`Vector2D`） |
 | `ShootFirstAreaRed/Blue` | 凸多边形 | 凸多边形 | 第一发射区域（`ConvexPolygon`） |
 | `ShootSecondAreaRed/Blue` | 凸多边形 | 凸多边形 | 第二发射区域（`ConvexPolygon`） |
 | `GroundSweepStartRed/Blue` | `(36, -48, π)` | `(-36, 48, 0)` | 地面吸球起点 |

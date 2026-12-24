@@ -24,7 +24,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 所有底盘动作的末速度保持 Road Runner 默认的 0。标定结果仅作为将来优化
  * 取球段轨迹 profile 的参考值（例如给自动取球段设置一个保持速度下限）。
  *
- * <p><b>流程</b>（以红队 EatPoint1 = (24, -70.56299213) 为例）：
+ * <p><b>流程</b>（以红队 EatPoint1 = (24, -69.12598425) 为例）：
  * <ol>
  *   <li>先开到取球点 approachDistIn（默认 30 in）外，车头朝向取球点方向</li>
  *   <li>放下铲子，等 shovelWaitMs（默认 800 ms）让伺服到位</li>

@@ -24,10 +24,10 @@ import java.util.List;
  *       </pre>
  *       「弦切线」= 该点前后两邻点连线的方向。这样切线永远顺着路径走，
  *       不会像「把航向当切线」那样在反向行驶 / 侧移段被强制掉头。</li>
- *   <li>{@link Mode#SAMPLED_4IN} —— <b>4 in 弧长采样折线</b>，按 {@code Auto/PedroPaths.md}：
- *       「采样点法（折线）与 Pedro 的贝塞尔 + 线性航向插值语义最接近」。<br>
+ *   <li>{@link Mode#SAMPLED_4IN} —— <b>4 in 弧长采样 + 样条结点</b>，按 {@code Auto/PedroPaths.md}：
  *       曲线按 Pedro 定义求值：{@code controlPoints 数量 + 1 = 曲线次数}
- *       （0 个 = 直线、1 个 = 二次、2 个 = 三次…），点序 {@code [起点, 控制点…, 终点]}。</li>
+ *       （0 个 = 直线、1 个 = 二次、2 个 = 三次…），点序 {@code [起点, 控制点…, 终点]}；
+ *       结点之间用五次样条连接，<b>整条路线是同一条轨迹，中途不停顿</b>（见 {@link #appendHeadered}）。</li>
  * </ol>
  *
  * <p>正式版默认 {@link Mode#SAMPLED_4IN}；该类带 {@code @Config}，可在 FtcDashboard 上切换
@@ -47,7 +47,7 @@ public final class PathEngine {
     public enum Mode {
         /** 区分 heading 类型的三套 splineTo（航向语义贴合 JSON；几何为近似，见 {@link Mode#PEDRO_SPLINE}）。 */
         SPLINE_HEADING_TYPED,
-        /** 按 4 in 弧长采样成 strafeToLinearHeading 折线（正式版默认）。 */
+        /** 按 4 in 弧长采样，用样条结点连接（正式版默认）。 */
         SAMPLED_4IN,
         /**
          * 用 Road Runner 五次样条<b>复刻 Pedro 贝塞尔几何</b>：
@@ -69,7 +69,7 @@ public final class PathEngine {
     /**
      * 渲染方式开关（FtcDashboard 可实时修改）：
      * <ul>
-     *   <li>{@code false}（正式版默认）→ {@link Mode#SAMPLED_4IN} 4 in 采样折线</li>
+     *   <li>{@code false}（正式版默认）→ {@link Mode#SAMPLED_4IN} 4 in 采样样条结点</li>
      *   <li>{@code true} → {@link Mode#SPLINE_HEADING_TYPED} 区分 heading 类型的 splineTo</li>
      * </ul>
      */
@@ -388,7 +388,23 @@ public final class PathEngine {
         return b;
     }
 
-    /** 按 heading 类型追加一个样条点（切线、航向均已给定）。 */
+    /**
+     * 按 heading 类型追加一个样条点（切线、航向均已给定）。
+     *
+     * <p><b>为什么 LINEAR 必须用 {@code splineToSplineHeading}</b>：Road Runner 只有在
+     * <b>位置 C¹ 且航向 C² 连续</b>时才会把整条路放进<b>同一条轨迹</b>；一旦某结点不连续，
+     * 它会在这里<b>断成一条新轨迹</b>，而每条轨迹的首尾速度都等于 {@code beginEndVel}（这里为 0），
+     * 于是机器人会在该结点<b>完全停住再重新加速</b>。
+     * <ul>
+     *   <li>{@code splineToLinearHeading}：段内航向是「线性插值」，角速度 = Δθ/Δs。相邻结点
+     *       Δθ/Δs 一般不等 → 航向一阶导不连续 → <b>每个 4 in 结点都断一次</b>（实测 23 个结点
+     *       断成 18 条轨迹，总时长 11.0 s，而连续时只需 4.1 s），实机表现就是「走走停停」。</li>
+     *   <li>{@code splineToSplineHeading}：航向用五次样条插值，结点处<b>航向值、角速度、角加速度
+     *       都连续</b>，全程只有 1 条轨迹，结点处不停顿。</li>
+     * </ul>
+     * {@code splineTo}（航向=切线）与 {@code splineToConstantHeading}（航向恒定）本身连续，
+     * 保持原写法。
+     */
     private static TrajectoryActionBuilder appendHeadered(TrajectoryActionBuilder b, Seg seg,
                                                           Vector2d pos, double tangent,
                                                           double heading) {
@@ -396,13 +412,14 @@ public final class PathEngine {
             case CONSTANT:
                 return b.splineToConstantHeading(pos, tangent);
             case TANGENTIAL:
-                // reverse 段车体背对行进方向：splineTo 会把航向强制成切线，故改用显式航向
+                // 航向随切线变化 → 必须用样条航向，否则每个结点都会断轨迹；
+                // reverse 段车体背对行进方向，航向取切线 + 180°
                 return seg.reverse
-                        ? b.splineToLinearHeading(new Pose2d(pos, tangent + Math.PI), tangent)
+                        ? b.splineToSplineHeading(new Pose2d(pos, tangent + Math.PI), tangent)
                         : b.splineTo(pos, tangent);
             case LINEAR:
             default:
-                return b.splineToLinearHeading(new Pose2d(pos, heading), tangent);
+                return b.splineToSplineHeading(new Pose2d(pos, heading), tangent);
         }
     }
 
@@ -413,26 +430,35 @@ public final class PathEngine {
     /**
      * 4 in 采样模式。
      *
-     * <p><b>无控制点的直线段</b>仍用 {@code strafeToLinearHeading}（一条直线，最精确、最省段数）。
+     * <p><b>所有段统一用样条结点连接</b>（曲线段 4 in 一个结点，直线段只有终点一个结点），
+     * 结点切线取贝塞尔导数 / 弦方向，航向类型交给 {@link #appendHeadered}。
      *
-     * <p><b>有控制点的曲线段</b>改为把 4 in 采样点当作{@code splineTo} 系列的<b>结点</b>
-     * （切线取贝塞尔导数），而不是用 {@code strafeToLinearHeading} 连成折线。
-     * 折线在曲线的每个 4 in 拐点处都有切线突变，实机表现为「走走停停」；
-     * 改用样条连接后结点仍严格落在 4 in 采样位置上（保真度不变），但结点之间是 C² 连续的五次样条，
-     * 拐点消失，运动连续。
+     * <p>直线段<b>仍然几何精确笔直</b>：起点、终点、两端切线共线时，五次样条退化为直线。
+     * 之前直线段用 {@code strafeToLinearHeading}，它内部会调用 {@code setTangent} 把切线
+     * <b>重置</b>成弦方向；只要上一段末切线与之不同，Road Runner 就会在这里<b>断成新轨迹</b>
+     * （首尾速度 0）→ 停车。改用样条后，段与段之间位置 C¹、航向 C² 连续，
+     * <b>整条路线只有 1 条轨迹，中途不再停顿</b>。
+     *
+     * <p>整条链的<b>首段是直线</b>时，先 {@code setTangent(弦方向)} 把起始切线对齐
+     * （此时还没有任何段，不会产生额外轨迹），保证第一段也是精确直线。
      */
     private static TrajectoryActionBuilder sampled(TrajectoryActionBuilder b, Pose2d start,
                                                    List<Seg> segs) {
         Pose2d cursor = start;
+        boolean firstSeg = true;
         for (Seg seg : segs) {
             List<Vector2d> pts = points(cursor, seg);
             if (isZeroLength(pts)) {
                 b = turnInPlace(b, cursor, seg.end);
             } else if (seg.controls.isEmpty()) {
+                double chord = chordTangent(pts, 1);
                 double heading = headingAt(seg, cursor, 1.0, 1.0, pts);
+                if (firstSeg) {
+                    b = b.setTangent(chord);
+                }
                 if (!(isSameSpot(seg.end.position, cursor.position)
                         && isSameAngle(heading, cursor.heading.toDouble()))) {
-                    b = b.strafeToLinearHeading(seg.end.position, heading);
+                    b = appendHeadered(b, seg, seg.end.position, chord, heading);
                 }
             } else {
                 b = splineKnots(b, seg, cursor, pts, SAMPLE_STEP_IN);
@@ -444,6 +470,7 @@ public final class PathEngine {
                 b = b.waitSeconds(seg.waitAfterSec);
             }
             cursor = seg.end;
+            firstSeg = false;
         }
         return b;
     }

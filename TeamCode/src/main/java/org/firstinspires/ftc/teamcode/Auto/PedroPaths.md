@@ -108,7 +108,7 @@ PathEngine.Seg.linearFrom(deg, end, ...)      // 显式起始航向（「段内�
 
 | 模式 | 开关（`@Config`，Dashboard 可实时改） | 必经点来源 | 切线来源 |
 |---|---|---|---|
-| `SAMPLED_4IN`（**正式版默认**） | 两个开关都 `false` | 贝塞尔上 4 in 弧长采样点 | 该点贝塞尔一阶导数（**曲线段**）；直线段无控制点、直接 `strafeToLinearHeading` |
+| `SAMPLED_4IN`（**正式版默认**） | 两个开关都 `false` | 贝塞尔上 4 in 弧长采样点；直线段只有终点 1 个结点 | 该点贝塞尔一阶导数（曲线段）；弦方向（直线段） |
 | `SPLINE_HEADING_TYPED` | `USE_TYPED_SPLINE = true` | 贝塞尔**控制点**（必经） | 弦方向 |
 | `PEDRO_SPLINE` | `USE_PEDRO_SPLINE = true`（优先级最高） | 贝塞尔上 10 in 弧长采样点 | 该点贝塞尔一阶导数 |
 
@@ -121,9 +121,18 @@ public static double  START_SNAP_TOLERANCE_IN = 1.0;
 ```
 
 - `SAMPLED_4IN`：结点间距 4 in，相对原贝塞尔弓高 < 0.1 in，与 Path 可视化 1:1；
-  **曲线段的这些 4 in 结点用 `splineTo` 系列连接**（不是折线）。早期用 `strafeToLinearHeading`
-  连成折线时，曲线的每个 4 in 拐点都有切线突变，实机表现为「走走停停」，故已改为样条连接；
-  直线段（`controlPoints` 为空）仍走 `strafeToLinearHeading`，行为不变。
+  **所有段（含直线段）都用 `splineTo` 系列连接**，不再用 `strafeToLinearHeading`。
+  直线段走样条时端点与切线共线，几何仍是精确直线。
+- **为什么不能用 `splineToLinearHeading` / `strafeToLinearHeading` 逐结点连接**：
+  Road Runner 只在「位置 C¹ + 航向 C² 连续」时把整条路放进**同一条轨迹**；航向一阶导一断，
+  它就在该结点**断成一条新轨迹**，而每条轨迹首尾速度都等于 `beginEndVel`（这里 0），
+  于是机器人在该结点**完全停住再重新加速**——这就是实机「走走停停」的根因。
+  实测 23 个 4 in 结点：`splineToLinearHeading` → **18 条轨迹 / 11.0 s**；
+  `splineToSplineHeading` → **1 条轨迹 / 4.1 s**。因此：
+  - `linear` 段 → `splineToSplineHeading`（航向值仍按弧长进度线性插值，结点处航向 C² 连续）；
+  - `tangential` 段 → `splineTo`（航向=切线）；`reverse` 段 → `splineToSplineHeading`（切线+180°）；
+  - `constant` 段 → `splineToConstantHeading`。
+- 链首段是直线时先 `setTangent(弦方向)` 对齐起始切线（此时无段存在，不产生额外轨迹），保证首段精确笔直。
 - `PEDRO_SPLINE`：10 in 样条弓高约 0.05 in，且段间 C² 连续，速度最平滑；
 - `SPLINE_HEADING_TYPED`：**几何是近似**（Pedro 控制点是引力点、曲线不经过它，而 `splineTo` 强制经过），
   仅用于对比航向语义，不建议作为正式版。
@@ -627,8 +636,9 @@ Action act = build(drive, B_BACK_FLOWER, B12);
    若要按 Pedro 的动力学复刻，在每个 `strafeToLinearHeading(pos, heading, velOverride, accelOverride)` 传入自定义
    `MinVelConstraint(WheelVelConstraint(75), AngularVelConstraint(π))` / `ProfileAccelConstraint(-30, 30)`；
    或直接沿用 RR 的 60/60（本表代码默认沿用 RR 默认 profile，即 60/60）。
-2. **直线段与航向**：R01、R05 是纯直线；其余曲线段都按 4 in 采样成 `strafeToLinearHeading` 链。
-   当前实现即 `PathEngine` 的 `SAMPLED_4IN` 模式（正式版默认）。
+2. **直线段与航向**：R01、R05 是纯直线；其余曲线段按 4 in 采样成样条结点。
+   当前实现即 `PathEngine` 的 `SAMPLED_4IN` 模式（正式版默认，见 4.0.2「为什么不能用
+   `splineToLinearHeading` 逐结点连接」——那会让 Road Runner 在每个结点断成新轨迹从而停车）。
    若要用 RR 样条：`USE_PEDRO_SPLINE = true`（贝塞尔采样点 + 贝塞尔导数切线，几何最贴合），
    或 `USE_TYPED_SPLINE = true`（控制点当必经点，几何为近似、仅对比用）。
 3. **反演路径**：R04/R05/R06/R08/R09/R12 是原 line 的逆向（点序倒置）。起终点航向已核对一致，
