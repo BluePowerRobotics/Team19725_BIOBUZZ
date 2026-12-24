@@ -84,6 +84,28 @@ public final class PathEngine {
      */
     public static boolean USE_PEDRO_SPLINE = false;
 
+    // ===== 段间「上一段已完成再开始下一段」开关 =====
+
+    /**
+     * 段间停稳开关。<b>默认 false = 与改动前完全一致</b>：段与段之间由 Road Runner 连续执行，
+     * 只在 JSON 的 {@code waitAfterMs} 处停顿。
+     *
+     * <p>设为 {@code true} 后，每条路径中<b>段末速度为 0</b> 的段，其末尾插入一个 {@link SettleAction}
+     * （经 {@code stopAndAdd}）：先结束当前轨迹，再实测底盘位姿变化率，确认已经停稳才进入下一段。
+     * <b>段末速度非 0</b> 的段（{@link Seg#endVel(double)}）与下一段连续衔接，直接跳过该确认。
+     * 三种渲染模式（采样折线 / 分类型样条 / Pedro 复刻样条）行为一致。
+     */
+    public static boolean WAIT_SEGMENT_SETTLED = false;
+
+    /** 判停稳的线速度上限 (in/s)：位姿位移 ÷ 帧间隔。 */
+    public static double SETTLE_MAX_LINEAR_VEL = 2.0;
+    /** 判停稳的角速度上限 (rad/s)。 */
+    public static double SETTLE_MAX_ANGULAR_VEL = 0.15;
+    /** 需连续低于上述阈值的时长 (s)，用于滤掉单帧噪声。 */
+    public static double SETTLE_STILL_SEC = 0.10;
+    /** 兜底超时 (s)：到时间即使未停稳也放行，避免定位异常导致整段卡死。 */
+    public static double SETTLE_TIMEOUT_SEC = 1.5;
+
     /** 当前生效的渲染方式。 */
     public static Mode mode() {
         if (USE_PEDRO_SPLINE) {
@@ -127,20 +149,38 @@ public final class PathEngine {
         public final double waitAfterSec;
         /** JSON 的 heading.reverse：车体沿路径<b>反向</b>行驶（航向 = 切线 + 180°），仅 TANGENTIAL 有意义 */
         public final boolean reverse;
+        /**
+         * 段末速度 (in/s)，默认 {@code 0}。
+         *
+         * <p>为 {@code 0} 表示该段走完会停下，此时才受 {@link #WAIT_SEGMENT_SETTLED} 的停稳确认约束；
+         * <b>非 0</b> 表示该段与下一段连续衔接、直接接下一段，<b>不受该开关影响</b>。
+         */
+        public final double endVel;
 
         private Seg(HeadingType type, Pose2d end, double startHeadingDeg, List<Vector2d> controls,
                     double waitAfterSec, boolean reverse) {
+            this(type, end, startHeadingDeg, controls, waitAfterSec, reverse, 0.0);
+        }
+
+        private Seg(HeadingType type, Pose2d end, double startHeadingDeg, List<Vector2d> controls,
+                    double waitAfterSec, boolean reverse, double endVel) {
             this.type = type;
             this.end = end;
             this.startHeadingDeg = startHeadingDeg;
             this.controls = controls;
             this.waitAfterSec = waitAfterSec;
             this.reverse = reverse;
+            this.endVel = endVel;
+        }
+
+        /** 返回「段末速度为 {@code vel} (in/s)」的副本；非 0 时跳过段间停稳确认。 */
+        public Seg endVel(double vel) {
+            return new Seg(type, end, startHeadingDeg, controls, waitAfterSec, reverse, vel);
         }
 
         /** 返回「本段结束后停顿 {@code sec} 秒」的副本。 */
         public Seg waitAfter(double sec) {
-            return new Seg(type, end, startHeadingDeg, controls, sec, reverse);
+            return new Seg(type, end, startHeadingDeg, controls, sec, reverse, endVel);
         }
 
         /**
@@ -150,7 +190,7 @@ public final class PathEngine {
          * 不受 reverse 影响。
          */
         public Seg reverse() {
-            return new Seg(type, end, startHeadingDeg, controls, waitAfterSec, true);
+            return new Seg(type, end, startHeadingDeg, controls, waitAfterSec, true, endVel);
         }
 
         /** tangential：航向跟随路径切线。 */
@@ -242,7 +282,7 @@ public final class PathEngine {
                     new Vector2d(-s.end.position.x, -s.end.position.y),
                     s.end.heading.toDouble() + Math.PI);
             double startDeg = Double.isNaN(s.startHeadingDeg) ? Double.NaN : s.startHeadingDeg + 180.0;
-            out.add(new Seg(s.type, end, startDeg, controls, s.waitAfterSec, s.reverse));
+            out.add(new Seg(s.type, end, startDeg, controls, s.waitAfterSec, s.reverse, s.endVel));
         }
         return out;
     }
@@ -280,6 +320,9 @@ public final class PathEngine {
                     b = appendHeadered(b, seg, seg.end.position, endTangent, endHeading);
                 }
             }
+            if (WAIT_SEGMENT_SETTLED && seg.endVel <= 0.0 && !isZeroLength(pts)) {
+                b = b.stopAndAdd(new SettleAction());
+            }
             if (seg.waitAfterSec > 0) {
                 b = b.waitSeconds(seg.waitAfterSec);
             }
@@ -308,23 +351,39 @@ public final class PathEngine {
             if (isZeroLength(pts)) {
                 b = turnInPlace(b, cursor, seg.end);
             } else {
-                Vector2d lastPos = cursor.position;
-                double lastHeading = cursor.heading.toDouble();
-                for (double[] sm : sampleByArcLength(pts, SPLINE_STEP_IN)) {
-                    Vector2d p = new Vector2d(sm[0], sm[1]);
-                    double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
-                    if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
-                        continue;
-                    }
-                    b = appendHeadered(b, seg, p, bezierTangent(pts, sm[2]), heading);
-                    lastPos = p;
-                    lastHeading = heading;
-                }
+                b = splineKnots(b, seg, cursor, pts, SPLINE_STEP_IN);
+            }
+            if (WAIT_SEGMENT_SETTLED && seg.endVel <= 0.0 && !isZeroLength(pts)) {
+                b = b.stopAndAdd(new SettleAction());
             }
             if (seg.waitAfterSec > 0) {
                 b = b.waitSeconds(seg.waitAfterSec);
             }
             cursor = seg.end;
+        }
+        return b;
+    }
+
+    /**
+     * 沿 {@code pts} 等弧长每 {@code step} 取一个点作为样条<b>结点</b>，切线取贝塞尔一阶导数。
+     *
+     * <p>结点落在原曲线上、切线与原曲线同向，因此生成的样条几乎与贝塞尔重合，
+     * 且相邻结点之间由五次样条平滑连接，<b>不会出现折线拐点</b>。
+     */
+    private static TrajectoryActionBuilder splineKnots(TrajectoryActionBuilder b, Seg seg,
+                                                       Pose2d cursor, List<Vector2d> pts,
+                                                       double step) {
+        Vector2d lastPos = cursor.position;
+        double lastHeading = cursor.heading.toDouble();
+        for (double[] sm : sampleByArcLength(pts, step)) {
+            Vector2d p = new Vector2d(sm[0], sm[1]);
+            double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
+            if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
+                continue;
+            }
+            b = appendHeadered(b, seg, p, bezierTangent(pts, sm[2]), heading);
+            lastPos = p;
+            lastHeading = heading;
         }
         return b;
     }
@@ -351,6 +410,17 @@ public final class PathEngine {
     // 实现二：4 in 弧长采样折线
     // =====================================================================
 
+    /**
+     * 4 in 采样模式。
+     *
+     * <p><b>无控制点的直线段</b>仍用 {@code strafeToLinearHeading}（一条直线，最精确、最省段数）。
+     *
+     * <p><b>有控制点的曲线段</b>改为把 4 in 采样点当作{@code splineTo} 系列的<b>结点</b>
+     * （切线取贝塞尔导数），而不是用 {@code strafeToLinearHeading} 连成折线。
+     * 折线在曲线的每个 4 in 拐点处都有切线突变，实机表现为「走走停停」；
+     * 改用样条连接后结点仍严格落在 4 in 采样位置上（保真度不变），但结点之间是 C² 连续的五次样条，
+     * 拐点消失，运动连续。
+     */
     private static TrajectoryActionBuilder sampled(TrajectoryActionBuilder b, Pose2d start,
                                                    List<Seg> segs) {
         Pose2d cursor = start;
@@ -358,19 +428,17 @@ public final class PathEngine {
             List<Vector2d> pts = points(cursor, seg);
             if (isZeroLength(pts)) {
                 b = turnInPlace(b, cursor, seg.end);
-            } else {
-                Vector2d lastPos = cursor.position;
-                double lastHeading = cursor.heading.toDouble();
-                for (double[] sm : sampleByArcLength(pts, SAMPLE_STEP_IN)) {
-                    Vector2d p = new Vector2d(sm[0], sm[1]);
-                    double heading = headingAt(seg, cursor, sm[2], sm[3], pts);
-                    if (isSameSpot(p, lastPos) && isSameAngle(heading, lastHeading)) {
-                        continue;
-                    }
-                    b = b.strafeToLinearHeading(p, heading);
-                    lastPos = p;
-                    lastHeading = heading;
+            } else if (seg.controls.isEmpty()) {
+                double heading = headingAt(seg, cursor, 1.0, 1.0, pts);
+                if (!(isSameSpot(seg.end.position, cursor.position)
+                        && isSameAngle(heading, cursor.heading.toDouble()))) {
+                    b = b.strafeToLinearHeading(seg.end.position, heading);
                 }
+            } else {
+                b = splineKnots(b, seg, cursor, pts, SAMPLE_STEP_IN);
+            }
+            if (WAIT_SEGMENT_SETTLED && seg.endVel <= 0.0 && !isZeroLength(pts)) {
+                b = b.stopAndAdd(new SettleAction());
             }
             if (seg.waitAfterSec > 0) {
                 b = b.waitSeconds(seg.waitAfterSec);

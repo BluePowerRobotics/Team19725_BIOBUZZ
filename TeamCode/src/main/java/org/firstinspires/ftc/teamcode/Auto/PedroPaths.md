@@ -108,19 +108,22 @@ PathEngine.Seg.linearFrom(deg, end, ...)      // 显式起始航向（「段内�
 
 | 模式 | 开关（`@Config`，Dashboard 可实时改） | 必经点来源 | 切线来源 |
 |---|---|---|---|
-| `SAMPLED_4IN`（**正式版默认**） | 两个开关都 `false` | 贝塞尔上 4 in 弧长采样点 | 不需要（相邻点直线） |
+| `SAMPLED_4IN`（**正式版默认**） | 两个开关都 `false` | 贝塞尔上 4 in 弧长采样点 | 该点贝塞尔一阶导数（**曲线段**）；直线段无控制点、直接 `strafeToLinearHeading` |
 | `SPLINE_HEADING_TYPED` | `USE_TYPED_SPLINE = true` | 贝塞尔**控制点**（必经） | 弦方向 |
 | `PEDRO_SPLINE` | `USE_PEDRO_SPLINE = true`（优先级最高） | 贝塞尔上 10 in 弧长采样点 | 该点贝塞尔一阶导数 |
 
 ```java
 public static boolean USE_TYPED_SPLINE = false;
 public static boolean USE_PEDRO_SPLINE = false;
-public static double  SAMPLE_STEP_IN = 4.0;    // 采样折线步长
-public static double  SPLINE_STEP_IN = 10.0;   // Pedro 复刻样条步长
+public static double  SAMPLE_STEP_IN = 4.0;    // 4 in 模式：曲线段样条结点间距
+public static double  SPLINE_STEP_IN = 10.0;   // Pedro 复刻样条结点间距
 public static double  START_SNAP_TOLERANCE_IN = 1.0;
 ```
 
-- `SAMPLED_4IN`：4 in 折线相对原贝塞尔弓高 < 0.1 in，与 Path 可视化 1:1；
+- `SAMPLED_4IN`：结点间距 4 in，相对原贝塞尔弓高 < 0.1 in，与 Path 可视化 1:1；
+  **曲线段的这些 4 in 结点用 `splineTo` 系列连接**（不是折线）。早期用 `strafeToLinearHeading`
+  连成折线时，曲线的每个 4 in 拐点都有切线突变，实机表现为「走走停停」，故已改为样条连接；
+  直线段（`controlPoints` 为空）仍走 `strafeToLinearHeading`，行为不变。
 - `PEDRO_SPLINE`：10 in 样条弓高约 0.05 in，且段间 C² 连续，速度最平滑；
 - `SPLINE_HEADING_TYPED`：**几何是近似**（Pedro 控制点是引力点、曲线不经过它，而 `splineTo` 强制经过），
   仅用于对比航向语义，不建议作为正式版。
@@ -144,6 +147,14 @@ public static double  START_SNAP_TOLERANCE_IN = 1.0;
   避免定位噪声把整条路径平移；
 - **蓝方**：`PathEngine.mirror(segs)` 做中心对称 `(x,y)→(−x,−y)`、`heading→+180°`，
   红方段写一份即可，杜绝手抄误差。
+- **段间停稳开关**：`PathEngine.WAIT_SEGMENT_SETTLED`（**默认 `false` = 段间连续执行，与旧版一致**）。
+  打开后在**段末速度为 0** 的段末尾 `stopAndAdd(new SettleAction())`，实测位姿变化率确认停稳再进下一段；
+  **段末速度非 0** 的段用 `Seg#endVel(v)` 声明，与下一段连续衔接、**不受该开关影响**。
+  阈值 `SETTLE_MAX_LINEAR_VEL = 2.0 in/s`、`SETTLE_MAX_ANGULAR_VEL = 0.15 rad/s`、
+  连续 `SETTLE_STILL_SEC = 0.10 s` 判定成立，`SETTLE_TIMEOUT_SEC = 1.5 s` 超时兜底放行。
+  三种渲染模式均生效，且与 OpMode 层的 `actionRunner.isBusy()` 判定互不冲突
+  （前者管「一条路径内部的段」，后者管「状态机派发的下一条路径」）。
+  `endVel` 会被 `waitAfter()` / `reverse()` / `mirror()` 原样保留，蓝方镜像不会丢失该标记。
 
 ### 4.1 位姿常量
 
