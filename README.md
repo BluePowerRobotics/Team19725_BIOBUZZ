@@ -32,8 +32,8 @@ FTC BIOBUZZ, team code for 19725, BluePowerRobotics
 | `Auto/AutoTest`、`Auto/AutoPathTest` | 底盘测试与路径类型测试（非比赛） |
 | `Auto/AutoEditor` | 自动程序图形化编辑器（离线工具） |
 
-`PathEngine` 支持三种渲染模式（4 in 采样折线 / 分 heading 类型样条 / Pedro 贝塞尔复刻样条），
-蓝方路径统一由 `mirror()` 中心对称生成。
+`PathEngine` 把 JSON 每条 line 的 `route × headingMode` **1:1 直译**成 Road Runner 原语
+（`splineTo*` / `strafeTo*`），不做贝塞尔复刻或采样插点；蓝方路径统一由 `mirror()` 中心对称生成。
 
 **工具要素**
 
@@ -45,7 +45,7 @@ FTC BIOBUZZ, team code for 19725, BluePowerRobotics
 | 文档 | 内容 |
 |---|---|
 | [Auto/README.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/README.md) | **自动阶段总览**：目录结构、139 个 OpMode 清单、路径系统、全局开关与行为约定 |
-| [Auto/PedroPaths.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/PedroPaths.md) | Pedro 坐标换算、24 条路径基准表、`PathEngine` 三种模式、与 Pedro 的具体差异 |
+| [Auto/PedroPaths.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/PedroPaths.md) | Pedro 坐标换算、历史采样点基准表、`route × headingMode → RR 调用` 映射表、与 Pedro 的具体差异 |
 | [Auto/AutoRoutine/Actions.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/AutoRoutine/Actions.md) | 固定路线 7/10 状态机、点位表、AutoAllPath 路径版说明 |
 | [Auto/AutoFullFeatured/AutoActions/Actions.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/AutoFullFeatured/AutoActions/Actions.md) | 全功能版 Action 清单、状态机、改道与抬铲 |
 | [Auto/AutoConservative/AutoActions/Actions.md](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/AutoConservative/AutoActions/Actions.md) | 保守版实现与差异 |

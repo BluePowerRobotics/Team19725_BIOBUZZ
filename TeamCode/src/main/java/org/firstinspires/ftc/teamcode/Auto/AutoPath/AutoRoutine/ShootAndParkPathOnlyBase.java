@@ -7,7 +7,6 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
@@ -63,19 +62,15 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        // 本组 PathOnly 固定跑 4 in 采样折线正式版（两个对比开关都清零，避免 Dashboard 残留）
-        PathEngine.USE_TYPED_SPLINE = false;
-        PathEngine.USE_PEDRO_SPLINE = false;
-
+        // 本组 PathOnly 直接跑 JSON line → Road Runner 原语（PathEngine 直译，无对比开关）
         ActionRunner actionRunner = new ActionRunner();
         Chassis chassis = new Chassis(hardwareMap, teamColor(), actionRunner, telemetry,
                 startPose(), false, true);
         MecanumDrive drive = RobotPosition.getInstance().getDrive();
 
-        telemetry.addData("Status", "Initialized (PathOnly, 4in sampled)");
+        telemetry.addData("Status", "Initialized (PathOnly, JSON → RR 直译)");
         telemetry.addData("Team", teamColor());
         telemetry.addData("Route", routeName());
-        telemetry.addData("Renderer", PathEngine.mode());
         telemetry.update();
 
         AutoStartOptions.reset();

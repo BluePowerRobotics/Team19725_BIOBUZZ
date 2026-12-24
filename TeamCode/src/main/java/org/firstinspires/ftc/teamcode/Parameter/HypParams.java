@@ -146,9 +146,9 @@ public class HypParams {
      * 中心到铲尖的距离 = {@link #chassisHalfLengthIn} + 本值。其余动作（停靠、发射区域、
      * 外接矩形等）仍按 {@link #chassisHalfLengthIn} 计算，不受本值影响。
      *
-     * <p>实机测量（2026-12 标定）：铲尖超出 109 mm ≈ 4.29 in。
+     * <p>实机测量（2026-12 复标）：铲尖超出 114.85 mm ≈ 4.52 in（取值略大于实测，差 < 1 in）。
      */
-    public static double shovelDownExtraIn = 4.29133858;
+    public static double shovelDownExtraIn = 4.5216536;
 
     /**
      * 铲子放下时，底盘中心到铲尖的距离（英寸）。

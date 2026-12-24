@@ -59,8 +59,9 @@ public class SweepMoveAction implements Action {
             MecanumDrive drive = robotPosition.getDrive();
             // 固定直线扫球：本段沿同一侧边界，明确不设绕行途经点（RoutineRoutes.directVia）
             List<Pose2d> waypoints = RoutineRoutes.directVia();
+            // beginEndVel = 0：到达扫球终点（取球点）末速度为 0，限速仍由 PARAMS.maxWheelVel 约束
             TrajectoryActionBuilder builder =
-                    drive.actionBuilder(start, MecanumDrive.PARAMS.maxWheelVel);
+                    drive.actionBuilder(start, 0.0);
             for (Pose2d wp : waypoints) {
                 builder = builder.strafeToLinearHeading(wp.position, wp.heading.toDouble());
             }

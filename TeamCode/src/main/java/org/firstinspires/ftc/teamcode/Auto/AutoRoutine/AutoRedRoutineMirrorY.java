@@ -162,7 +162,6 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            sweeper.raiseShovelIfNotUp();
                             actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                         }
@@ -184,7 +183,6 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
                         break;
 
                     case AIM:
-                        sweeper.raiseShovelIfNotUp();  // 到达发射位置后升起铲子（已升起则不改变）
                         actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
                         if (round == 1) {
                             round = 2;
@@ -216,7 +214,6 @@ public class AutoRedRoutineMirrorY extends LinearOpMode {
                         break;
 
                     case PARKING:
-                        sweeper.raiseShovelIfNotUp();  // 两次循环结束后升起铲子（已升起则不改变）
                         // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
                         turretBig.updateStow();
                         turretSmall.updateStow();

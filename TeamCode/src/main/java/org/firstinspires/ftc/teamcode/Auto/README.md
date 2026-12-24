@@ -15,7 +15,7 @@
 Auto/
 ├── AutoAllPath/                 由 Pedro .pp.json 导出的固定路径数据与路径版程序
 │   ├── AutoRoutine/
-│   │   ├── PathBuild/           PathEngine：段声明 → Action（三种渲染模式）
+│   │   ├── PathBuild/           PathEngine：段声明 → Action（JSON line 1:1 直译 RR）
 │   │   ├── Routine/
 │   │   │   ├── RoutineBasicPath/ RoutinePathDataBase：Pedro→RR 换算、mirror、smartPark
 │   │   │   ├── Routine/Routine/  AutoRoutine_PathJsonData（path1 / path3new）
@@ -58,7 +58,8 @@ Auto/
   Conservative / FullFeatured 两族中内容完全相同，已合并到此包，两族统一 import；
   同名但实现不同的 Action（如 `AutoAimAction`、`HiveRouteAction`）**仍留在各自包内**。
 - **AutoAllPath**：`*.pp.json` 的几何数据与路径数据类；路径**不再手写采样点**，
-  而是声明 `PathEngine.Seg` 后由引擎渲染（详见第 4 节与 [PedroPaths.md](PedroPaths.md)）。
+  而是按 JSON line 顺序声明 `PathEngine.Seg`，由引擎 1:1 直译成 RR 原语
+  （详见第 4 节与 [PedroPaths.md](PedroPaths.md)）。
 
 ---
 
@@ -103,23 +104,28 @@ Auto/
 
 | 组件 | 位置 | 职责 |
 |---|---|---|
-| `PathEngine` | `AutoAllPath/AutoRoutine/PathBuild/` | 段声明 → `Action`；三种渲染模式；蓝方镜像；零长度段防护 |
-| `RoutinePathDataBase` | `AutoAllPath/AutoRoutine/Routine/RoutineBasicPath/` | `pedro()`/`pedroPoint()` 换算、`mirror()`、`run()`、速度档、`smartPark()` |
+| `PathEngine` | `AutoAllPath/AutoRoutine/PathBuild/` | 段声明 → `Action`；`route × headingMode` 1:1 直译 RR 原语；蓝方镜像；起点吸附 |
+| `RoutinePathDataBase` | `AutoAllPath/AutoRoutine/Routine/RoutineBasicPath/` | `pedro()`/`pedroAngle()`/`pedroPoint()` 换算、`mirror()`、`run()`、速度档、`smartPark()` |
 
-### 三种渲染模式（`@Config`，Dashboard 实时切换）
+### JSON line → Road Runner 原语（1:1）
 
-| 模式 | 开关 | 必经点 | 切线 |
-|---|---|---|---|
-| `SAMPLED_4IN`（**正式版默认**） | 两个布尔都 `false` | 贝塞尔 4 in 采样点 | 不需要 |
-| `PEDRO_SPLINE` | `USE_PEDRO_SPLINE = true` | 贝塞尔 10 in 采样点 | 该点贝塞尔导数 |
-| `SPLINE_HEADING_TYPED` | `USE_TYPED_SPLINE = true` | 贝塞尔**控制点** | 弦方向 |
+| `route` | `headingMode` | Road Runner 调用 |
+|---|---|---|
+| `splineTo` | `tangent` | `splineTo(pos, tangent)` |
+| `splineTo` | `spline` | `splineToSplineHeading(new Pose2d(pos, heading), tangent)` |
+| `splineTo` | `linear` | `splineToLinearHeading(new Pose2d(pos, heading), tangent)` |
+| `splineTo` | `constant` | `splineToConstantHeading(pos, tangent)` |
+| `strafeTo` | `constant` | `strafeToConstantHeading(pos)` |
+| `strafeTo` | `linear` | `strafeToLinearHeading(pos, heading)` |
+| `strafeTo` | `spline` | `strafeToSplineHeading(pos, heading)` |
+| `strafeTo` | `tangent` | `strafeToSplineHeading(pos, tangent)` |
 
-- 段声明：`Seg.tangential / constant / linear / linearFrom`，链式 `.waitAfter(sec)`、`.reverse()`
-- 蓝方：`PathEngine.mirror(segs)` 中心对称 `(x,y)→(−x,−y)`、`heading→+180°`，红方只写一份
+- 段声明：`Seg.splineTo(...) / Seg.strafeTo(...)`，链式 `.waitAfter(sec)`（JSON `waitAfterMs`）、`.reversed()`
+- 蓝方：`PathEngine.mirror(segs)` 中心对称 `(x,y)→(−x,−y)`、`heading / tangent → +180°`，红方只写一份
 - 起点：视觉复位后与实际设计起点距离 < 1 in 则吸附回固定起点（`START_SNAP_TOLERANCE_IN`）
-- 零长度段：原地转向或跳过；重复采样点自动剔除
+- 无隐式插点：不做贝塞尔复刻、不做 4 in 采样，也不额外下发 `setTangent`
 
-> 与 Pedro 的差异、`.pp.json` 坐标换算、12 条红方路径的采样点基准表：
+> 与 Pedro 的差异、`.pp.json` 坐标换算、历史采样点基准表：
 > 见 [PedroPaths.md](PedroPaths.md)。
 
 ---
@@ -162,7 +168,7 @@ Auto/
 
 | 文档 | 内容 |
 |---|---|
-| [PedroPaths.md](PedroPaths.md) | 坐标换算、6 个固定位姿、24 条路径基准表、`PathEngine` 三种模式、与 Pedro 的具体差异 |
+| [PedroPaths.md](PedroPaths.md) | 坐标换算、6 个固定位姿、历史采样点基准表、`route × headingMode → RR 调用` 映射表、与 Pedro 的具体差异 |
 | [AutoFullFeatured/AutoActions/Actions.md](AutoFullFeatured/AutoActions/Actions.md) | Action 清单与参数、状态机、发射区域改道、组合 Action、抬铲 |
 | [AutoConservative/AutoActions/Actions.md](AutoConservative/AutoActions/Actions.md) | 保守版实现与差异说明 |
 | [AutoRoutine/Actions.md](AutoRoutine/Actions.md) | 固定路线 7/10 状态机、点位表、吸球流程 |
@@ -180,7 +186,7 @@ Auto/
 | `:TeamCode:compileDebugJavaWithJavac` | 通过 |
 | OpMode 名称唯一性 | 139 个无重名 |
 | 分组分布 | `Auto` 12 / `Conservative` 12 / `AutoRoutine` 27 / `AutoPath/*` 51 / `ActionTest` 22 / `AutoTest` 8 / `PathTest` 6 / `Calib` 1 |
-| 路径渲染 | 三种模式共用同一份 `Seg` 数据与同一个 `build()` 入口，Dashboard 可实时切换 |
+| 路径渲染 | 所有路径共用同一份 `Seg` 数据与同一个 `build()` 入口；JSON line → RR 原语 1:1 直译 |
 | 蓝方一致性 | 全部由 `PathEngine.mirror()` 生成，避免手抄误差 |
 
 ---
@@ -192,8 +198,7 @@ Auto/
 2. **新增路径**：优先在 `AutoAllPath/.../*PathJsonData` 里声明 `Seg`，不要手写采样点；
    蓝方一律 `PathEngine.mirror(...)`，不要手抄坐标。
 3. **新增 OpMode**：必须同时提供 `SECOND_CYCLE_FIRST_AREA`、`AREA_CYCLE_MODE`、
-   `START_SHOTS` 三个 `public static` 字段，并加入 init 遥测；PathOnly 版需固定
-   `PathEngine.USE_TYPED_SPLINE = false; PathEngine.USE_PEDRO_SPLINE = false;`。
+   `START_SHOTS` 三个 `public static` 字段，并加入 init 遥测。
 4. **新增点位**：一律写入 `HypParams`，不要在 OpMode 里写死坐标。
 5. **新增 Action**：两族实现一致时放 `AutoActionGeneral/AutoActions`，实现不同才留在各自包；
    并在对应 `Actions.md` 的清单表登记构造参数、目标位姿来源与遥测键。

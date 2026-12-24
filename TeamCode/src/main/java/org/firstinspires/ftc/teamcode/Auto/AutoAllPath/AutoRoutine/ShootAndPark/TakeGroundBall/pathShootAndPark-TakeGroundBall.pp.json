@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "timestamp": "2026-12-18T11:54:35.480Z",
+  "version": "3.0.0",
+  "timestamp": "2026-12-24T11:58:46.791Z",
   "startPoint": {
     "x": 59,
     "y": 8.81968504,
@@ -9,6 +9,25 @@
     "headingDeg": 90
   },
   "lines": [
+    {
+      "kind": "atomic",
+      "id": "line-my1iamd3-jgukdl",
+      "route": "splineTo",
+      "headingMode": "tangent",
+      "endPoint": {
+        "x": 60.4,
+        "y": 25.3,
+        "headingDeg": 90,
+        "locked": false
+      },
+      "color": "#edc948",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "endTangentDeg": 90
+    },
     {
       "id": "line-mxscdvmo-23u74w",
       "color": "#e15759",
@@ -19,102 +38,34 @@
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
+      "route": "splineTo",
+      "headingMode": "tangent",
       "endPoint": {
-        "x": 13.11,
-        "y": 10
+        "x": 17.2,
+        "y": 10,
+        "headingDeg": -90
       },
-      "controlPoints": [
-        {
-          "x": 59,
-          "y": 21
-        },
-        {
-          "x": 60,
-          "y": 39
-        },
-        {
-          "x": 34,
-          "y": 37
-        },
-        {
-          "x": 13.11,
-          "y": 25
-        }
-      ],
-      "heading": {
-        "type": "tangential",
-        "reverse": false,
-        "degrees": 0,
-        "startDeg": 90,
-        "endDeg": 180,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
+      "endTangentDeg": -909090
     },
     {
-      "kind": "atomic",
       "id": "line-mxsx6k6e-tmqcod",
-      "endPoint": {
-        "x": 36,
-        "y": 120
-      },
-      "controlPoints": [
-        {
-          "x": 14,
-          "y": 25
-        },
-        {
-          "x": 29,
-          "y": 37
-        },
-        {
-          "x": 8,
-          "y": 83
-        },
-        {
-          "x": 35,
-          "y": 96
-        }
-      ],
-      "heading": {
-        "type": "linear",
-        "reverse": true,
-        "degrees": 0,
-        "startDeg": -90,
-        "endDeg": -70,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      },
       "color": "#9c755f",
+      "name": "",
       "locked": false,
       "waitBeforeMs": 0,
       "waitAfterMs": 3000,
       "waitBeforeName": "",
-      "waitAfterName": ""
+      "waitAfterName": "",
+      "kind": "atomic",
+      "route": "splineTo",
+      "headingMode": "linear",
+      "endPoint": {
+        "x": 36,
+        "y": 120,
+        "headingDeg": -70
+      },
+      "endTangentDeg": 70,
+      "reversed": true
     },
     {
       "id": "line-mxrf0ie2-iqan6e",
@@ -126,41 +77,15 @@
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
+      "route": "splineTo",
+      "headingMode": "spline",
       "endPoint": {
         "x": 8.84,
-        "y": 96
+        "y": 96,
+        "headingDeg": 0
       },
-      "controlPoints": [
-        {
-          "x": 37,
-          "y": 100
-        },
-        {
-          "x": 29,
-          "y": 96
-        }
-      ],
-      "heading": {
-        "type": "linear",
-        "reverse": true,
-        "degrees": 0,
-        "startDeg": -70,
-        "endDeg": 0,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
+      "endTangentDeg": 180,
+      "reversed": true
     }
   ],
   "shapes": [
@@ -328,6 +253,10 @@
   "sequence": [
     {
       "kind": "path",
+      "lineId": "line-my1iamd3-jgukdl"
+    },
+    {
+      "kind": "path",
       "lineId": "line-mxscdvmo-23u74w"
     },
     {
@@ -341,10 +270,10 @@
   ],
   "fieldPoints": [],
   "robot": {
-    "forwardVelocity": 24,
-    "strafeVelocity": 12,
-    "aVelocity": 3.3615041393410787,
-    "kFriction": 0.4,
+    "forwardVelocity": 75,
+    "strafeVelocity": 65,
+    "aVelocity": 3.141592653589793,
+    "kFriction": 0.1,
     "rLength": 17.63937008,
     "rWidth": 17.08661418,
     "drivetrainOffsetX": 0,

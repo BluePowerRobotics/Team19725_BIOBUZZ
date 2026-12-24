@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "timestamp": "2026-12-18T11:27:49.254Z",
+  "version": "3.0.0",
+  "timestamp": "2026-12-24T11:38:00.137Z",
   "startPoint": {
     "x": 62,
     "y": 132.18031496,
@@ -19,41 +19,15 @@
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
+      "route": "splineTo",
+      "headingMode": "spline",
       "endPoint": {
         "x": 8.84,
-        "y": 118
+        "y": 118,
+        "headingDeg": 0
       },
-      "controlPoints": [
-        {
-          "x": 50,
-          "y": 118
-        },
-        {
-          "x": 29,
-          "y": 118
-        }
-      ],
-      "heading": {
-        "type": "constant",
-        "reverse": true,
-        "degrees": 0,
-        "startDeg": -90,
-        "endDeg": 0,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
+      "endTangentDeg": -180,
+      "reversed": true
     }
   ],
   "shapes": [
@@ -226,15 +200,15 @@
   ],
   "fieldPoints": [],
   "robot": {
-    "forwardVelocity": 24,
-    "strafeVelocity": 12,
-    "aVelocity": 3.3615041393410787,
-    "kFriction": 0.4,
+    "forwardVelocity": 75,
+    "strafeVelocity": 65,
+    "aVelocity": 3.141592653589793,
+    "kFriction": 0.1,
     "rLength": 17.63937008,
     "rWidth": 17.08661418,
     "drivetrainOffsetX": 0,
     "drivetrainOffsetY": 0,
-    "safetyMargin": 5,
+    "safetyMargin": 2,
     "maxAcceleration": 50,
     "maxDeceleration": 50
   },

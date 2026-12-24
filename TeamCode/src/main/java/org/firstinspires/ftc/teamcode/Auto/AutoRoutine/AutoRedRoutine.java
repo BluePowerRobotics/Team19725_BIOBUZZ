@@ -162,6 +162,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         break;
 
                     case PATH_TO_SHOOT_2:
+                        sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(AutoRoutine_PathJsonData.buildPathToSecondShoot());
                         currentState = RoutineState.AIM_SHOOT_2;
                         break;
@@ -183,6 +184,7 @@ public class AutoRedRoutine extends LinearOpMode {
                     }
 
                     case PATH_TO_SHOOT_1:
+                        sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(AutoRoutine_PathJsonData.buildPath3ToFirstShoot());
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
@@ -194,6 +196,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         break;
 
                     case PATH_BACK:
+                        sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(AutoRoutine_PathJsonData.buildPath3BackToSecondShoot());
                         currentState = RoutineState.PATH_CONTINUE;
                         break;
