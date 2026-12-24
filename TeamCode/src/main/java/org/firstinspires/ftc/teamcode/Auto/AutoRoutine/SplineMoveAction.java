@@ -8,6 +8,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.TrajectoryActionBuilder;
 import com.acmerobotics.roadrunner.Vector2d;
 
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.HiveRouteAction;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
@@ -53,21 +54,22 @@ public class SplineMoveAction implements Action {
         MecanumDrive drive = rp.getDrive();
         Pose2d start = rp.getPose2d();
 
-        TrajectoryActionBuilder builder = drive.actionBuilder(start, MecanumDrive.PARAMS.maxWheelVel);
+        // beginEndVel = 0：到达取球点（或末段终点）末速度为 0，限速仍由 PARAMS.maxWheelVel 约束
+        TrajectoryActionBuilder builder = drive.actionBuilder(start, 0.0);
         for (Segment seg : segments) {
             builder = builder.splineTo(new Vector2d(seg.x, seg.y), seg.heading);
         }
         this.trajectoryAction = builder.build();
     }
 
-    /** 便捷构造：默认提前放铲 1000 ms。 */
+    /** 便捷构造：默认提前放铲 {@link HiveRouteAction#shovelLeadMs}。 */
     public SplineMoveAction(Pose2d finalPose, Sweeper sweeper, List<Segment> segments) {
-        this(finalPose, sweeper, 1000, segments);
+        this(finalPose, sweeper, HiveRouteAction.shovelLeadMs, segments);
     }
 
     /** 便捷构造：无 Sweeper 的纯底盘移动。 */
     public SplineMoveAction(Pose2d finalPose, List<Segment> segments) {
-        this(finalPose, null, 1000, segments);
+        this(finalPose, null, HiveRouteAction.shovelLeadMs, segments);
     }
 
     /** 样线一个段：{@code splineTo(x, y, heading)}。 */

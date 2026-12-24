@@ -25,11 +25,13 @@
    因此必须在「入队前、机器人位置基本确定后」再 new，不可提前构造后复用。
    `SweepMoveAction` 例外，它把轨迹延迟到**首次 `run()`** 构建。
 4. **单位**：坐标英寸，角度弧度，时间毫秒。
-5. **时间最优**：移动类 Action 均以 `MecanumDrive.PARAMS.maxWheelVel` 规划，
+5. **时间最优**：移动类 Action 均以 `MecanumDrive.PARAMS.maxWheelVel` 限速规划，
    梯形速度曲线（起步→巡航→最快停止），途经点作为链式途经点、段间不停车。
    自动初始化统一调用 `MecanumDrive.useAutoProfile()`，三项平移轨迹约束为 `60 / -60 / 60`。
+   **首尾速度统一为 0**（`actionBuilder(start, 0.0)`）：`RoutineMoveAction` / `SweepMoveAction` /
+   `SplineMoveAction` 到达取球点、扫球终点时末速度为 0，不再以 60 in/s 撞点。
 6. **铲子提前放下**：传入 `Sweeper` 的移动 Action，按「剩余直线距离 ÷ 线速度」估算 ETA，
-   当 ETA ≤ `HiveRouteAction.shovelLeadMs`（默认 1000 ms）时下发 `setShovelDown()`。
+   当 ETA ≤ `HiveRouteAction.shovelLeadMs`（默认 2000 ms）时下发 `setShovelDown()`。
 
 ## Action 一览（本目录自有）
 
@@ -113,7 +115,7 @@ START_SHOOT ──(发完 START_SHOTS 或开局关闭)──> TO_EAT ──> EAT
 | `EATING` | `EatAction(sweeper)` | `TO_SHOOT_2` |
 | `TO_SHOOT_2` | 按 `AREA_CYCLE_MODE` / `SECOND_CYCLE_FIRST_AREA` 选第一或第二发射区域的固定点，`RoutineMoveAction(..., null)` | `AIM` |
 | `AIM` | `AutoAimAction`；`round==1` 时置 `round=2` 并回到取球流程，否则进入停靠 | `TO_EAT` / `PARKING` |
-| `PARKING` | `raiseShovelIfNotUp()` + **炮台回正**（`turret.update(0 rad, pitchBig=31.25°, pitchSmall=53.4°, speed=0, trigger=false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）；首次进入 `startParking()`（投 `GoToStopPose`） | `STOP` |
+| `PARKING` | **炮台回正**（`turret.update(0 rad, pitchBig=31.25°, pitchSmall=53.4°, speed=0, trigger=false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）；首次进入 `startParking()`（投 `GoToStopPose`） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
 **位姿计算**（均为固定值，不做就近选点）：
@@ -189,7 +191,7 @@ routeTargetAreaIndex 也正确传入 HiveRouteAction 构造。
 | `startPoseRedMirrorY/BlueMirrorY` | `(41.3, -55, π)` | `(41.3, 55, π)` | y 轴镜像起始位姿（`x↦-x`, y 不变, `heading↦π-heading`） |
 | `StopPoseRed/Blue` | `(0, -24, π)` | `(0, 24, π)` | 固定停靠位姿 |
 | `RedAudienceUp` / `BlueAudienceUp` | `(17.7, -12.75, 0)` | `(17.7, 12.75, 0)` | 固定预瞄准球门（规定路线不动态切换） |
-| `EatPoint1` / `EatPoint2` | `(24, -70.56299213)` / `(-70.56299213, -24)` | 同左（两队共用） | 取球点 1 / 2（`Vector2D`） |
+| `EatPoint1` / `EatPoint2` | `(24, -69.12598425)` / `(-69.12598425, -24)` | 同左（两队共用） | 取球点 1 / 2（`Vector2D`） |
 | `ShootFirstAreaRed/Blue` | 凸多边形 | 凸多边形 | 第一发射区域（`ConvexPolygon`） |
 | `ShootSecondAreaRed/Blue` | 凸多边形 | 凸多边形 | 第二发射区域（`ConvexPolygon`） |
 | `GroundSweepStartRed/Blue` | `(36, -48, π)` | `(-36, 48, 0)` | 地面吸球起点 |
@@ -248,18 +250,22 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 4. **`RoutineMoveAction` 构造即规划**：若在机器人尚未到达前就提前 new，
    会以旧位姿规划出错误轨迹；必须遵守「入队前构造」的约定。
 
-## 8. 抬铲时机
+## 8. 铲子指令时机（下放 / 抬升）
 
 `Sweeper.raiseShovelIfNotUp()`：已抬起则**不改变当前铲位**，否则抬到上限；
 只写舵机，不改吸球电机目标速度。
 
-| 时机 | 状态 |
-|---|---|
-| 前往发射区域**途中** | `TO_SHOOT_2` |
-| **到达**发射位置 | `AIM` |
-| 两次循环**结束** | `PARKING` |
+**约定：下放指令只在「前往取球点」时发送，抬升指令只在「前往发射点」时发送，其余状态不发铲子指令。**
 
-> 吸球（`TAKE_GROUNDBALL` / `SWEEPING`）与吃球（`EATING`）保持原铲位。
+| 动作 | 时机（状态） |
+|---|---|
+| 下放 `setShovelDown()` | 前往发射区域前的取球段：`TO_EAT` / `TO_SWEEP_START` / `SWEEPING`；JSON 路径版为推球/取球段起点 |
+| 抬升 `raiseShovelIfNotUp()` | 前往发射点：`TO_SHOOT_2`、MirrorY 变体的 `TO_SHOOT_1` / `PATH_TO_SHOOT_1` / `PATH_BACK`；JSON 取球路径在「取球段 → 去发射点段」交界处抬升 |
+| 不发指令 | `AIM` / `AIM_SHOOT_*`（已在发射位）、`PARKING`、`START_SHOOT` 等其余状态 |
+
+> 原地放铲的两处保留：`TAKE_GROUNDBALL` 的 `setShovelDown() + setEat()`（吸球姿态准备），
+> 以及共用 `EatAction` 首帧的兜底 `setShovelDown()`。
+> 自动放铲提前量统一为 `HiveRouteAction.shovelLeadMs = 2000 ms`（2 s）。
 
 ## 9. 状态机（4 状态：`*ShootAndPark` 极简自动）
 
@@ -303,7 +309,7 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 ## 2026-12 新增：AutoAllPath 固定路径版
 
 本文件上文的 7 / 10 状态机是 **HypParams 点位版**。新增的路径版程序改为
-「Pedro `.pp.json` 段声明 → `PathEngine` 渲染」，两者并存：
+「Pedro `.pp.json` 的每条 line → 一次 Road Runner builder 调用」，两者并存：
 
 | 名称 | 说明 |
 |---|---|
@@ -317,10 +323,14 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 
 ### 与点位版的三处行为差异
 
-1. **路线来自 JSON**：路径数据类只声明 `PathEngine.Seg`（`tangential/constant/linear` +
-   `.waitAfter()` + `.reverse()`），蓝方一律 `PathEngine.mirror(...)` 中心对称生成；
+1. **路线来自 JSON**：路径数据类按 JSON line 顺序逐条声明 `PathEngine.Seg`
+   （`route` = `splineTo`/`strafeTo`，`headingMode` = `tangent`/`constant`/`linear`/`spline`，
+   外加 `endTangentDeg`、`reversed`、`waitAfterMs`），`PathEngine` 1:1 直译成 RR 的
+   `splineTo*` / `strafeTo*`；蓝方一律 `PathEngine.mirror(...)` 中心对称生成；
+   不再做贝塞尔复刻或 4 in 采样；
 2. **停靠**：`smartPark()`（距末段设计起点 ≤ 6 in 走固定末段，否则 `GoToStopPose` 外车道绕 Hive）；
 3. **盟友活动区守卫默认关闭**：`AutoParams.useAllyZoneGuardInAutoRoutine = false`，
    代码保留，改回 `true` 即恢复。
 
-> 路径坐标换算、三种渲染模式、与 Pedro 的具体差异见 [../PedroPaths.md](../PedroPaths.md)。
+> 路径坐标换算、`route × headingMode → RR 调用` 映射表、与 Pedro 的具体差异见
+> [../PedroPaths.md](../PedroPaths.md)。

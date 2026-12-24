@@ -146,9 +146,9 @@ public class HypParams {
      * 中心到铲尖的距离 = {@link #chassisHalfLengthIn} + 本值。其余动作（停靠、发射区域、
      * 外接矩形等）仍按 {@link #chassisHalfLengthIn} 计算，不受本值影响。
      *
-     * <p>实机测量（2026-12 标定）：铲尖超出 109 mm ≈ 4.29 in。
+     * <p>实机测量（2026-12 复标）：铲尖超出 114.85 mm ≈ 4.52 in（取值略大于实测，差 < 1 in）。
      */
-    public static double shovelDownExtraIn = 4.29133858;
+    public static double shovelDownExtraIn = 4.5216536;
 
     /**
      * 铲子放下时，底盘中心到铲尖的距离（英寸）。
@@ -163,27 +163,27 @@ public class HypParams {
 
     /**
      * 红队第一个取球点（场地右下）。
-     * <p>2026-12 标定：y 在原设计 y=-72 基础上增加 36.5 mm（= 1.437 in）。
+     * <p>2026-12 标定：y 在原设计 y=-72 基础上累计增加 73 mm（= 2.874 in）。
      * <p>蓝队取球点 {@link #EatPoint1Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
-    public static Vector2D EatPoint1 = new Vector2D(24, -70.56299213);
+    public static Vector2D EatPoint1 = new Vector2D(24, -69.12598425);
     /**
      * 红队第二个取球点（场地左下）。
-     * <p>2026-12 标定：x 在原设计 x=-72 基础上增加 36.5 mm（= 1.437 in）。
+     * <p>2026-12 标定：x 在原设计 x=-72 基础上累计增加 73 mm（= 2.874 in）。
      * <p>蓝队取球点 {@link #EatPoint2Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
-    public static Vector2D EatPoint2 = new Vector2D(-70.56299213, -24);
+    public static Vector2D EatPoint2 = new Vector2D(-69.12598425, -24);
 
     /**
      * 蓝队第一个取球点（场地右上）：{@link #EatPoint1} 的原点中心对称 (x,y)→(-x,-y)。
-     * 红方 (24, -70.56299213) → 蓝方 (-24, 70.56299213)。
+     * 红方 (24, -69.12598425) → 蓝方 (-24, 69.12598425)。
      */
-    public static Vector2D EatPoint1Blue = new Vector2D(-24, 70.56299213);
+    public static Vector2D EatPoint1Blue = new Vector2D(-24, 69.12598425);
     /**
      * 蓝队第二个取球点（场地左上）：{@link #EatPoint2} 的原点中心对称 (x,y)→(-x,-y)。
-     * 红方 (-70.56299213, -24) → 蓝方 (70.56299213, 24)。
+     * 红方 (-69.12598425, -24) → 蓝方 (69.12598425, 24)。
      */
-    public static Vector2D EatPoint2Blue = new Vector2D(70.56299213, 24);
+    public static Vector2D EatPoint2Blue = new Vector2D(69.12598425, 24);
 
     /**
      * 地面吸球路线起点（底盘中心位姿，红队）：到达该点后开始「边前进边吸球」。

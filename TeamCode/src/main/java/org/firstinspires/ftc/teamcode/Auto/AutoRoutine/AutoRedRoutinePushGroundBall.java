@@ -3,7 +3,11 @@ package org.firstinspires.ftc.teamcode.Auto.AutoRoutine;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.acmerobotics.roadrunner.InstantAction;
+import com.acmerobotics.roadrunner.ParallelAction;
 import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.roadrunner.SequentialAction;
+import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -23,6 +27,7 @@ import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
+import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
@@ -153,7 +158,14 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
                         break;
 
                     case PATH_TO_SHOOT_2:
-                        actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPathToSecondShoot());
+                        // 推球段：不放铲、不开吸球；段末直接进入「去线 + Pen Stroke」前往第二发射点，
+                        // 该段开跑 1 s 后再抬铲（抬铲与行驶并行，不打断路径）
+                        actionRunner.add(new SequentialAction(
+                                new DeferredAction(() -> Routine_PushGroundBall_PathJsonData.buildPushSegOnly(teamColor)),
+                                new ParallelAction(
+                                        new DeferredAction(() -> Routine_PushGroundBall_PathJsonData.buildAfterPushToSecondShoot(teamColor)),
+                                        new SequentialAction(new SleepAction(1.0),
+                                                new InstantAction(() -> sweeper.raiseShovelIfNotUp())))));
                         currentState = RoutineState.AIM_SHOOT_2;
                         break;
 
@@ -171,6 +183,7 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
                     }
 
                     case PATH_TO_SHOOT_1:
+                        sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPath3ToFirstShoot());
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
@@ -181,6 +194,7 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
                         break;
 
                     case PATH_BACK:
+                        sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(Routine_PushGroundBall_PathJsonData.buildPath3BackToSecondShoot());
                         currentState = RoutineState.PATH_CONTINUE;
                         break;

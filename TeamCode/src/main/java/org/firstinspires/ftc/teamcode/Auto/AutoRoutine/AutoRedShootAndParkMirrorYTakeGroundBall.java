@@ -3,7 +3,11 @@ package org.firstinspires.ftc.teamcode.Auto.AutoRoutine;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.acmerobotics.roadrunner.InstantAction;
+import com.acmerobotics.roadrunner.ParallelAction;
 import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.roadrunner.SequentialAction;
+import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -22,6 +26,7 @@ import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
+import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
@@ -115,7 +120,17 @@ public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
                 sweeper.update();
                 actionRunner.clear();
                 TakeGroundBallPathJsonData.WAIT_AT_SEGMENT_END = false;
-                actionRunner.add(TakeGroundBallPathJsonData.buildPathRed());
+                // TakeGroundBall 段：不放铲，只开吸球；段末停吸后直接进入「前往发射点 + 停靠」段，
+                // 该段开跑 1 s 后再抬铲（抬铲与行驶并行，不打断路径）
+                sweeper.setEat();
+                sweeper.update();
+                actionRunner.add(new SequentialAction(
+                        new DeferredAction(() -> TakeGroundBallPathJsonData.buildTakeSegOnly(teamColor)),
+                        new InstantAction(() -> { sweeper.setStop(); sweeper.update(); }),
+                        new ParallelAction(
+                                new DeferredAction(() -> TakeGroundBallPathJsonData.buildAfterTake(teamColor)),
+                                new SequentialAction(new SleepAction(1.0),
+                                        new InstantAction(() -> sweeper.raiseShovelIfNotUp())))));
                 parkScheduled = true;
                 state = State.PARKING;
             }

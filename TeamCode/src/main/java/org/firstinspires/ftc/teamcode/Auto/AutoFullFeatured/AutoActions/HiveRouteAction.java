@@ -48,7 +48,7 @@ public abstract class HiveRouteAction implements Action {
      * 提前放下铲子的提前量 (ms)：按剩余距离与线速度估算的 ETA 小于该值时
      * 立即下发 {@link Sweeper#setShovelDown()}，保证到达取球点时铲子已到位。
      */
-    public static long shovelLeadMs = 1000;
+    public static long shovelLeadMs = 2000;
 
     private final TeamColor teamColor;
     private boolean throughHive;   // 允许在运行时被改道逻辑翻转

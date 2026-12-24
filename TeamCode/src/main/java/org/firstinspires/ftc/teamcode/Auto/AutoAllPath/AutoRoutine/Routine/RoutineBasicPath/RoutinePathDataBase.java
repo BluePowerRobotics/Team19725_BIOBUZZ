@@ -17,7 +17,7 @@ import java.util.List;
  * 四块逻辑：
  *
  * <ol>
- *   <li><b>Pedro → Road Runner 位姿换算</b>：{@link #pedro} / {@link #pedroPoint}；</li>
+ *   <li><b>Pedro → Road Runner 位姿换算</b>：{@link #pedro} / {@link #pedroAngle} / {@link #pedroPoint}；</li>
  *   <li><b>红 → 蓝中心对称</b>：{@link #mirror(Pose2d)}（路径段列表用 {@link PathEngine#mirror(List)}）；</li>
  *   <li><b>轨迹构建</b>：{@link #run}，统一走 {@link PathEngine}，并带上「固定起点 1 in 吸附」；</li>
  *   <li><b>速度档 / 停顿常量</b>：{@link #LONG_PATH_MAX_VEL}、{@link #SHORT_PATH_MAX_VEL}。</li>
@@ -48,7 +48,23 @@ public abstract class RoutinePathDataBase {
 
     /** Pedro 场坐标 (x, y, heading°) → Road Runner 位姿。 */
     protected static Pose2d pedro(double x, double y, double headingDeg) {
-        return new Pose2d(72 - y, x - 72, Math.toRadians(headingDeg + 90));
+        return new Pose2d(72 - y, x - 72, pedroAngle(headingDeg));
+    }
+
+    /**
+     * Pedro 角度（度）→ Road Runner 角度（弧度）：{@code heading_rr = heading_pedro + 90°}。
+     *
+     * <p>先按 360° 归一（JSON 里出现过 {@code endTangentDeg = -909090} 这类异常值，
+     * 归一后等价于 -90°），再转弧度，避免把巨大角度带进 RR。
+     */
+    protected static double pedroAngle(double headingDeg) {
+        double deg = (headingDeg + 90.0) % 360.0;
+        if (deg > 180.0) {
+            deg -= 360.0;
+        } else if (deg <= -180.0) {
+            deg += 360.0;
+        }
+        return Math.toRadians(deg);
     }
 
     /** Pedro 场坐标点 → Road Runner 点（用于控制点）。 */

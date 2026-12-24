@@ -2,9 +2,10 @@ package org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.Rout
 
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.Pose2d;
-import com.acmerobotics.roadrunner.Vector2d;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine.HeadingMode;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine.Seg;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
@@ -16,10 +17,10 @@ import java.util.List;
  * 由 {@code path1.pp.json} 与 {@code path3new.pp.json} 导出的路径数据。
  *
  * <p>坐标换算、蓝方中心对称、轨迹构建（含起点 1 in 吸附）与自适应停靠均继承自
- * {@link RoutinePathDataBase}；本类只负责声明各段的控制点与 heading 类型。
- *
- * <p><b>渲染方式</b>由 {@link PathEngine#USE_TYPED_SPLINE} 决定：
- * {@code false}（正式版默认）= 4 in 弧长采样折线；{@code true} = 区分 heading 类型的 splineTo。
+ * {@link RoutinePathDataBase}；本类只负责按 JSON <b>line 顺序逐条</b>声明 {@link Seg}
+ * （{@code route} + {@code headingMode} + {@code endPoint} + {@code endTangentDeg}
+ * + {@code reversed} + {@code waitAfterMs}），由 {@link PathEngine} 直译成 Road Runner 的
+ * {@code splineTo* / strafeTo*} 调用，不做贝塞尔复刻、不做采样插点。
  *
  * <p><b>固定起点吸附</b>：正式程序开局视觉复位后，若复位位姿与该段设计起点相距 &lt; 1 in，
  * 仍用设计起点构建该段（消除定位噪声）；否则用复位后的实际位姿。
@@ -30,21 +31,29 @@ public final class AutoRoutine_PathJsonData extends RoutinePathDataBase {
     // 关键位姿（Pedro → RR，由基类 pedro() 换算）
     // =====================================================================
 
-    /** path1.pp.json startPoint：(59, 8.81968504, 90°) */
-    public static final Pose2d START_POSE = pedro(59, 8.81968504, 90);
+    /** path1.pp.json startPoint：(52, 8.81968504, 90°) */
+    public static final Pose2d START_POSE = pedro(52, 8.81968504, 90);
 
-    /** 第二发射点 = path1.pp.json line[1] 终点：(36, 115, -70°) */
-    public static final Pose2d SECOND_SHOOT_POSE = pedro(36, 115, -70);
+    /** 第二发射点 = path1.pp.json line[1] 终点：(36.7, 122.1, -70°) */
+    public static final Pose2d SECOND_SHOOT_POSE = pedro(36.7, 122.1, -70);
 
     /** path1.pp.json 终点 = line[4] 终点：(8.84, 96, 0°) */
     public static final Pose2d PATH_END_POSE = pedro(8.84, 96, 0);
 
-    /** 第一发射点 = path3new.pp.json line[0] 终点：(45, 21, 75°) */
-    public static final Pose2d FIRST_SHOOT_POSE = pedro(45, 21, 75);
+    /** 第一发射点 = path3new.pp.json line[1] 终点：(37.5, 15.5, 75°) */
+    public static final Pose2d FIRST_SHOOT_POSE = pedro(37.5, 15.5, 75);
 
-    /** line[4]（固定停靠段）的设计起点 = line[3] 终点：RR(-41, -24, 15°) */
-    public static final Pose2d PARKING_SEG_START =
-            new Pose2d(new Vector2d(-41, -24), Math.toRadians(15));
+    /** line[4]（固定停靠段）的设计起点 = line[3] 终点：(59.7, 117, -75°) */
+    public static final Pose2d PARKING_SEG_START = pedro(59.7, 117, -75);
+
+    /** path1.pp.json line[0] 终点（Pen Stroke 前一笔）：(16.21533864, 44, 180°) */
+    private static final Pose2d PEN_STROKE_END = pedro(16.21533864, 44, 180);
+
+    /** path1.pp.json line[2] 终点（第二发射点上方）：(46, 127.6, 90°) */
+    private static final Pose2d ABOVE_SHOOT_2_POSE = pedro(46, 127.6, 90);
+
+    /** path3new.pp.json line[0] 终点：(24, 68.29744225288374, 75°) */
+    private static final Pose2d PATH3_MID_POSE = pedro(24, 68.29744225288374, 75);
 
     // ===== 蓝方：红方中心对称 =====
 
@@ -60,12 +69,17 @@ public final class AutoRoutine_PathJsonData extends RoutinePathDataBase {
     public static final Pose2d PARKING_SEG_START_BLUE = mirror(PARKING_SEG_START);
 
     /**
-     * 是否在每段路径终点停顿。
-     * <p>PathOnly 类程序设为 {@code true}；实际程序设为 {@code false}，终点不停顿、直接接下一个 Action。
+     * 是否按 JSON 的 {@code waitAfterMs} 在段末停顿。
+     * <p>PathOnly 类程序设为 {@code true}；实际程序设为 {@code false}，段间不停顿、直接接下一段。
      */
     public static boolean WAIT_AT_SEGMENT_END = false;
 
     private AutoRoutine_PathJsonData() {
+    }
+
+    /** JSON 的 {@code waitAfterMs} → 秒；{@link #WAIT_AT_SEGMENT_END} 为 false 时一律 0。 */
+    private static double waitMs(double ms) {
+        return WAIT_AT_SEGMENT_END ? ms / 1000.0 : 0.0;
     }
 
     // =====================================================================
@@ -76,51 +90,71 @@ public final class AutoRoutine_PathJsonData extends RoutinePathDataBase {
      * line[0] + line[1]：起点 → 第二发射点。
      *
      * <pre>
-     *   line[0] linear 90°→180°：control(44,27)、control(34,37)、end(13.11,48) h=270°
-     *   line[1] linear 180°→-70°：无控制点，end(36,115) = 第二发射点 h=20°
+     *   line[0] splineTo / linear ：end(16.21533864, 44) h=180°，切线 180°，waitAfter 2500 ms
+     *   line[1] strafeTo / spline ：end(36.7, 122.1) h=-70°，切线 -70°，waitAfter 3000 ms
      * </pre>
      */
-    private static List<PathEngine.Seg> segsToSecondShoot() {
+    private static List<Seg> segsToSecondShoot() {
         return Arrays.asList(
-                PathEngine.Seg.linear(
-                        new Pose2d(pedroPoint(13.11, 48), Math.toRadians(270)),
-                        pedroPoint(44, 27), pedroPoint(34, 37)),
-                PathEngine.Seg.linear(SECOND_SHOOT_POSE)
-                        .waitAfter(WAIT_AT_SEGMENT_END ? WAIT_3000_SEC : 0));
+                Seg.splineTo(HeadingMode.LINEAR, PEN_STROKE_END, pedroAngle(180))
+                        .waitAfter(waitMs(2500)),
+                Seg.strafeTo(HeadingMode.SPLINE, SECOND_SHOOT_POSE, pedroAngle(-70))
+                        .waitAfter(waitMs(3000)));
     }
 
     /**
-     * line[2] + line[3]：第二发射点 → line[3] 终点。
+     * line[2] + line[3]：第二发射点 → line[3] 终点（= 固定停靠段起点）。
      *
-     * <p>line[2] JSON 为 constant 90°（RR 180°），而进场航向为 20°，故用等值 linear 表达
-     * 「段内先转到 180° 再保持」。
+     * <pre>
+     *   line[2] strafeTo / spline ：end(46, 127.6) h=90°，waitAfter 2500 ms
+     *   line[3] strafeTo / spline ：end(59.7, 117) h=-75°，切线 -75°，waitAfter 3000 ms
+     * </pre>
      */
-    private static List<PathEngine.Seg> segsContinue() {
+    private static List<Seg> segsContinue() {
         return Arrays.asList(
-                PathEngine.Seg.linearFrom(180,
-                        new Pose2d(pedroPoint(48, 128), Math.toRadians(180))),
-                PathEngine.Seg.linear(PARKING_SEG_START)
-                        .waitAfter(WAIT_AT_SEGMENT_END ? WAIT_3000_SEC : 0));
+                Seg.strafeTo(HeadingMode.SPLINE, ABOVE_SHOOT_2_POSE, pedroAngle(90))
+                        .waitAfter(waitMs(2500)),
+                Seg.strafeTo(HeadingMode.SPLINE, PARKING_SEG_START, pedroAngle(-75))
+                        .waitAfter(waitMs(3000)));
     }
 
-    /** line[4]：停靠段。tangential，控制点 (34,100)、(24,96)，终点 {@link #PATH_END_POSE}。 */
-    private static List<PathEngine.Seg> segsParking() {
+    /**
+     * line[4]：停靠段。
+     *
+     * <pre>
+     *   line[4] splineTo / spline ：end(8.84, 96) h=0°，切线 180°，reversed，waitAfter 0
+     * </pre>
+     */
+    private static List<Seg> segsParking() {
         return Collections.singletonList(
-                PathEngine.Seg.tangential(PATH_END_POSE, pedroPoint(34, 100), pedroPoint(24, 96)).reverse());
+                Seg.splineTo(HeadingMode.SPLINE, PATH_END_POSE, pedroAngle(180)).reversed());
     }
 
-    /** path3new line[0]：第二发射点 → 第一发射点（constant 75° → RR 165°）。 */
-    private static List<PathEngine.Seg> segs3ToFirstShoot() {
-        return Collections.singletonList(
-                PathEngine.Seg.linearFrom(165, FIRST_SHOOT_POSE,
-                        pedroPoint(26, 93), pedroPoint(24, 66), pedroPoint(15, 42)));
+    /**
+     * path3new.pp.json 全程（line[0] + line[1]）：第二发射点 → 第一发射点。
+     *
+     * <pre>
+     *   line[0] splineTo / spline ：end(24, 68.29744225288374) h=75°，切线 -90°，reversed
+     *   line[1] splineTo / spline ：end(37.5, 15.5) h=75°，切线 -90°，reversed
+     * </pre>
+     */
+    private static List<Seg> segs3ToFirstShoot() {
+        return Arrays.asList(
+                Seg.splineTo(HeadingMode.SPLINE, PATH3_MID_POSE, pedroAngle(-90)).reversed(),
+                Seg.splineTo(HeadingMode.SPLINE, FIRST_SHOOT_POSE, pedroAngle(-90)).reversed());
     }
 
-    /** path3new 原路返回：第一发射点 → 第二发射点（航向 165° → 20°）。 */
-    private static List<PathEngine.Seg> segs3Back() {
-        return Collections.singletonList(
-                PathEngine.Seg.linear(SECOND_SHOOT_POSE,
-                        pedroPoint(15, 42), pedroPoint(24, 66), pedroPoint(26, 93)));
+    /**
+     * path3new 原路返回：第一发射点 → 第二发射点。
+     *
+     * <p>path3new.pp.json 只有「去程」，返回按<b>原路逆行</b>生成（不新增坐标）：
+     * 终点依次取去程各 line 的起点，切线沿用去程切线（{@code reversed} 会按「切线 + 180°」下发），
+     * 末段终点即 path3new 的 startPoint = 第二发射点，航向取发射朝向 -70°。
+     */
+    private static List<Seg> segs3Back() {
+        return Arrays.asList(
+                Seg.splineTo(HeadingMode.SPLINE, PATH3_MID_POSE, pedroAngle(-90)).reversed(),
+                Seg.splineTo(HeadingMode.SPLINE, SECOND_SHOOT_POSE, pedroAngle(-90)).reversed());
     }
 
     // =====================================================================

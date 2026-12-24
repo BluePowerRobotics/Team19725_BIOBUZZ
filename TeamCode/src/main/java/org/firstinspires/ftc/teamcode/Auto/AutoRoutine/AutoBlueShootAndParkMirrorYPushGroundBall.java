@@ -3,7 +3,11 @@ package org.firstinspires.ftc.teamcode.Auto.AutoRoutine;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.acmerobotics.roadrunner.InstantAction;
+import com.acmerobotics.roadrunner.ParallelAction;
 import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.roadrunner.SequentialAction;
+import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -22,6 +26,7 @@ import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
+import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
@@ -108,7 +113,13 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
                 sweeper.update();
                 actionRunner.clear();
                 PushGroundBallPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序 line[0] 终点不停顿
-                actionRunner.add(PushGroundBallPathJsonData.buildPathBlue());
+                // 推球段：不放铲、不开吸球；段末直接进入停靠段，该段开跑 1 s 后再抬铲
+                actionRunner.add(new SequentialAction(
+                        new DeferredAction(() -> PushGroundBallPathJsonData.buildPushSegOnly(teamColor)),
+                        new ParallelAction(
+                                new DeferredAction(() -> PushGroundBallPathJsonData.buildAfterPush(teamColor)),
+                                new SequentialAction(new SleepAction(1.0),
+                                        new InstantAction(() -> sweeper.raiseShovelIfNotUp())))));
                 parkScheduled = true;
                 state = State.PARKING;
             }

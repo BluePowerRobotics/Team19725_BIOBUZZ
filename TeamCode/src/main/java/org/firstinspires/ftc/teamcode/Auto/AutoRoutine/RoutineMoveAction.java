@@ -51,7 +51,8 @@ public class RoutineMoveAction implements Action {
 
         // 固定外车道途径点（非自动规划）：预设的多个途径点绕开 Hive 与禁线
         List<Pose2d> waypoints = RoutineRoutes.outerLaneVia(teamColor, start, targetPose);
-        TrajectoryActionBuilder builder = drive.actionBuilder(start, MecanumDrive.PARAMS.maxWheelVel);
+        // beginEndVel = 0：到达取球点（或扫球起点）时末速度为 0，限速仍由 PARAMS.maxWheelVel 约束
+        TrajectoryActionBuilder builder = drive.actionBuilder(start, 0.0);
         for (Pose2d wp : waypoints) {
             builder = builder.strafeToLinearHeading(wp.position, wp.heading.toDouble());
         }
