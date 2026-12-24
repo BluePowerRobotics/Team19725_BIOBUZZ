@@ -75,6 +75,7 @@ public class TeleOpRedGP1 extends LinearOpMode {
         telemetry.addData("Left Bumper", "Sweeper Eat");
         telemetry.addData("Right Bumper", "Sweeper Output");
         telemetry.addData("B", "Reset ball count");
+        telemetry.addData("Start", "Toggle shovel up / down");
         telemetry.update();
         telemetry.setMsTransmissionInterval(250);
 
@@ -139,6 +140,15 @@ public class TeleOpRedGP1 extends LinearOpMode {
                 }
             } else {
                 sweeper.setStop();
+            }
+
+            // Start（按下）：切换铲子抬起 / 放下（当前为抬起则放下，否则抬起）
+            if (gamepad1.startWasPressed()) {
+                if (sweeper.isShovelUp()) {
+                    sweeper.setShovelDown();
+                } else {
+                    sweeper.setShovelUp();
+                }
             }
 
             // ======== 更新 & 遥测 ========
