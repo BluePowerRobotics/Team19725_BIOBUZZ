@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.FixedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoActionGeneral.AutoActions.EatAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
@@ -151,7 +151,7 @@ public class AutoRedFullSpline extends LinearOpMode {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
+                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                         }
                         currentState = State.TO_EAT_1;
@@ -182,7 +182,7 @@ public class AutoRedFullSpline extends LinearOpMode {
                         break;
 
                     case AIM_1:
-                        actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
+                        actionRunner.add(new FixedShootAction(drive, turretBig, turretSmall, sweeper));
                         currentState = State.TO_EAT_2;
                         break;
 
@@ -212,7 +212,13 @@ public class AutoRedFullSpline extends LinearOpMode {
                         break;
 
                     case AIM_2:
-                        actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
+                        actionRunner.add(new FixedShootAction(drive, turretBig, turretSmall, sweeper));
+                        currentState = State.PARKING;
+                        break;
+
+                    case PARKING:
+                        // 发射 Action 跑完后（队列空）才收炮台并停靠：
+                        // 若与发射动作同帧置 parkScheduled，每帧的 updateStow 会把发射指令覆盖掉
                         if (!parkScheduled) {
                             turretBig.updateStow();
                             turretSmall.updateStow();
@@ -220,10 +226,8 @@ public class AutoRedFullSpline extends LinearOpMode {
                                     RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
                             parkScheduled = true;
                         }
-                        currentState = State.PARKING;
                         break;
 
-                    case PARKING:
                     case STOP:
                     default:
                         break;

@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.Routine.AutoRoutine_PathJsonData;
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.FixedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Auto.AutoRoutine.RoutineRoutes;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
@@ -155,7 +155,7 @@ public class AutoRedRoutine extends LinearOpMode {
                 switch (currentState) {
                     case START_SHOOT:
                         if (startShoot && shotsFired < START_SHOTS) {
-                            actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
+                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.ROUTINE_START));
                             shotsFired = START_SHOTS;
                         }
                         currentState = RoutineState.PATH_TO_SHOOT_2;
@@ -174,7 +174,7 @@ public class AutoRedRoutine extends LinearOpMode {
                                 || hs == MT1Localizer.HiveState.AUDIENCE_DOWN;
                         if (liftedSide) {
                             // 抬升侧：原地瞄准发射后继续走 path1.pp.json 后半段
-                            actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
+                            actionRunner.add(new FixedShootAction(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.SECOND_SHOOT));
                             currentState = RoutineState.PATH_CONTINUE;
                         } else {
                             // 非抬升侧：绕去 path3new.pp.json 的第一发射点
@@ -191,7 +191,7 @@ public class AutoRedRoutine extends LinearOpMode {
 
                     case AIM_SHOOT_1:
                         // 到达第一发射点后原地瞄准发射一次
-                        actionRunner.add(new AutoAimAction(drive, turretBig, turretSmall, sweeper));
+                        actionRunner.add(new FixedShootAction(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.FIRST_SHOOT));
                         currentState = RoutineState.PATH_BACK;
                         break;
 

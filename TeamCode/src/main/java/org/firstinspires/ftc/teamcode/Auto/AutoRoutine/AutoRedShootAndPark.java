@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.FixedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -26,7 +26,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 红队极简自动 —— <b>原地发射 + 待机 + 最后 3s 停靠</b>。
  *
  * <p>起始位姿：{@link HypParams#startPoseRed}。
- * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link AutoAimAction}，
+ * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link FixedShootAction}，
  * 发射完成后回到待机，剩余时间 ≤ 3s 时前往 {@link HypParams#StopPoseRed} 停靠。
  *
  * <p>waitForStart 前按 <b>gamepad1.X</b> 关闭自动发射（直接跳过发射阶段，只剩停靠）。
@@ -138,7 +138,7 @@ public class AutoRedShootAndPark extends LinearOpMode {
                     case IDLE:
                         // 到发射时间且还有球要射
                         if (doShoot && shotsFired < START_SHOTS && matchMs >= SHOOT_DELAY_MS) {
-                            actionRunner.add(AutoAimAction.opening(drive, turretBig, turretSmall, sweeper));
+                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                             state = State.SHOOTING;
                         }

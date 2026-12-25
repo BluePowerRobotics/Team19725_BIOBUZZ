@@ -3,7 +3,7 @@
 > **本目录是「规定路线」自动程序**：所有取球点 / 发射区域 / 吸球起终点 / 停靠位姿
 > 全部取自 `Parameter/HypParams` 的**固定值**，不含任何动态选点。
 >
-> 复用 `Auto/AutoFullFeatured/AutoActions/` 中的通用 Action（`AutoAimAction`、`EatAction`、
+> 复用 `Auto/AutoFullFeatured/AutoActions/` 中的通用 Action（`FixedShootAction`、`EatAction`、
 > `GoToStopPose`），并只在本目录内实现两个自己的移动 Action。
 
 ## 目录定位
@@ -62,7 +62,18 @@
 
 | Action | 在 AutoRoutine 中的用途 |
 |--------|------------------------|
-| `AutoAimAction(MecanumDrive, Turret turretBig, Turret turretSmall)` | 底盘不动、炮台自动瞄准并扣扳机（一发；大球仅预载、小球发射）；用于开局连发与每轮发射 |
+| `FixedShootAction(MecanumDrive, Turret turretBig, Turret turretSmall, Sweeper)` | 底盘不动、炮台按**固定常量**（偏转角/俯仰/飞轮转速，Dashboard 可调）发射并扣扳机（一发；大球仅预转、小球发射）；不做视觉解算；用于开局连发与每轮发射 |
+| `FixedShootAction(..., JsonPoint)` / `FixedShootAction.opening(..., JsonPoint)` | **仅限 JSON 族**：按发射位置选用 5 组独立的 `json*BigSpeed/SmallSpeed/Pitch/Yaw` 参数；非 JSON 程序仍用无点位参数的原构造与通用参数 |
+
+JSON 族点位映射（红蓝共用；蓝方为中心旋转 180°，炮台相对车体的偏转角不变）：
+
+| `JsonPoint` | 发射位置 | 调用程序 / 状态 |
+|---|---|---|
+| `ROUTINE_START` | Routine 起点 `(63.18,-20)` | `AutoRedRoutine` / `AutoBlueRoutinePath` 的 `START_SHOOT` |
+| `GROUND_START` | 推球/取球共用起点 `(63.18,-13)` | `…RoutinePushGroundBall`、`…ShootAndParkMirrorYTake/PushGroundBall` 的 `START_SHOOT` |
+| `MIRROR_Y_START` | MirrorY 起点 `(-60.18,-10)` | `AutoRed/BlueShootAndParkMirrorY` 的 `START_SHOOT` |
+| `SECOND_SHOOT` | `SECOND_SHOOT_POSE` | JSON Routine / PushGroundBall 的 `AIM_SHOOT_2` |
+| `FIRST_SHOOT` | `FIRST_SHOOT_POSE` | JSON Routine / PushGroundBall 的 `AIM_SHOOT_1` |
 | `EatAction(Sweeper)` | 底盘原地不动，集球器吃球（默认 2.5 s）后停转 |
 | `GoToStopPose(MecanumDrive, Pose2d)` | 前往固定停靠位姿并停车；T-3s 或路线跑完时使用 |
 | `HiveRouteAction.shovelLeadMs` / `shovelDue(Pose2d)` | `RoutineMoveAction` 的提前放铲判据（静态成员，Dashboard 可调） |
@@ -110,11 +121,11 @@ START_SHOOT ──(发完 START_SHOTS 或开局关闭)──> TO_EAT ──> EAT
 
 | 状态 | 动作 | 下一状态 |
 |------|------|---------|
-| `START_SHOOT` | `AutoAimAction`，每帧投一发，`shotsFired` 递增；达到 `START_SHOTS` 或开局被关闭时结束 | `TO_EAT` |
+| `START_SHOOT` | `FixedShootAction`，每帧投一发，`shotsFired` 递增；达到 `START_SHOTS` 或开局被关闭时结束 | `TO_EAT` |
 | `TO_EAT` | `RoutineMoveAction(teamColor, fixedEatPose(round==1 ? EatPoint1 : EatPoint2), sweeper)` | `EATING` |
 | `EATING` | `EatAction(sweeper)` | `TO_SHOOT_2` |
 | `TO_SHOOT_2` | 按 `AREA_CYCLE_MODE` / `SECOND_CYCLE_FIRST_AREA` 选第一或第二发射区域的固定点，`RoutineMoveAction(..., null)` | `AIM` |
-| `AIM` | `AutoAimAction`；`round==1` 时置 `round=2` 并回到取球流程，否则进入停靠 | `TO_EAT` / `PARKING` |
+| `AIM` | `FixedShootAction`；`round==1` 时置 `round=2` 并回到取球流程，否则进入停靠 | `TO_EAT` / `PARKING` |
 | `PARKING` | **炮台回正**（`turret.update(0 rad, pitchBig=31.25°, pitchSmall=53.4°, speed=0, trigger=false)`：yaw 朝车头、两炮最低收纳仰角、飞轮停、扳机关）；首次进入 `startParking()`（投 `GoToStopPose`） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
@@ -215,7 +226,7 @@ routeTargetAreaIndex 也正确传入 HiveRouteAction 构造。
 
 **循环数判定**：`round` 初始 1，第一轮 `AIM` 后置 2；因此 `round % 2 == 0` 即「偶数轮」。
 
-> ⚠️ `AutoAimAction` 以「扳机下降沿」或超时结束，一次只保证一发。
+> ⚠️ `FixedShootAction` 按「固定供球时长」结束，一次只保证一发；发射参数是固定常量（不做视觉解算）。
 > 若实际预载不足 `START_SHOTS` 球，多出的发会各自空等到超时，建议按真实预载数设置。
 
 ## 5. 按键（`waitForStart` 之前）
@@ -270,15 +281,15 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
 ## 9. 状态机（4 状态：`*ShootAndPark` 极简自动）
 
 ```
-  IDLE ──(matchMs >= SHOOT_DELAY_MS && 还有球 && 未关)──> SHOOTING ──(AutoAimAction 结束)──> IDLE
+  IDLE ──(matchMs >= SHOOT_DELAY_MS && 还有球 && 未关)──> SHOOTING ──(FixedShootAction 结束)──> IDLE
   ▲                                                                                                │
   └──────────── remainingMs <= 3s ──────▶ PARKING ── GoToStopPose ──▶ STOP ◀─────────────────────┘
 ```
 
 | 状态 | 动作 | 下一状态 |
 |------|------|---------|
-| `IDLE` | 待机；到达发射时间且还有球时投 `AutoAimAction`，`shotsFired++` | `SHOOTING` / 保持 |
-| `SHOOTING` | `AutoAimAction` 结束后立即回 `IDLE`（继续下一发） | `IDLE` |
+| `IDLE` | 待机；到达发射时间且还有球时投 `FixedShootAction`，`shotsFired++` | `SHOOTING` / 保持 |
+| `SHOOTING` | `FixedShootAction` 结束后立即回 `IDLE`（继续下一发） | `IDLE` |
 | `PARKING` | **炮台回正**（`turret.updateStow()`：yaw 朝车头、两炮机械最低收纳仰角、飞轮停、扳机关；停靠调度后主循环每帧也会自动下发）+ `actionRunner.clear()` + `GoToStopPose(drive, stopPose)`（只执行一次） | `STOP` |
 | `STOP` | 退出主循环 | — |
 
