@@ -263,12 +263,12 @@ $$
 ### 5.1 每发射器目标分配（`resolveTarget`，顺序不可调）
 
 1. **强制释放**（`forceReleaseX`，仅允许侧）→ 直接用解算 `{speed, pitch}`，扳机强制开；
-2. **平转不可行**（`autoYawFeasible=false`）→ 保持上一帧 `getTargetSpeed()/getTargetPitch()`；
+2. **平转不可行**（`autoYawFeasible=false`）→ 保持上一帧**未叠加微调的模型目标**（`lastModelTarget`），随后仍统一叠加一次微调（首次无历史时退化为当前 `getTargetSpeed()/getTargetPitch()`）；
 3. **允许发射且射程有效**（`allowFire=true && sol.rangeValid`）→ 用解算 `{speed, pitch}`；
    射程超出 `[minRange, maxRange]` 的一侧**只预载、不发射**；
 4. **预载**（`preloadFor`，**开关只控制飞轮转速，平转与仰角始终预载**）：
-   - 近端（`sol.range < minRange` 或车身中心在 `NoShootArea` 内）→
-     `pitch/speed` 取 `minRange` 处解算值，`speed = preload ? min(near.speed, preSpeedMax) : 0`；
+   - 近端（`sol.range < minRange`）→ 与中间区统一采用**投影射程**（发射器沿 x 投影到所选球门侧射区边缘 `x=±zoneEdgeXIn` 后到球门的直线距离）解算，
+     `pitch/speed` 取 `minRange` 处解算值（投影距离恒 ≤ 实际射程），`speed = preload ? min(near.speed, preSpeedMax) : 0`；
    - 远端（`sol.range > maxRange`）→ `pitch` 取 `maxRange` 处解算值（该发射器最远的最高舵机位），
      `speed = preload ? preSpeedMax : 0`；
    - 区间内 → `pitch=sol.pitch`；`speed = preload ? min(sol.speed, preSpeedMax) : 0`。
@@ -307,7 +307,6 @@ $$
 | `GoalHalfWidthIn` | 10.0 | 球门半宽（开口宽 20 in） |
 | `Turret.RelPosBig` | (−2.362, −4.173) | 大球旋转中心车体坐标；用卷尺/图纸测 |
 | `Turret.RelPosSmall` | (−2.362, 4.567) | 小球旋转中心车体坐标 |
-| `HypParams.NoShootArea` | 矩形 x∈[−24,24]、y∈[−72,72] | 不可发射区凸多边形；设 null 关闭 |
 | `Turret.fireHoldTime` | 0.15 s | 自动发射最短保持；按舵机动作时间调 |
 
 ### 6.2 平转（`YawController`，两个实例共用静态参数、按侧分字段）

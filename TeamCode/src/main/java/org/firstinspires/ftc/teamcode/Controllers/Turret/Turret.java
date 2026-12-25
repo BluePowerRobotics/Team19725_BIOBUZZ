@@ -81,8 +81,8 @@ public class Turret {
     private boolean autoYawFeasible = true;
     /** 最近一次预载是否开启 */
     private boolean autoPreloadEnabled = true;
-    /** 最近一次车辆中心是否位于不可发射区 */
-    private boolean autoInNoShootArea = false;
+    /** 上一帧未叠加人工微调的模型目标（平转不可行时用于保持，避免微调被逐帧重复叠加） */
+    private Target lastModelTarget;
     /** 最近一次解算结果；RobotPosition 不可用或首帧退化时为 null */
     private Shooter.ShotSolution autoSolution;
     /** 底盘瞄准模式：true 时平转目标恒为 0（由底盘旋转瞄准） */
@@ -201,35 +201,60 @@ public class Turret {
 
         RobotPosition robotPosition = RobotPosition.getInstanceOrNull();
         Pose2d pose = (robotPosition != null) ? robotPosition.getPose2d() : null;
-        Pose2d goal = (robotPosition != null) ? robotPosition.getGoalPose() : null;
+        RobotPosition.FieldZone zone = RobotPosition.FieldZone.MIDDLE;
+        Vector2D turretPos = null;
+        Pose2d goal = null;
+        if (isFinitePose(pose)) {
+            // 每个炮台按自身发射器地面投影的场地绝对 x 独立分区、独立选门
+            turretPos = AimGeometry.shooterGroundPos(pose, relPos());
+            zone = RobotPosition.zoneForX(turretPos.getX());
+            goal = robotPosition.getGoalPoseForZone(zone);
+        }
         if (!isFinitePose(pose) || !isFinitePose(goal)) {
             autoSolution = null;
             autoYawTarget = yawController.getTargetYaw();
             autoYawFeasible = false;
-            autoInNoShootArea = false;
+            lastModelTarget = null;
             gate.clear();
 
             yawController.update(autoYawTarget);
             shooter.update(0, shooter.getMaxPitch(), false);
             return false;
         }
+        boolean middleZone = (zone == RobotPosition.FieldZone.MIDDLE);
 
-        Vector2D turretPos = AimGeometry.shooterGroundPos(pose, relPos());
         double targetYaw = AimGeometry.bisectorToGoalYaw(pose, turretPos, goal,
                 HypParams.GoalHalfWidthIn, FIELD_CENTER);
-        double range = AimGeometry.rangeAlongRayToX(turretPos,
-                pose.heading.toDouble() + targetYaw, goal.position.x);
+
+        // 预载投影射程：发射器沿 x 投影到所选球门侧射区边缘（x = ±zoneEdgeXIn，同 y）后到球门的直线距离
+        double preloadRange = preloadProjectionRange(goal, turretPos.getY());
 
         Shooter.ShotSolution sol;
-        if (!Double.isFinite(targetYaw) || !Double.isFinite(range)) {
-            autoYawTarget = yawController.getTargetYaw();
-            autoYawFeasible = false;
-            sol = (autoSolution != null) ? autoSolution
-                    : shooter.solve(pose, goal, relPos());
+        if (middleZone) {
+            // 中间区：平转按实际定位指向 HIVE/手动选定球门；预载由投影射程解算
+            if (!Double.isFinite(targetYaw) || !Double.isFinite(preloadRange)) {
+                autoYawTarget = yawController.getTargetYaw();
+                autoYawFeasible = false;
+                sol = shooter.solve(pose, goal, relPos());
+            } else {
+                autoYawTarget = targetYaw;
+                autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
+                sol = shooter.solveAtRange(targetYaw, preloadRange);
+            }
         } else {
-            autoYawTarget = targetYaw;
-            autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
-            sol = shooter.solveAtRange(targetYaw, range);
+            // 射区（含 ±zoneEdgeXIn 边界）：与分区逻辑引入前完全一致
+            double range = AimGeometry.rangeAlongRayToX(turretPos,
+                    pose.heading.toDouble() + targetYaw, goal.position.x);
+            if (!Double.isFinite(targetYaw) || !Double.isFinite(range)) {
+                autoYawTarget = yawController.getTargetYaw();
+                autoYawFeasible = false;
+                sol = (autoSolution != null) ? autoSolution
+                        : shooter.solve(pose, goal, relPos());
+            } else {
+                autoYawTarget = targetYaw;
+                autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
+                sol = shooter.solveAtRange(targetYaw, range);
+            }
         }
         if (chassisAimMode) {
             autoYawTarget = 0;
@@ -239,12 +264,20 @@ public class Turret {
 
         boolean yawReady = yawController.update(autoYawTarget);
 
-        autoInNoShootArea = HypParams.NoShootArea != null
-                && HypParams.NoShootArea.Contains(pose.position.x, pose.position.y);
-
-        boolean triggerOn = !triggerInhibit;
-        Target target = resolveTarget(shooter, sol,
-                triggerOn && forceRelease, triggerOn && allowFire, preload);
+        // 中间区绝对禁止释放扳机（含 RB 强制释放）；射区仍按原有逻辑
+        boolean permitFire = !middleZone;
+        boolean triggerOn = !triggerInhibit && permitFire;
+        Target target;
+        if (middleZone) {
+            Shooter.Params preParams = shooter.getParams();
+            int preloadSpeed = preload ? Math.min(sol.speed, preParams.preSpeedMax) : 0;
+            target = new Target(preloadSpeed, sol.pitch);
+        } else {
+            target = resolveTarget(shooter, sol,
+                    triggerOn && forceRelease, triggerOn && allowFire, preload, preloadRange);
+        }
+        // 记录未叠加人工微调的模型目标：平转不可行分支用它保持，避免微调被逐帧重复叠加
+        lastModelTarget = target;
         // 人工微调：恒定叠加在模型解上，并始终钳到有效区间
         // （转速 [0, speedMax]，俯仰 [pitchMin, pitchMax]）
         Shooter.Params params = shooter.getParams();
@@ -254,7 +287,7 @@ public class Turret {
                 Math.min(params.pitchMax, target.pitch + autoPitchTrim));
         boolean mechReady = shooter.updateMechanisms(trimmedSpeed, trimmedPitch);
 
-        boolean canFire = autoYawFeasible && yawReady && mechReady && sol.rangeValid;
+        boolean canFire = permitFire && autoYawFeasible && yawReady && mechReady && sol.rangeValid;
         double nowSec = seconds();
         double holdSec = fireHoldTimeOverride > 0 ? fireHoldTimeOverride : fireHoldTime;
         gate.update(triggerOn && forceRelease, triggerOn && allowFire,
@@ -397,6 +430,7 @@ public class Turret {
 
     private void clearAutoFireState() {
         gate.clear();
+        lastModelTarget = null;
     }
 
     private Double manualOffset(Pose2d pose, Pose2d goal) {
@@ -498,17 +532,19 @@ public class Turret {
     }
 
     private Target resolveTarget(Shooter shooter, Shooter.ShotSolution sol,
-                                 boolean forceRelease, boolean allowFire, boolean preloadEnabled) {
+                                 boolean forceRelease, boolean allowFire, boolean preloadEnabled,
+                                 double preloadRange) {
         if (forceRelease) {
             return new Target(sol.speed, sol.pitch);
         }
         if (!autoYawFeasible) {
-            return new Target(shooter.getTargetSpeed(), shooter.getTargetPitch());
+            return (lastModelTarget != null) ? lastModelTarget
+                    : new Target(shooter.getTargetSpeed(), shooter.getTargetPitch());
         }
         if (allowFire && sol.rangeValid) {
             return new Target(autoFireSpeed(sol.speed), sol.pitch);
         }
-        return preloadFor(shooter, sol, preloadEnabled);
+        return preloadFor(shooter, sol, preloadEnabled, preloadRange);
     }
 
     private static final double AUTO_SPEED_TRIM_MAX = 150.0;
@@ -519,12 +555,22 @@ public class Turret {
         return Math.max(0, solvedSpeed + (int) Math.round(trim));
     }
 
-    private Target preloadFor(Shooter shooter, Shooter.ShotSolution sol, boolean preloadEnabled) {
+    /** 预载投影射程：发射器沿 x 投影到所选球门侧射区边缘（x = ±zoneEdgeXIn，同 y）后到球门的直线距离 */
+    private static double preloadProjectionRange(Pose2d goal, double turretY) {
+        double edgeX = (goal.position.x >= 0) ? HypParams.zoneEdgeXIn : -HypParams.zoneEdgeXIn;
+        return Math.hypot(goal.position.x - edgeX, goal.position.y - turretY);
+    }
+
+    private Target preloadFor(Shooter shooter, Shooter.ShotSolution sol, boolean preloadEnabled,
+                              double preloadRange) {
         Shooter.Params params = shooter.getParams();
         double minRange = params.pitchCot.minRange;
         double maxRange = params.pitchCot.maxRange;
-        if (autoInNoShootArea || sol.range < minRange) {
-            Shooter.ShotSolution near = shooter.solveAtRange(sol.yaw, minRange);
+        if (sol.range < minRange) {
+            // 与中间区统一采用投影射程预载（投影点比发射器更靠近球门，该距离恒 ≤ 实际射程，
+            // 解算内部再钳到 minRange）
+            double nearRange = Double.isFinite(preloadRange) ? preloadRange : minRange;
+            Shooter.ShotSolution near = shooter.solveAtRange(sol.yaw, nearRange);
             int speed = preloadEnabled ? Math.min(near.speed, params.preSpeedMax) : 0;
             return new Target(speed, near.pitch);
         }
@@ -546,6 +592,7 @@ public class Turret {
         aimSource = AimSource.NONE;
         autoYawFeasible = false;
         autoSolution = null;
+        lastModelTarget = null;
         gate.clear();
 
         manualInitialized = false;
@@ -575,7 +622,6 @@ public class Turret {
             telemetry.addData(p + "AutoYaw feasible", autoYawFeasible);
             telemetry.addData(p + "AutoYaw on target", yawController.isOnTarget());
             telemetry.addData(p + "Auto preload", autoPreloadEnabled);
-            telemetry.addData(p + "Auto in no-shoot area", autoInNoShootArea);
             telemetry.addData(p + "Auto fired", gate.isFired());
             telemetry.addData(p + "Auto trim speed / pitch", "%d / %.3f", autoSpeedTrim, autoPitchTrim);
             if (autoSolution != null) {

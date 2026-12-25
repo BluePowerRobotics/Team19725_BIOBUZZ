@@ -366,16 +366,11 @@ public class HypParams {
     public static double GoalHalfWidthIn = 10.0;
 
     /**
-     * 不可发射区（凸多边形，场坐标系，用于炮台自动瞄准的预载判定）。
-     * <p>{@code null} 表示不启用——任何位置都视为可发射；判定点为底盘中心。
-     * <p>当前为长方形：x ∈ [-24, 24]、y ∈ [-24, 24]（顶点 (24,24) 到 (-24,-24)）。
-     * <p>位于该区域内时按"最近有效射程"预载：转速/仰角取该发射器 {@code minRange} 处的解算值。
+     * 场地 x 方向射区边界 (英寸)：发射器绝对 x ≥ +本值 → audience 区（audience_up 门），
+     * ≤ -本值 → scoring 区（audience_down 门），其余为中间区（预载投影到 ±本值）。
+     * 边界本身归属射区（±24 视为在射区内）。
      */
-    public static ConvexPolygon NoShootArea = new ConvexPolygon(
-            new Vector2D(24, 24),
-            new Vector2D(24, -24),
-            new Vector2D(-24, -24),
-            new Vector2D(-24, 24));
+    public static double zoneEdgeXIn = 24.0;
 
     // ==================== HIVE 单地图解算超参 ====================
     // 单位约定：长度一律英寸（与场地坐标系一致），角度一律度（变量名带 Deg 后缀），

@@ -362,6 +362,49 @@ public class RobotPosition {
         return cachedGoalPose;
     }
 
+    /** 场地 x 方向分区：audience（x ≥ +zoneEdgeXIn）/ middle / scoring（x ≤ -zoneEdgeXIn） */
+    public enum FieldZone {
+        /** audience 射区，对应 audience_up 球门 */
+        AUDIENCE,
+        /** 中间区，球门跟随 HIVE 观测/手动选择，禁发，预载按投影到射区边缘 */
+        MIDDLE,
+        /** scoring 射区，对应 audience_down 球门 */
+        SCORING
+    }
+
+    /**
+     * 按 x 坐标分区（边界归属射区：x ≥ +zoneEdgeXIn 为 AUDIENCE，x ≤ -zoneEdgeXIn 为 SCORING）。
+     *
+     * @param x 发射器旋转中心地面投影的场地绝对 x (英寸)
+     * @return 所在分区
+     */
+    public static FieldZone zoneForX(double x) {
+        if (x >= HypParams.zoneEdgeXIn) {
+            return FieldZone.AUDIENCE;
+        }
+        if (x <= -HypParams.zoneEdgeXIn) {
+            return FieldZone.SCORING;
+        }
+        return FieldZone.MIDDLE;
+    }
+
+    /**
+     * 按分区返回该炮台的目标球门：AUDIENCE → audience_up，SCORING → audience_down，
+     * MIDDLE → 当前 HIVE/手动选择的缓存球门。
+     *
+     * @param zone 该炮台发射器所在分区
+     * @return 目标球门点（按队伍颜色选取）
+     */
+    public Pose2d getGoalPoseForZone(FieldZone zone) {
+        if (zone == FieldZone.AUDIENCE) {
+            return goalPose(false);
+        }
+        if (zone == FieldZone.SCORING) {
+            return goalPose(true);
+        }
+        return cachedGoalPose;
+    }
+
     /**
      * 操作手手动指定当前瞄准球门（TeleOp 中由副控 LT/RT 映射而来）。
      *

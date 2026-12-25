@@ -33,8 +33,8 @@ import java.util.List;
  * <p><b>主控（gamepad1）</b>
  * <ul>
  *   <li>左摇杆 → 底盘平移；右摇杆 X → 底盘旋转</li>
- *   <li>LT / RT → 按住时车头指向由该扳机选择的球门（颜色映射与副控球门选择一致，
- *       见 {@link #chassisAimGoal(boolean)}），松开恢复常规驾驶；<b>不改写炮台球门</b></li>
+ *   <li>LT / RT → 按住时车头指向由该扳机选择的球门（见 {@link #chassisAimGoal(boolean)}），
+ *       松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
  *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
  *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出</li>
@@ -46,8 +46,6 @@ import java.util.List;
  *   <li>B（按下） → 切换 <b>自动瞄准 / 手动瞄准</b>，默认自动瞄准</li>
  *   <li>Y（自动瞄准，按下） → 切换预载开关；手动瞄准（按住） → 持续复制自动瞄准参数，
  *       松开后保持（俯仰/转速/平转），直到再次动摇杆或方向键</li>
- *   <li>LT / RT（按住） → 手动选择球门：红方 LT = AudienceDown、RT = AudienceUp，
- *       蓝方相反；MT1 非 MIDDLE 读数优先，无有效读数时保持本选择</li>
  *   <li>自动瞄准：A（按住） → 允许发射（<b>始终同时释放大球与小球扳机</b>），
  *       同时持续刹车并停住底盘；RB → 强制释放两个扳机；
  *       十字键 上/下 → 大球射速微调，左/右 → 小球射速微调（步长 {@link #autoSpeedTrimStep}，
@@ -248,36 +246,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         turretSmall.stop();
 
         telemetry.setMsTransmissionInterval(20);
-        telemetry.addData("Team Color", teamColor == TeamColor.BLUE ? "BLUE" : "RED");
-        telemetry.addData("Init Pose Source", storedPose != null ? "Stored robot state" : "Default StopPose");
-        telemetry.addData("Init Pose", "%.2f, %.2f, %.1f deg",
-                initPose.position.x, initPose.position.y, Math.toDegrees(initPose.heading.toDouble()));
-        telemetry.addData("--- P1: 底盘 / 吃球 ---", "");
-        telemetry.addData("Left Stick", "Chassis Drive");
-        telemetry.addData("Right Stick X", "Chassis Rotation (disabled while aiming)");
-        telemetry.addData("Left / Right Trigger", "Aim goal selected by LT / RT (hold)");
-        telemetry.addData("X", "Toggle No-Head Mode");
-        telemetry.addData("A", "Hold: freeze + sample vision; release: reset to mean pose (fallback ResetPose)");
-        telemetry.addData("Left Bumper", "Sweeper Eat");
-        telemetry.addData("Right Bumper", "Sweeper Output");
-        telemetry.addData("P1: B", "Reset ball count");
-        telemetry.addData("--- P2: 炮台 ---", "");
-        telemetry.addData("B", "Toggle Auto / Manual Aim (auto by default)");
-        telemetry.addData("Y", "Auto: toggle preload | Manual: hold to copy auto aim params");
-        telemetry.addData("P2: LT / RT", "Manual goal: Down / Up (RED), Up / Down (BLUE)");
-        telemetry.addData("Auto: A", "Fire BOTH + Brake (hold)");
-        telemetry.addData("Auto: RB", "Force release BOTH triggers");
-        telemetry.addData("Auto: Dpad U/D / L/R", "Speed trim big / small (%d tick/s step)", autoSpeedTrimStep);
-        telemetry.addData("Auto: Sticks Y", "Pitch trim: LstickY small | RstickY big");
-        telemetry.addData("Auto: LB", "Clear all trim offsets");
-        telemetry.addData("P1: Start", "Toggle shovel up / down");
-        telemetry.addData("Goal half width", "%.1f in", HypParams.GoalHalfWidthIn);
-        telemetry.addData("Manual: Sticks", "LstickY small pitch rate | RstickY big pitch rate | LstickX yaw rate");
-        telemetry.addData("Manual: X", "Cycle yaw mode REL / ABS / GOAL");
-        telemetry.addData("Manual: Dpad", "U/D big speed | L/R small speed");
-        telemetry.addData("Manual: A", "Release BOTH triggers (hold; re-press after mode switch)");
-        telemetry.update();
-        telemetry.setMsTransmissionInterval(250);
 
         waitForStart();
 
@@ -285,17 +253,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         onStartCalibration();
 
         while (opModeIsActive()) {
-            // ======== 球门选择：操作手手动指定（MT1 非 MIDDLE 读数优先级更高） ========
-            // 放在 update() 之前：update() 会用本帧 MT1 的非 MIDDLE 观测覆盖手动选择；
-            // 没有有效观测时保持上一帧读数或本次操作手输入。
-            if (gamepad2.left_trigger > 0.5) {
-                // 红方 LT → AudienceDown；蓝方 LT → AudienceUp
-                RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.RED);
-            } else if (gamepad2.right_trigger > 0.5) {
-                // 红方 RT → AudienceUp；蓝方 RT → AudienceDown
-                RobotPosition.getInstance().setManualGoalDown(teamColor == TeamColor.BLUE);
-            }
-
             // ======== 球道计数方向：由 Sweeper 依据实际下发的电机指令自动设置 ========
             // 不再按主控按键推断（发射期间送球联动会把电机改成 setGiveBall，
             // 按键状态与实际指令会不一致）。RobotPosition.update() 早于本帧的
@@ -496,6 +453,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                         autoSpeedTrimBig, autoSpeedTrimSmall);
                 telemetry.addData("Auto trim pitch big / small", "%.3f / %.3f",
                         autoPitchTrimBig, autoPitchTrimSmall);
+                // 自动瞄准当前下发的目标（已叠加微调并钳到有效区间）
             }
             // 车头与炮台共用的球门（单一来源，便于操作手确认"打的是哪一个门"）
             Pose2d sharedGoal = RobotPosition.getInstance().getGoalPose();
@@ -506,7 +464,15 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
             //chassis.telemetry();
             //sweeper.setTelemetry();
-
+            if (autoAim) {
+                telemetry.addData("Auto target speed big / small (tick/s)", "%d / %d",
+                        turretBig.getShooter().getTargetSpeed(), turretSmall.getShooter().getTargetSpeed());
+                telemetry.addData("Auto target pitch big / small", "%.3f / %.3f",
+                        turretBig.getShooter().getTargetPitch(), turretSmall.getShooter().getTargetPitch());
+                telemetry.addData("Auto target yaw big / small (deg)", "%.1f / %.1f",
+                        Math.toDegrees(turretBig.yawController.getTargetYaw()),
+                        Math.toDegrees(turretSmall.yawController.getTargetYaw()));
+            }
             if (!autoAim) {
                 telemetry.addLine("--- manual targets ---");
                 telemetry.addData("Manual assist (Y)", assistHeld ? "COPY AUTO" : "idle");
@@ -523,8 +489,8 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             telemetry.addData("Pose Theta", "%.2f deg", Math.toDegrees(RobotPosition.getInstance().getTheta()));
             telemetry.addData("Reset vision samples", resetSamples.size());
             telemetry.addData("Fire armed (A re-press)", fireArmed);
-            turretBig.setTelemetry();
-            turretSmall.setTelemetry();
+            //turretBig.setTelemetry();
+            //turretSmall.setTelemetry();
 
             telemetry.update();
 
