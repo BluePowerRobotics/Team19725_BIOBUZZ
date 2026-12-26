@@ -65,15 +65,15 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
         return mirror(startPose());
     }
 
-    /** 红方终点位姿：waypoints[1] 位置 + 掉头后的航向 180°。 */
-    private static Pose2d endPoseRed() {
+    /** 红方 hiveDown 终点位姿（终点航向 = {@link #END_HEADING_RAD}）。 */
+    public static Pose2d hiveDownEndRed() {
         Pose2d p = p()[1];
         return new Pose2d(p.position.x, p.position.y, END_HEADING_RAD);
     }
 
-    /** 蓝方终点位姿 = 红方终点中心对称（位置取反、航向 +180° → 0°）。 */
-    private static Pose2d endPoseBlue() {
-        return mirror(endPoseRed());
+    /** 蓝方 hiveDown 终点位姿（红方中心对称）。 */
+    public static Pose2d hiveDownEndBlue() {
+        return mirror(hiveDownEndRed());
     }
 
     /**
@@ -115,12 +115,12 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
 
     /** 红方 HIVE 备用路线：以航向 0 直线下到 HIVE 下方 → 终点原地旋转到 π。 */
     public static Action buildPathRed() {
-        return buildRoute(startPose(), endPoseRed(), TRAVEL_HEADING_RAD);
+        return buildRoute(startPose(), hiveDownEndRed(), TRAVEL_HEADING_RAD);
     }
 
     /** 蓝方 HIVE 备用路线（红方中心对称）：以航向 π 直线下到 HIVE 下方 → 终点原地旋转到 0°。 */
     public static Action buildPathBlue() {
-        return buildRoute(startPoseBlue(), endPoseBlue(), TRAVEL_HEADING_RAD + Math.PI);
+        return buildRoute(startPoseBlue(), hiveDownEndBlue(), TRAVEL_HEADING_RAD + Math.PI);
     }
 
     /**

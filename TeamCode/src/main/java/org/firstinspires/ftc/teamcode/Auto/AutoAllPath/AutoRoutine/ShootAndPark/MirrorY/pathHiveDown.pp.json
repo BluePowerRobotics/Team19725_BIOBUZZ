@@ -1,11 +1,11 @@
 {
   "version": "3.0.0",
-  "timestamp": "2026-12-26T02:13:51.576Z",
+  "timestamp": "2026-12-26T09:37:46.539Z",
   "startPoint": {
     "x": 62,
     "y": 132.18031496,
-    "headingDeg": 90,
-    "locked": false
+    "locked": false,
+    "headingDeg": 90
   },
   "lines": [
     {
@@ -21,7 +21,7 @@
       "route": "strafeTo",
       "headingMode": "tangent",
       "endPoint": {
-        "x": 60,
+        "x": 61.7,
         "y": 12.9,
         "headingDeg": 90
       }

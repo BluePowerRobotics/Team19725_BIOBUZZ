@@ -8,6 +8,6 @@ public class pathHiveDown_waypoints {
     // Field coordinates: centered 144 in field (inches), headings in radians.
     Pose2d[] points = new Pose2d[] {
             new Pose2d(-8.75, 61.430315, Math.toRadians(90.0)),
-            new Pose2d(-10.75, -57.85, Math.toRadians(90.0)),
+            new Pose2d(-9.05, -57.85, Math.toRadians(90.0)),
     };
 }
