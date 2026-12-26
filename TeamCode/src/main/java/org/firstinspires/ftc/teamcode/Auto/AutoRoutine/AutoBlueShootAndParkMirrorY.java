@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStop
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.HiveDownPathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ParkAfterHiveDownPathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ShootAndParkMirrorYPathJsonData;
+import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly.ParkMirrorYPathJsonData;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
@@ -80,10 +81,11 @@ public class AutoBlueShootAndParkMirrorY extends LinearOpMode {
 
     /**
      * 状态：HIVE_WAIT 开局检测抬升侧、IDLE 待机、HIVE_DOWN 备用路线行驶中、
-     * SHOOTING 发射中、PARK_BY_HIVE_DOWN 备用分支专用停车路线行驶中、
+     * SHOOTING 发射中、PARK_WAIT 第一段已跑完、在停靠点等待最后 3 s、
+     * PARK_BY_HIVE_DOWN 备用分支专用停车路线行驶中、
      * PARKING 停靠、STOP 结束
      */
-    private enum State { HIVE_WAIT, IDLE, HIVE_DOWN, SHOOTING, PARK_BY_HIVE_DOWN, PARKING, STOP }
+    private enum State { HIVE_WAIT, IDLE, HIVE_DOWN, SHOOTING, PARK_WAIT, PARK_BY_HIVE_DOWN, PARKING, STOP }
     private State state = State.HIVE_WAIT;
     /** 本局实际走的路线（遥测）：undecided 未判定 / normal 原地发射 / hiveDown 跨场备用路线 */
     private String routeLabel = "undecided";
@@ -154,14 +156,18 @@ public class AutoBlueShootAndParkMirrorY extends LinearOpMode {
                 sweeper.setStop();
                 sweeper.update();
                 if (routeLabel.startsWith("hiveDown")) {
-                    // 本局已走 hiveDown 备用分支：停车路线由 PARK_BY_HIVE_DOWN 统一投递，
-                    // 这里只停炮台 / 扳机，既不清空队列也不投递普通停车路径。
+                    // 本局已走 hiveDown 备用分支：停车路线由 PARK_BY_HIVE_DOWN 统一投递
                     parkScheduled = true;
+                } else if (state == State.PARK_WAIT) {
+                    // 第一段已跑完并在停靠点等待 → 只补走 pathParkMirrorY 末段（约 8 in）
+                    actionRunner.add(ParkMirrorYPathJsonData.buildLastSegBlue());
+                    parkScheduled = true;
+                    state = State.PARKING;
                 } else {
+                    // 第一段还没跑完（时间不够）→ 兜底：直接走完整停靠路径
                     actionRunner.clear();
-                    // 固定停靠：按 pathShootAndParkMirrorY.pp.json（蓝方中心对称 MirrorY）
-                    ShootAndParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
-                    actionRunner.add(ShootAndParkMirrorYPathJsonData.buildPathBlue());
+                    ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
+                    actionRunner.add(ParkMirrorYPathJsonData.buildPathBlueMirrorY());
                     parkScheduled = true;
                     state = State.PARKING;
                 }
@@ -253,13 +259,21 @@ public class AutoBlueShootAndParkMirrorY extends LinearOpMode {
                         break;
 
                     case SHOOTING:
-                        // 备用分支：发射动作（含约 3s 持球）结束后接专用停车路线；普通分支回 IDLE
+                        // 备用分支：接专用停车路线；普通分支：立即走 pathShootAndParkMirrorY
+                        // 唯一段到停靠点，然后原地等待最后 3 s
                         if (routeLabel.startsWith("hiveDown")) {
                             scheduleParkAfterHiveDown();
                             state = State.PARK_BY_HIVE_DOWN;
                         } else {
-                            state = State.IDLE;
+                            // 只走 pathParkMirrorY 的第 1 段（停在停靠格外），最后 3 s 再走末段进位
+                            ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
+                            actionRunner.add(ParkMirrorYPathJsonData.buildSeg1Blue());
+                            state = State.PARK_WAIT;
                         }
+                        break;
+
+                    case PARK_WAIT:
+                        // 第一段行驶中 / 已到停靠点：只等最后 3 s，不投递任何动作
                         break;
 
                     case PARK_BY_HIVE_DOWN:
