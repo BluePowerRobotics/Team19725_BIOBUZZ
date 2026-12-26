@@ -62,6 +62,15 @@ public class TeleOpBlueCalibrated extends TeleOpMainBase {
         return true;
     }
 
+    /**
+     * 开启每次发射参数 CSV 记录：程序结束时保存到 Robot Controller 外部存储的
+     * {@code tuning/shots_blue_<时间戳>.csv}（见 {@link TeleOpMainBase#logShotsToCsv()}）。
+     */
+    @Override
+    protected boolean logShotsToCsv() {
+        return true;
+    }
+
     // ==================== 启动校准 ====================
 
     /**
