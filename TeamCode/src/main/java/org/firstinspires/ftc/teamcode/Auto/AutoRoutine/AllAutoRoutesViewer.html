@@ -483,19 +483,28 @@ progA({
         ' → 7 s 超时（route=hiveDown+wait+parkAfterHiveDown）：HiveDownPathJsonData.buildPath(RED) 直线下到 HIVE 下方 + 终点原地转 180°，' +
         '用 JsonPoint.HIVE_DOWN_START 开局连发，发射结束后 SleepAction(HIVE_DOWN_WAIT_SEC=3.0) 原地纯等待，' +
         '再走专用停车路线 ParkAfterHiveDownPathJsonData.buildPath(RED)（2 段：splineTo(TANGENT) → splineToSplineHeading(SPLINE)）→ 收炮台 → STOP。' +
-        '【含条件分支】实线 = normal 分支（原地不动，只有最后的停靠段 pathShootAndParkMirrorY）；' +
+        '【含条件分支】实线 = normal 分支（原地不动发射 → pathParkMirrorY 两段停靠：第 1 段 splineToSplineHeading(reversed) 到停靠格外 → ' +
+        '段末原地等待到剩 3 s → 末段 strafeToConstantHeading 约 8 in 进位）；' +
         '半透明虚线 = hiveDown 分支（pathHiveDown → 原地转 180° → pathParkAfterHiveDown），' +
-        '可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭：关闭后 7 s 未检测到也不移动，按 normal 原地发射并以 pathShootAndParkMirrorY 停车',
+        '可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭：关闭后 7 s 未检测到也不移动，按 normal 原地发射并以同一 pathParkMirrorY 两段停车',
   steps:[
-    {p:'spMirror', l:0, brc:'normal',
-     act:'ShootAndParkMirrorYPathJsonData.buildPathRed() · spMirror[0]（normal 分支：停靠段）',
+    {p:'parkMirror', l:0, brc:'normal', hRead:true,
+     act:'ParkMirrorYPathJsonData.buildSeg1Red() · pathParkMirrorY[0]（splineToSplineHeading，reversed，切线 -180°→实车帧 -90°）',
      sf:[S_branch('HIVE 检测（7 s）', 'HIVE_WAIT：每帧读 RobotPosition 融合定位器内 MT1Localizer 本帧结果，' +
                      'isHiveEstimated() 且 getHiveState() ∉ {MIDDLE, UNKNOWN} → 判为抬升侧；不开新会话、不额外调用 mt1.update()。' +
                      'hiveDown 分支可用 ENABLE_HIVE_DOWN_ROUTE 关闭（false → 不移动、按 normal 原地发射）'),
          S_branch('normal：原地待机 → 5 s 起点发射', '检测到抬升侧后 route=normal：不投递任何移动，' +
                      '等 matchMs ≥ SHOOT_DELAY_MS(5000) 在起点用 MIRROR_Y_START 参数发射'),
          S_shoot('MIRROR_Y_START', true)],
-     st:[S_park()]},
+     st:[S_waitAnn('等待至 T-3 s', 'SHOOTING 结束 → 立即投递 ParkMirrorYPathJsonData.buildSeg1Red()（splineToSplineHeading，' +
+                     'setReversed(true)，切线 -180°→实车帧 -90°）；第一段跑完 actionRunner 空闲 → State.PARK_WAIT 原地等待，' +
+                     '不投递任何动作，直到 matchMs 剩余 ≤ PARK_TIME_THRESHOLD_MS(3000)')]},
+    {p:'parkMirror', l:1, brc:'normal', hRead:true,
+     act:'ParkMirrorYPathJsonData.buildLastSegRed() · pathParkMirrorY[1]（strafeToConstantHeading，非 reversed）',
+     st:[S_park('停靠（末段进位）', '剩余 ≤ 3 s → actionRunner.add(buildLastSegRed())：strafeToConstantHeading 沿当前航向（90°）' +
+                 '直行约 8 in 进位到停靠点；已站在停靠点 0.5 in 内则返回空动作。跑完 → PARKING：收炮台后 STOP。' +
+                 '兜底：若到 T-3 s 时第一段还没跑完（state ≠ PARK_WAIT）→ actionRunner.clear() 后一次性跑完整 ' +
+                 'pathParkMirrorY（2 段，不再分段）')]},
     {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
      act:'HiveDownPathJsonData.buildPath(RED) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
      note:'7 s 超时（HIVE_TAG_TIMEOUT_MS=7000）→ hiveDown 备用分支，起点与程序起点同一点；' +
@@ -514,25 +523,34 @@ progA({
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，tangent 110°→实车帧 200°）',
      st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
-                 '不再走普通停车路径 pathShootAndParkMirrorY；末段终点 (-46.00, -63.16) h90°（切线 200° 不是航向）')]}
+                 '不再走普通停车路径 pathParkMirrorY；末段终点 (-46.00, -63.16) h90°（切线 200° 不是航向）')]}
   ]
 });
 progA({
   id:'A10', name:'AutoBlueShootAndParkMirrorY', team:'B', startPath:'spMirror', startHead:0,
   file:'Auto/AutoRoutine/AutoBlueShootAndParkMirrorY.java',
-  notes:'与 A9 完全同结构（中心对称）：normal 分支 = 原地 5 s 后用 MIRROR_Y_START 发射；' +
+  notes:'与 A9 完全同结构（中心对称）：normal 分支 = 原地 5 s 后用 MIRROR_Y_START 发射 → pathParkMirrorY 两段停靠' +
+        '（第 1 段 splineToSplineHeading(reversed) 到停靠格外 → 段末原地等待到剩 3 s → 末段 strafeToConstantHeading 约 8 in 进位）；' +
         'hiveDown 分支 = HiveDownPathJsonData.buildPath(BLUE)（直线 + 终点掉头，终点航向归一为 0°）→ HIVE_DOWN_START 发射 → ' +
         'SleepAction(HIVE_DOWN_WAIT_SEC=3.0) 原地等待 → ParkAfterHiveDownPathJsonData.buildPath(BLUE) 专用停车（2 段）→ 收炮台。' +
-        '【含条件分支】可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭 hiveDown 分支（关闭后不移动、按 normal 原地发射并以普通停车路径收尾）',
+        '【含条件分支】可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭 hiveDown 分支（关闭后不移动、按 normal 原地发射并以同一 pathParkMirrorY 两段收尾）',
   steps:[
-    {p:'spMirror', l:0, brc:'normal',
-     act:'ShootAndParkMirrorYPathJsonData.buildPathBlue() · spMirror[0]（normal 分支：停靠段）',
+    {p:'parkMirror', l:0, brc:'normal', hRead:true,
+     act:'ParkMirrorYPathJsonData.buildSeg1Blue() · pathParkMirrorY[0]（splineToSplineHeading，reversed，蓝方切线 0°）',
      sf:[S_branch('HIVE 检测（7 s）', '蓝方同 A9：HIVE_WAIT 每帧读 MT1Localizer 本帧结果，' +
                      'isHiveEstimated() 且 getHiveState() ∉ {MIDDLE, UNKNOWN} → 抬升侧；' +
                      'hiveDown 分支可用 ENABLE_HIVE_DOWN_ROUTE 关闭（false → 不移动、按 normal 原地发射）'),
          S_branch('normal：原地待机 → 5 s 起点发射', 'route=normal：原地待机到 SHOOT_DELAY_MS(5000)，起点用 MIRROR_Y_START 发射'),
          S_shoot('MIRROR_Y_START', true)],
-     st:[S_park()]},
+     st:[S_waitAnn('等待至 T-3 s', 'SHOOTING 结束 → 立即投递 ParkMirrorYPathJsonData.buildSeg1Blue()（红方段列表经 PathEngine.mirror：' +
+                     '位置取反、航向/切线 +180°，setReversed 不变）；第一段跑完 actionRunner 空闲 → State.PARK_WAIT 原地等待，' +
+                     '直到 matchMs 剩余 ≤ PARK_TIME_THRESHOLD_MS(3000)')]},
+    {p:'parkMirror', l:1, brc:'normal', hRead:true,
+     act:'ParkMirrorYPathJsonData.buildLastSegBlue() · pathParkMirrorY[1]（strafeToConstantHeading，非 reversed）',
+     st:[S_park('停靠（末段进位）', '剩余 ≤ 3 s → actionRunner.add(buildLastSegBlue())：strafeToConstantHeading 沿当前航向（-90°）' +
+                 '直行约 8 in 进位到停靠点；已站在停靠点 0.5 in 内则返回空动作。跑完 → PARKING：收炮台后 STOP。' +
+                 '兜底：若到 T-3 s 时第一段还没跑完（state ≠ PARK_WAIT）→ actionRunner.clear() 后一次性跑完整 ' +
+                 'pathParkMirrorY（2 段中心对称，不再分段）')]},
     {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
      act:'HiveDownPathJsonData.buildPath(BLUE) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
      note:'7 s 超时 → buildPath(BLUE)（红方中心对称），起点与程序起点同一点；' +

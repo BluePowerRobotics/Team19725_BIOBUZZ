@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ParkOnly;
 
 import com.acmerobotics.roadrunner.Action;
+import com.acmerobotics.roadrunner.InstantAction;
 import com.acmerobotics.roadrunner.Pose2d;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine;
@@ -8,6 +9,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.Pat
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine.Seg;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
+import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 
 import java.util.Arrays;
 import java.util.List;
@@ -127,5 +129,29 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
     /** 蓝方最后一段（红方中心对称），从当前实际位姿出发。 */
     public static Action buildSeg2Blue() {
         return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()).subList(1, 2), null);
+    }
+
+    /**
+     * 最后一段（第 2 段），从当前实际位姿出发；若车已站在停靠点 0.5 in 内则返回空动作。
+     *
+     * <p>供「发射后先跑 pathShootAndParkMirrorY 到停靠点等待、最后 3 s 才补走末段」的程序使用：
+     * 此时车通常已停在停靠点，直接构建会得到零长度轨迹（Road Runner 会抛异常），故先做距离判定。
+     */
+    public static Action buildLastSegRed() {
+        return lastSegOrNoop(toFieldFrame(pathParkMirrorY_waypoints.POINTS[2]), buildSeg2Red());
+    }
+
+    /** 蓝方最后一段（红方中心对称），从当前实际位姿出发；已到位则返回空动作。 */
+    public static Action buildLastSegBlue() {
+        return lastSegOrNoop(mirror(toFieldFrame(pathParkMirrorY_waypoints.POINTS[2])), buildSeg2Blue());
+    }
+
+    private static Action lastSegOrNoop(Pose2d target, Action seg) {
+        Pose2d cur = RobotPosition.getInstance().getPose2d();
+        double d = Math.hypot(cur.position.x - target.position.x, cur.position.y - target.position.y);
+        if (d < 0.5) {
+            return new InstantAction(() -> { });
+        }
+        return seg;
     }
 }
