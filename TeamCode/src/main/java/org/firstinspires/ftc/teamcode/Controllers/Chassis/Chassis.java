@@ -172,6 +172,20 @@ public class Chassis {
         // 不创建电压闸门，天然不受限；纯调参（ChassisCompTuner）显式传 enablePowerLimit=false，
         // 同样跳过电压闸门，避免调参结果被限速污染
         this.voltageGate = enablePowerLimit ? new VoltageGate(hardwareMap) : null;
+
+        // 自动阶段：仅当检测到 HIVE 的 AprilTag 才做开局视觉复位（遥操不参与）
+        // 所有自动 OpMode 都经由本构造器创建底盘，因此这一处即覆盖全部自动程序；
+        // isTeleOp=true 时整段跳过，遥操行为完全不变。
+        // 纯 Pinpoint（pinpointOnly=true）没有融合定位器，方法恒返回 false，遥测显示 skipped (pinpoint)。
+        if (!isTeleOp) {
+            RobotPosition robotPosition = RobotPosition.getInstanceOrNull();
+            if (robotPosition != null) {
+                boolean resetDone = robotPosition.resetWithVisionIfHiveDetected(startPose);
+                telemetry.addData("StartVisionReset", resetDone
+                        ? "done (HIVE tag)"
+                        : (pinpointOnly ? "skipped (pinpoint)" : "skipped (no HIVE tag)"));
+            }
+        }
     }
 
     public void setUseNoHeadMode(boolean useNoHeadMode){

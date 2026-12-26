@@ -56,11 +56,8 @@ public class AutoBlueRoutinePushGroundBall extends LinearOpMode {
     private Turret turretSmall;
 
     private final TeamColor teamColor = TeamColor.BLUE;
-    /** 蓝方起点 = 红方起点的中心对称 (x,y)→(-x,-y), heading→-heading */
-    private final Pose2d startPose = new Pose2d(
-            -Routine_PushGroundBall_PathJsonData.START_POSE.position.x,
-            -Routine_PushGroundBall_PathJsonData.START_POSE.position.y,
-            Routine_PushGroundBall_PathJsonData.START_POSE.heading.toDouble() + Math.PI);
+    /** 蓝方起点 = 红方起点的中心对称 (x,y)→(-x,-y), heading→+π */
+    private final Pose2d startPose = Routine_PushGroundBall_PathJsonData.startPoseBlue();
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
@@ -74,7 +71,7 @@ public class AutoBlueRoutinePushGroundBall extends LinearOpMode {
         Routine_PushGroundBall_PathJsonData.WAIT_AT_SEGMENT_END = false;
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);

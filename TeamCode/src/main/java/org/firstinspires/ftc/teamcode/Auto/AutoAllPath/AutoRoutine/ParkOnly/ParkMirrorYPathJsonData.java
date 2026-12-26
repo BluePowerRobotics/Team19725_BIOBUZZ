@@ -7,92 +7,125 @@ import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.Pat
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine.HeadingMode;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.PathEngine.Seg;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
-import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * 由 {@code Auto/AutoAllPath/AutoRoutine/ParkOnly/pathParkMirrorY.pp.json} 导出的路径数据。
+ * {@code pathParkMirrorY.java}（曲线 + 直线两段停靠）的路线数据类。
  *
- * <p>该 JSON 为 <b>Pedro Pathing</b> 坐标系（原点场地左下、144×144 in），本类按
- * 与 {@link org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.Routine.AutoRoutine_PathJsonData}
- * 相同的约定转换到 Road Runner 场坐标系：
- * <pre>
- *   x_rr      = 72 - y_pedro
- *   y_rr      = x_pedro - 72
- *   heading_rr = heading_pedro + 90°
- * </pre>
- *
- * <p>本类只按 JSON <b>line 顺序逐条</b>声明 {@link Seg}（route + headingMode + 终点位姿 +
- * 终点切线 + reversed + waitAfterMs），由 {@link PathEngine} 直译成 Road Runner 的
- * {@code splineTo* / strafeTo*} 调用，不做贝塞尔复刻、不做采样插点。
+ * <p><b>唯一权威</b>：本类逐段照抄生成文件里 {@code route(MecanumDrive)} 的 builder 调用链
+ * （RR 方法、切线常量、{@code setReversed} 位置、{@code waitSeconds} 位置），点位<b>一律</b>取自
+ * {@link pathParkMirrorY_waypoints#POINTS}（0 = 起点，i = 第 i 段终点），
+ * 不再出现任何坐标字面量。
  *
  * <p><b>蓝方</b>：由红方段列表经 {@link PathEngine#mirror(List)} 中心对称得到
- * （{@code (x,y) ↦ (-x,-y)}，航向 / 切线 {@code ↦ +180°}）。
+ * （{@code (x,y) ↦ (-x,-y)}，航向 / 切线 {@code ↦ +180°}，{@code setReversed} 不变）。
  *
- * <p>每条路径从<b>当前位姿</b>出发构建，可与任何上游 Action 平滑拼接。
+ * <p>路径从<b>当前位姿</b>出发构建，可与任何上游 Action 平滑拼接。
  */
 public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
 
-    /** JSON 设计起点：Pedro(62, 132.18031496, 90°) */
-    /** 红方起点：JSON startPoint (62, 132.18031496)；MirrorY 系列起始航向固定为 0 rad（-90° 经 pedro() 换算）。 */
-    public static final Pose2d START_POSE = pedro(62, 132.18031496, -90);
-    /** 蓝方起点 = 红方起点中心对称 */
-    public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
+    /** MirrorY 组红方起点航向 (rad)：0；蓝方沿中心对称取 180°。 */
+    private static final double START_HEADING_RAD = 0.0;
 
-    /** line[0] 终点：Pedro(8.9, 126.1, 0°) */
-    private static final Pose2d PARK_WAYPOINT_POSE = pedro(8.9, 126.1, 0);
-    /** line[1] 终点（停靠点）：Pedro(8.84, 118, 0°) */
-    private static final Pose2d PARK_END_POSE = pedro(8.84, 118, 0);
+    /** 红方起点（waypoints[0] 位置 + 航向 0） */
+    public static final Pose2d START_POSE = startPose();
+    /** 蓝方起点 = 红方起点中心对称（位置取反、航向 180°） */
+    public static final Pose2d START_POSE_BLUE = startPoseBlue();
 
-    /** 停靠路径轮速上限 (in/s)：line[0] 曲线 + line[1] 直线，走短路径档 */
+    /** 停靠路径轮速上限 (in/s)：曲线 + 直线，走短路径档 */
     private static final double PARK_MAX_VEL = 47;
 
-    /** 是否按 JSON 的 {@code waitAfterMs} 在 line[0] 终点停顿 2.5 s。 */
+    /** 是否按生成文件在第 1 段末尾 {@code waitSeconds(2.5)}。 */
     public static boolean WAIT_AT_SEGMENT_END = true;
 
     private ParkMirrorYPathJsonData() {
     }
 
     /**
-     * 红方 MirrorY 停靠段（Pedro → RR）。
+     * 位姿表：生成文件帧 → 下发帧（每次构建时按当前坐标系开关重新换算）。
+     *
+     * <p>[0] 起点，[1] 曲线段终点，[2] 停靠点。
+     */
+    private static Pose2d[] p() {
+        return toFieldFrame(pathParkMirrorY_waypoints.POINTS);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的红方起点（航向固定 {@link #START_HEADING_RAD}）。 */
+    public static Pose2d startPose() {
+        Pose2d p = toFieldFrame(pathParkMirrorY_waypoints.POINTS[0]);
+        return new Pose2d(p.position.x, p.position.y, START_HEADING_RAD);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的蓝方起点（红方起点中心对称，航向随之为 180°）。 */
+    public static Pose2d startPoseBlue() {
+        return mirror(startPose());
+    }
+
+    /**
+     * 红方 MirrorY 停靠段。
      *
      * <pre>
-     *   line[0] splineTo / spline  ：end(8.9, 126.1) h=0°，切线 -180°，reversed，waitAfter 2500
-     *   line[1] strafeTo / constant：end(8.84, 118) h=0°，waitAfter 0
+     *   setReversed(true); [1] splineToSplineHeading(p[1], tan -180°)   wait 2.5
+     *   [2] strafeToConstantHeading(p[2])
      * </pre>
      */
     private static List<Seg> segsMirrorY() {
+        Pose2d[] p = p();
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.SPLINE, PARK_WAYPOINT_POSE, pedroAngle(-180))
+                Seg.splineTo(HeadingMode.SPLINE, p[1],
+                                toFieldFrameAngle(Math.toRadians(-180.0)))
                         .reversed().waitAfter(WAIT_AT_SEGMENT_END ? 2.5 : 0.0),
-                Seg.strafeTo(HeadingMode.CONSTANT, PARK_END_POSE, pedroAngle(0)));
+                Seg.strafeTo(HeadingMode.CONSTANT, p[2], p[2].heading.toDouble()));
     }
 
     /**
-     * 红方 MirrorY 停靠完整路径 = line[0] + line[1]（含 line[0] 终点停顿 2.5 s）。
+     * 红方 MirrorY 停靠完整路径（含第 1 段末尾停顿 2.5 s）。
      *
-     * <p>起点通常为 {@link HypParams#startPoseRedMirrorY}；
-     * 终点为 RR(-46, -63.16, 90°)，与 {@link HypParams#StopPoseRedMirrorY}
-     * 在数值上有偏差，停靠动作最终由 {@code GoToStopPose} 收尾。
+     * <p>起点通常为 {@code HypParams.startPoseRedMirrorY}；停靠动作最终由 {@code GoToStopPose} 收尾。
      */
     public static Action buildPathRedMirrorY() {
-        return run(PARK_MAX_VEL, segsMirrorY(), START_POSE);
+        return run(PARK_MAX_VEL, segsMirrorY(), startPose());
     }
 
     /**
-     * 蓝方 MirrorY 停靠完整路径（红方中心对称）。
+     * 蓝方 MirrorY 停靠完整路径（红方中心对称；镜像在帧转换之后执行）。
      *
-     * <p>起点通常为 {@link HypParams#startPoseBlueMirrorY}，终点 RR(46, 63.16, 270°)。
+     * <p>起点通常为 {@code HypParams.startPoseBlueMirrorY}。
      */
     public static Action buildPathBlueMirrorY() {
-        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()), START_POSE_BLUE);
+        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()), startPoseBlue());
     }
 
     /** 根据 TeamColor 一键派发。 */
     public static Action buildPath(TeamColor teamColor) {
         return teamColor == TeamColor.RED ? buildPathRedMirrorY() : buildPathBlueMirrorY();
+    }
+
+    /**
+     * 只跑第 1 段（{@code splineToSplineHeading} → p[1]）。
+     *
+     * <p>供「开局立即走第一段、段末待机、比赛最后 3 s 再走第 2 段」的程序使用：
+     * 段序列与 {@link #buildPathRedMirrorY()} 完全相同，只是截断到第 1 段。
+     */
+    public static Action buildSeg1Red() {
+        return run(PARK_MAX_VEL, segsMirrorY().subList(0, 1), startPose());
+    }
+
+    /** 蓝方第 1 段（红方中心对称）。 */
+    public static Action buildSeg1Blue() {
+        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()).subList(0, 1), startPoseBlue());
+    }
+
+    /** 最后一段（第 2 段 {@code strafeToConstantHeading} → p[2]），从当前实际位姿出发。 */
+    public static Action buildSeg2Red() {
+        return run(PARK_MAX_VEL, segsMirrorY().subList(1, 2), null);
+    }
+
+    /** 蓝方最后一段（红方中心对称），从当前实际位姿出发。 */
+    public static Action buildSeg2Blue() {
+        return run(PARK_MAX_VEL, PathEngine.mirror(segsMirrorY()).subList(1, 2), null);
     }
 }

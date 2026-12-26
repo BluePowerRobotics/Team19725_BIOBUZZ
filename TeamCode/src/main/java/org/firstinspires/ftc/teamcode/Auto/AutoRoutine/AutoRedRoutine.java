@@ -78,7 +78,7 @@ public class AutoRedRoutine extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** path1.pp.json 起点（替代 HypParams.startPoseRed） */
-    private final Pose2d startPose = AutoRoutine_PathJsonData.START_POSE;
+    private final Pose2d startPose = AutoRoutine_PathJsonData.startPose();
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
@@ -94,7 +94,7 @@ public class AutoRedRoutine extends LinearOpMode {
         AutoRoutine_PathJsonData.WAIT_AT_SEGMENT_END = false;
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);

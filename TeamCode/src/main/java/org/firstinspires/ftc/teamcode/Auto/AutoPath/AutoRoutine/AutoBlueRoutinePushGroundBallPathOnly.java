@@ -44,10 +44,7 @@ public class AutoBlueRoutinePushGroundBallPathOnly extends LinearOpMode {
 
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝方起点 = 红方起点中心对称 */
-    private final Pose2d startPose = new Pose2d(
-            -Routine_PushGroundBall_PathJsonData.START_POSE.position.x,
-            -Routine_PushGroundBall_PathJsonData.START_POSE.position.y,
-            Routine_PushGroundBall_PathJsonData.START_POSE.heading.toDouble() + Math.PI);
+    private final Pose2d startPose = Routine_PushGroundBall_PathJsonData.startPoseBlue();
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private boolean parkScheduled = false;
@@ -60,7 +57,7 @@ public class AutoBlueRoutinePushGroundBallPathOnly extends LinearOpMode {
         Routine_PushGroundBall_PathJsonData.WAIT_AT_SEGMENT_END = true;
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
 
         telemetry.addData("Status", "Initialized (PushGroundBall PathOnly, BLUE)");
