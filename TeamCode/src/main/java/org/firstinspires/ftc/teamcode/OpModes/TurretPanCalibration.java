@@ -43,7 +43,8 @@ import java.util.Locale;
  * 再叠加 `YawController.travelTimeScale` 的保守系数作为第二重保险。
  *
  * <p><b>零位确认</b>：舵机与炮台完全耦合、位置绝对，把炮台转到"朝车头"时读到的舵机位置
- * 即为零位，填入 {@link YawController#bigServoZeroPos} / {@link YawController#smallServoZeroPos}。
+ * 即为零位，需要调整时直接修改 {@link YawController} 中的固定常量
+ * {@code bigServoZeroPos} / {@code smallServoZeroPos}。
  */
 @Config
 @TeleOp(name = "TurretPanCalibration", group = "Tests")
@@ -78,7 +79,7 @@ public class TurretPanCalibration extends LinearOpMode {
         }
 
         double zeroPos() {
-            return big ? YawController.bigServoZeroPos : YawController.smallServoZeroPos;
+            return big ? YawController.getBigServoZeroPos() : YawController.getSmallServoZeroPos();
         }
 
         double radPerPos() {

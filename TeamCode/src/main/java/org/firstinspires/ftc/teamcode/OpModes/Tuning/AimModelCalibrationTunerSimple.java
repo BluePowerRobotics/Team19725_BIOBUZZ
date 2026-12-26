@@ -794,16 +794,6 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     // ==================== 视觉校准（与 FullTest 相同） ====================
 
-    /**
-     * 把两个炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 以当前**估计**舵机位置为基准，直接令 {@code bigServoZeroPos / smallServoZeroPos}
-     * 等于当前估计位置（舵机与炮台完全耦合，位置绝对）。
-     */
-    private void zeroTurretHere() {
-        YawController.bigServoZeroPos = turretBig.yawController.getEstimatedServoPos();
-        YawController.smallServoZeroPos = turretSmall.yawController.getEstimatedServoPos();
-    }
-
     private Pose2d calibrateViaVision() throws InterruptedException {
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
         List<Pose2d> samples = new ArrayList<>();
@@ -827,8 +817,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
             boolean a = gamepad1.a;
             if (a && !prevA) {
-                // 同时校准：炮台就地零位（当前位置 → yaw=0），随后采样期间持续保持 0
-                zeroTurretHere();
+                // 仅校准视觉位姿；零位固定，采样期间炮台保持 yaw = 0 不动
                 Pose2d mean = sampleVisionMean(true);
                 if (mean != null) {
                     telemetry.addData("Calibrated start pose", formatPose(mean));
@@ -859,7 +848,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /**
      * {@link #sampleVisionMean()} 的带炮台保持版本。
      *
-     * @param holdTurretZero true 时采样期间持续下发炮台 yaw=0（A 键“定位+炮台同时校准”）
+     * @param holdTurretZero true 时采样期间持续下发炮台 yaw=0（零位固定为 YawController 常量，不修改零位）
      */
     private Pose2d sampleVisionMean(boolean holdTurretZero) throws InterruptedException {
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
@@ -871,7 +860,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             chassis.stop();
             chassis.update(0, 0, 0);
             if (holdTurretZero) {
-                // 已在按下 A 时就地零位，这里以 0 为目标保持两个炮台不动
+                // 零位固定，这里以 yaw = 0 为目标保持两个炮台不动
                 turretBig.update(0.0, clamp01(pitchBig), 0, false);
                 turretSmall.update(0.0, clamp01(pitchSmall), 0, false);
             }
@@ -917,7 +906,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         telemetry.addData("Pitch Check Err (deg)", "%.2f", mt1.getHivePitchCheckErrDeg());
         if (elapsedMs < 0) {
             telemetry.addLine("GP2 L/R stick X: rotate small/big turret (hold = stay)");
-            telemetry.addLine("Press A: calibrate pose AND zero turret here");
+            telemetry.addLine("Press A: calibrate pose (turret zero fixed)");
         } else {
             telemetry.addData("Recording", "Active");
             telemetry.addData("Samples", samples.size());

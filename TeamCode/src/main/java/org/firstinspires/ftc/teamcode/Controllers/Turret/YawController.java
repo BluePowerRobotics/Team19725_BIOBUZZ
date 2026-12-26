@@ -52,9 +52,12 @@ public class YawController {
      */
     public static double yawRange = Math.PI * 3 / 8;
 
-    /** yaw = 0 时的舵机位置（行程中点：舵机 0.5 ↔ 炮台 0°） */
-    public static double bigServoZeroPos = 0.5;
-    public static double smallServoZeroPos = 0.5;
+    /**
+     * yaw = 0 时的舵机位置（行程中点：舵机 0.5 ↔ 炮台 0°）。
+     * 固定常量：复位/校准流程不允许修改；需要调整时直接改此处的值。
+     */
+    private static final double bigServoZeroPos = 0.5;
+    private static final double smallServoZeroPos = 0.5;
 
     /**
      * 每 1.0 舵机位置对应的炮台转角（rad，符号含方向）。
@@ -199,6 +202,16 @@ public class YawController {
     }
 
     // ==================== 读取 ====================
+
+    /** @return 大炮台 yaw = 0 对应的舵机位置（固定常量，运行时不可修改） */
+    public static double getBigServoZeroPos() {
+        return bigServoZeroPos;
+    }
+
+    /** @return 小炮台 yaw = 0 对应的舵机位置（固定常量，运行时不可修改） */
+    public static double getSmallServoZeroPos() {
+        return smallServoZeroPos;
+    }
 
     /**
      * @return 最近一次估计的实际 yaw（rad，(-π, π]）。
