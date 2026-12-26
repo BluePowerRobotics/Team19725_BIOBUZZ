@@ -292,6 +292,70 @@ public class RobotPosition {
         return applied;
     }
 
+    /** 开局视觉复位的门控超时 (ms)：Dashboard 可调。 */
+    public static long VisionResetTagWaitMs = 1500;
+    /** 开局视觉复位采样帧数：Dashboard 可调。 */
+    public static int VisionResetSamples = 8;
+
+    /** 门控循环里让出 CPU 的间隔 (ms)：约等于融合定位一帧的推进节奏 */
+    private static final long VISION_RESET_POLL_MS = 25;
+
+    /**
+     * 开局门控视觉复位：<b>仅当检测到 HIVE 的 AprilTag</b> 时才执行
+     * {@link #resetWithVisionAtStart(Pose2d, int)}；否则直接返回、不动位姿。
+     *
+     * <p>判据为 {@link MT1Localizer#isHiveEstimated()}（HIVE 标签可见且本帧解算成功），
+     * <b>不要求</b> HIVE 处于抬升态、也不区分 MIDDLE / AUDIENCE_UP / AUDIENCE_DOWN。
+     *
+     * <p>实现：在 {@link #VisionResetTagWaitMs} 内循环「推进一帧定位 + 读本帧 MT1」，
+     * 一旦解算成功即跳出，并以 {@link #VisionResetSamples} 帧调用
+     * {@link #resetWithVisionAtStart} 做均值复位。推进一帧用的是本类的 {@link #update()}：
+     * 它内部只调 {@code drive.updatePoseEstimate()} 推进定位器并刷新缓存位姿，
+     * 不操作电机，因此此时（自动程序刚构造完 Chassis、首个动作尚未下发）调用是安全的。
+     * <b>只在开局调用一次</b>，不要在运行循环里反复调用（会阻塞主线程）。
+     *
+     * <p>纯 Pinpoint 模式（{@link #fusionLocalizer} / {@link #limelight} 为 null）恒返回 false，
+     * 视为「未检测到」，不创建任何 Limelight 会话。
+     *
+     * <p>阻塞期间被中断时：恢复中断标志并返回 false（视为未检测到，保持原位姿）。
+     *
+     * @param nominalStart 该 OpMode 的已知起点位姿
+     * @return true = 确认检测到 HIVE 标签并已执行视觉复位；false = 未检测到 / 纯 Pinpoint，位姿未改动
+     */
+    public boolean resetWithVisionIfHiveDetected(Pose2d nominalStart) {
+        // 纯 Pinpoint 模式没有任何视觉来源，天然视为「未检测到」
+        if (fusionLocalizer == null || limelight == null || nominalStart == null) {
+            return false;
+        }
+        final long waitMs = Math.max(0L, VisionResetTagWaitMs);
+        final long deadline = System.currentTimeMillis() + waitMs;
+        boolean detected = false;
+        do {
+            update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
+            MT1Localizer mt1 = fusionLocalizer.getMT1();
+            if (mt1 != null && mt1.isValid() && mt1.isHiveEstimated()) {
+                detected = true;
+                break;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                break;
+            }
+            try {
+                Thread.sleep(VISION_RESET_POLL_MS);
+            } catch (InterruptedException e) {
+                // 恢复中断标志后按「未检测到」返回：绝不写入错误位姿
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        } while (true);
+
+        if (!detected) {
+            return false;
+        }
+        resetWithVisionAtStart(nominalStart, Math.max(1, VisionResetSamples));
+        return true;
+    }
+
     // 每帧调用：推进融合定位器并返回当前位姿
     public Pose2d update() {
         // 唯一推进点：每帧只调用一次，避免同一帧的视觉观测被重复计入 EKF

@@ -155,6 +155,37 @@ public static double START_SNAP_TOLERANCE_IN = 1.0;   // 起点吸附容差
 - **无隐式插点**：每段只下发一次 builder 调用，不再有 4 in 采样点、重复点剔除等逻辑，
   JSON 改了即等价于轨迹改了。
 
+#### 4.0.5 JSON 族坐标系开关
+
+JSON 族路线（`Auto/AutoAllPath/AutoRoutine/**` 下的 `path*.java` + `path*_waypoints.java` + `*PathJsonData`）
+的坐标来自 Road Runner 生成文件，**生成文件帧与实车帧不同**，由开关二选一：
+
+```java
+// RoutinePathDataBase（@Config，Dashboard 可调）
+public static boolean useGeneratedFrameAsIs = false;   // 默认 false
+```
+
+| 开关 | 含义 | 公式（pos = 位置，heading / tangent 为弧度） |
+|---|---|---|
+| `false`（默认） | 生成文件的 **Pedro 坐标换算到 RoadRunner / 实车帧** | 先还原 `xp = x + 70.75`、`yp = y + 70.75`，再 `pos' = (72 − yp, xp − 72)`；`heading' = heading + 90°`，`tangent' = tangent + 90°` |
+| `true` | **原样**使用生成文件坐标（Pedro 居中帧，仅供对照） | `pos' = pos`，`heading' = heading`，`tangent' = tangent` |
+
+- **两种帧**：`path*.java` 与 `*_waypoints.java` 的点位建立在 **Pedro 地图坐标**（0..144、原点在角上）之上，
+  生成时整体平移了 `PEDRO_HALF_FIELD = 70.75` in 居中，即文件里写的是 `(xp − 70.75, yp − 70.75)`；
+  RoadRunner / 实车帧 = `(72 − yp, xp − 72)`（`pedro()`、`HypParams`、`RobotPosition` 同一帧）。
+- **换算结果**：`false` 下逐点等于旧的 `pedro(xp, yp)` 值（例：`path1` 起点 `(−18.75, −61.93)` →
+  `xp=52, yp=8.8197` → `(63.1803, −20)`，航向 `90° → 180°`），**不含额外平移**。
+- **唯一变换点**：`RoutinePathDataBase.toFieldFrame(Pose2d)` / `toFieldFrameAngle(double)`
+  同时转换位置、航向、切线；`*PathJsonData` 的 `p()/p3()` 位姿表与 `startPose()/startPoseBlue()`
+  都走它，**不给 `PathEngine` 加第二处变换**。`setReversed` 语义与开关无关。
+- **顺序**：先做帧变换，再做蓝方镜像（`PathEngine.mirror`，绕场地中心 180°）。两者都是二维旋转，
+  可交换，固定顺序只为全项目一致。
+- **起点同步**：JSON 族 OpMode（`Auto/AutoRoutine/*` 与 `Auto/AutoPath/AutoRoutine/*`）传给 `Chassis` 的起点统一写
+  `XxxPathJsonData.startPose()` / `startPoseBlue()`（方法按当前开关实时计算），不再直接引用
+  `START_POSE` 常量，因此「起点」与「首段路线起点」永远一致。
+- **切换后需重跑程序**：开关在构建轨迹 / 复位时读取，且 `START_POSE` 一类常量按类加载时机快照；
+  Dashboard 改开关后必须重新 Init + Start 该 OpMode 才生效。
+
 ### 4.1 位姿常量
 
 ```java

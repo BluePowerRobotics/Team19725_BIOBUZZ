@@ -30,7 +30,7 @@ public class AutoBlueParkOnlyMirrorYPathOnly extends LinearOpMode {
     private Chassis chassis;
 
     private final TeamColor teamColor = TeamColor.BLUE;
-    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE_BLUE;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.startPoseBlue();
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
     private enum State { IDLE, PARKING, STOP }
@@ -42,7 +42,7 @@ public class AutoBlueParkOnlyMirrorYPathOnly extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
 
         telemetry.addData("Status", "Initialized (PathOnly)");

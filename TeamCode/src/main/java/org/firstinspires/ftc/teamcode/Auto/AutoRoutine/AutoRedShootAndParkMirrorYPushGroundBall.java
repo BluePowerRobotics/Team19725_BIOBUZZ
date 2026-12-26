@@ -60,7 +60,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
     /** 队伍颜色（红方） */
     private final TeamColor teamColor = TeamColor.RED;
     /** 红队起始位姿的 y 轴镜像 */
-    private final Pose2d startPose = PushGroundBallPathJsonData.START_POSE;
+    private final Pose2d startPose = PushGroundBallPathJsonData.startPose();
     /** 红队 MirrorY 专用停靠位姿（备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseRedMirrorY;
 
@@ -77,7 +77,7 @@ public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);

@@ -55,7 +55,7 @@ public class AutoBlueShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝队起始位姿的 y 轴镜像 */
-    private final Pose2d startPose = TakeGroundBallPathJsonData.START_POSE_BLUE;
+    private final Pose2d startPose = TakeGroundBallPathJsonData.startPoseBlue();
     /** 蓝队 MirrorY 专用停靠位姿（备用参考） */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
@@ -71,7 +71,7 @@ public class AutoBlueShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);

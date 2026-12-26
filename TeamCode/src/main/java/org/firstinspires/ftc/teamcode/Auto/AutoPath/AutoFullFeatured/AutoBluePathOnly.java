@@ -99,7 +99,7 @@ public class AutoBluePathOnly extends LinearOpMode {
 
         actionRunner = new ActionRunner();
 
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
 
         telemetry.addData("Status", "Initialized (PathOnly)");

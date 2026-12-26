@@ -24,7 +24,7 @@ public class AutoRedShootAndParkMirrorYTakeGroundBallPathOnly extends ShootAndPa
 
     @Override
     protected Pose2d startPose() {
-        return TakeGroundBallPathJsonData.START_POSE;
+        return TakeGroundBallPathJsonData.startPose();
     }
 
     @Override

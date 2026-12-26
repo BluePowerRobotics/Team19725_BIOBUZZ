@@ -58,7 +58,7 @@ public class FixedShootAction implements Action {
     public static double yawSmall = 0.0;
 
     /**
-     * JSON 族的 5 个固定发射位置。红蓝共用参数：蓝方是红方绕场地中心旋转 180°，
+     * JSON 族的 6 个固定发射位置。红蓝共用参数：蓝方是红方绕场地中心旋转 180°，
      * 因此炮台相对车体的偏转角不变。
      */
     public enum JsonPoint {
@@ -68,6 +68,11 @@ public class FixedShootAction implements Action {
         GROUND_START,
         /** AutoRed/BlueShootAndParkMirrorY 的 (-60.18,-10) 起点 */
         MIRROR_Y_START,
+        /**
+         * AutoRed/BlueShootAndParkMirrorY 的 HIVE 备用路线终点
+         * （pathHiveDown 终点，到达后已原地转 180°）。
+         */
+        HIVE_DOWN_START,
         /** JSON SECOND_SHOOT_POSE */
         SECOND_SHOOT,
         /** JSON FIRST_SHOOT_POSE */
@@ -86,6 +91,13 @@ public class FixedShootAction implements Action {
     public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1450;
     public static double jsonMirrorStartPitchBig = 0.5, jsonMirrorStartPitchSmall = 0.2;
     public static double jsonMirrorStartYawBig = 0.0, jsonMirrorStartYawSmall = -0.3;
+
+    // HIVE 备用路线终点：到达并原地转 180° 后发射。
+    // 默认值先取与 MIRROR_Y_START 相同（未标定时不改变既有行为）；
+    // 该点需实机单独标定——终点相对起点已掉头 180°，炮台相对车体的偏转角要重新测量。
+    public static int jsonHiveDownStartBigSpeed = 0, jsonHiveDownStartSmallSpeed = 1450;
+    public static double jsonHiveDownStartPitchBig = 0.5, jsonHiveDownStartPitchSmall = 0.2;
+    public static double jsonHiveDownStartYawBig = 0.0, jsonHiveDownStartYawSmall = -0.3;
 
     public static int jsonSecondShootBigSpeed = 0, jsonSecondShootSmallSpeed = 1450;
     public static double jsonSecondShootPitchBig = 0.5, jsonSecondShootPitchSmall = 0.282;
@@ -247,6 +259,14 @@ public class FixedShootAction implements Action {
                 selectedPitchSmall = jsonMirrorStartPitchSmall;
                 selectedYawBig = jsonMirrorStartYawBig;
                 selectedYawSmall = jsonMirrorStartYawSmall;
+                break;
+            case HIVE_DOWN_START:
+                selectedBigSpeed = jsonHiveDownStartBigSpeed;
+                selectedSmallSpeed = jsonHiveDownStartSmallSpeed;
+                selectedPitchBig = jsonHiveDownStartPitchBig;
+                selectedPitchSmall = jsonHiveDownStartPitchSmall;
+                selectedYawBig = jsonHiveDownStartYawBig;
+                selectedYawSmall = jsonHiveDownStartYawSmall;
                 break;
             case SECOND_SHOOT:
                 selectedBigSpeed = jsonSecondShootBigSpeed;

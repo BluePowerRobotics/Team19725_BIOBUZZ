@@ -65,7 +65,7 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
         // 本组 PathOnly 直接跑 JSON line → Road Runner 原语（PathEngine 直译，无对比开关）
         ActionRunner actionRunner = new ActionRunner();
         Chassis chassis = new Chassis(hardwareMap, teamColor(), actionRunner, telemetry,
-                startPose(), false, true);
+                startPose(), false, false);
         MecanumDrive drive = RobotPosition.getInstance().getDrive();
 
         telemetry.addData("Status", "Initialized (PathOnly, JSON → RR 直译)");

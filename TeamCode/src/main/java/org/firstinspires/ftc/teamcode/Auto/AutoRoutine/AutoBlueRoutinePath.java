@@ -79,7 +79,7 @@ public class AutoBlueRoutinePath extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝方起点 = 红方起点的中心对称 */
-    private final Pose2d startPose = AutoRoutine_PathJsonData.START_POSE_BLUE;
+    private final Pose2d startPose = AutoRoutine_PathJsonData.startPoseBlue();
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
@@ -95,7 +95,7 @@ public class AutoBlueRoutinePath extends LinearOpMode {
         AutoRoutine_PathJsonData.WAIT_AT_SEGMENT_END = false;
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);

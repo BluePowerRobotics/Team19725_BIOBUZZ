@@ -2,16 +2,17 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>BIOBUZZ · 全部自动程序行驶路线</title>
+<title>BIOBUZZ · 全部自动程序路线与状态标注</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin:0; font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; background:#0f1420; color:#e6edf7; }
   header { padding:12px 20px; background:#161d2e; border-bottom:1px solid #26304a; }
-  header h1 { margin:0 0 3px; font-size:17px; }
-  header p { margin:0 0 2px; color:#8ea3c8; font-size:11.5px; }
+  header h1 { margin:0 0 4px; font-size:17px; }
+  header p { margin:0 0 3px; color:#93a8cc; font-size:11.5px; }
+  header code { background:#0d1421; padding:0 4px; border-radius:3px; color:#bfd7ff; }
   .wrap { display:flex; gap:14px; padding:14px 18px; align-items:flex-start; }
-  .side { width:356px; flex:none; max-height:calc(100vh - 110px); overflow:auto; padding-right:4px; }
+  .side { width:392px; flex:none; max-height:calc(100vh - 120px); overflow:auto; padding-right:4px; }
   .panel { background:#161d2e; border:1px solid #26304a; border-radius:10px; padding:10px; margin-bottom:10px; }
   .panel h2 { margin:0 0 7px; font-size:12px; color:#9fb6e0; letter-spacing:.5px; }
   .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
@@ -33,200 +34,582 @@
   .tag.M { background:#4a3b12; color:#fde68a; }
   .tag.A { background:#14532d; color:#bbf7d0; }
   .tag.Hy { background:#3b2350; color:#e9d5ff; }
+  .tag.Br { background:#5b1230; color:#fbcfe8; }
   canvas { background:#0a0f1a; border:1px solid #26304a; border-radius:10px; display:block; cursor:crosshair; }
   table { width:100%; border-collapse:collapse; font-size:10.5px; }
   td,th { padding:2px 4px; border-bottom:1px solid #222c44; text-align:left; vertical-align:top; }
   th { color:#8ea3c8; font-weight:normal; position:sticky; top:0; background:#161d2e; }
   .dotm { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; }
-  #tip { position:fixed; pointer-events:none; background:#000c; border:1px solid #4f7ddb;
-         padding:4px 8px; border-radius:6px; font-size:11.5px; display:none; z-index:9; }
+  #tip { position:fixed; pointer-events:none; background:#000e; border:1px solid #4f7ddb;
+         padding:5px 9px; border-radius:6px; font-size:11.5px; display:none; z-index:9; max-width:420px; }
   .note { font-size:10.5px; color:#7f93b5; margin:6px 0 0; }
   .ok { color:#86efac; } .bad { color:#fca5a5; }
-  .scroll { max-height:230px; overflow:auto; }
-  .legend span { display:inline-block; margin-right:10px; font-size:11px; color:#b9c9e6; }
+  .scroll { max-height:250px; overflow:auto; }
+  .legend span { display:inline-block; margin:0 10px 4px 0; font-size:11px; color:#b9c9e6; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; }
+  footer { padding:10px 20px 26px; color:#8ea3c8; font-size:11px; }
+  footer table { max-width:1100px; }
+  .st { font-size:10px; color:#cbd5e1; }
+  .seg-h { font-size:10.5px; color:#9fb6e0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>BIOBUZZ · 全部自动程序（Autonomous）行驶路线总览</h1>
-  <p>144×144 in 场地，原点左下，x 右 / y 上。A 类（12 个）＝ <code>*.pp.json</code> 固定路径：<b>一条 line = 一次 Road Runner 调用</b>
-     （<code>splineTo* / strafeTo*</code>，见 <code>PathEngine.append</code> 直译表），<b>无控制点、无 4 in 插点</b>；
-     本页曲线用「起点位姿 + 起点切线 + 终点位姿 + 终点切线」的<b>三次 Hermite 近似</b>绘制。</p>
-  <p>B 类（15 个）＝ HypParams 状态机（RoadRunner 场中心坐标，<code>x_f = y_rr+72</code>、<code>y_f = 72-x_rr</code>、<code>h_f = h_rr-90°</code>，见 RoutinePathDataBase.pedro）。</p>
-  <p>起始航向规则：<b>MirrorY 系列 红 = 0 rad / 蓝 = π</b>；<b>非 MirrorY 红 = π / 蓝 = 0</b>
-     （A 类取各 <code>*PathJsonData.START_POSE</code>，B 类取 <code>HypParams.startPose*</code>）。</p>
+  <h1>BIOBUZZ · 27 个自动程序（Autonomous）路线 + 起终点动作状态</h1>
+  <p><b>坐标帧（重要）</b>：本页绘制坐标系 = <b>实车 / Road Runner 场帧</b>：场地中心为原点，
+     <code>x ∈ [-72, 72]</code>（右为正）、<code>y ∈ [-72, 72]</code>（上为正），航向为数学角（0 = +x，逆时针正）。
+     <code>HypParams</code>、<code>RoutineRoutes</code>、<code>ChassisGeometry</code> 与实车定位都在这一帧，
+     所以 <b>B 类（状态机族 / 15 个）坐标原样绘制</b>。</p>
+  <p><b>A 类（JSON 族 / 12 个）</b>的权威几何在生成文件 <code>path*.java</code> + <code>path*_waypoints.java</code>（<code>POINTS</code>），
+     这些点位建立在 <b>Pedro 地图坐标</b>（0..144、原点在角上）之上，生成时整体平移 <code>70.75 in</code> 居中。
+     <code>RoutinePathDataBase.useGeneratedFrameAsIs</code> <b>默认 false</b>，即下发前先还原 Pedro 坐标
+     <code>xp = x + 70.75、yp = y + 70.75</code>，再套 <code>(72 − yp, xp − 72)</code>，航向 / 切线各 <code>+90°</code>
+     （等价于逐点等于 <code>pedro(xp, yp)</code>）。本页默认按 <b>false</b> 绘制（即实车帧，与 B 类同框可直接对比）；
+     侧栏「坐标系 useGeneratedFrameAsIs」可切到 <b>true</b>，看未换算的 Pedro 居中坐标。</p>
+  <p><b>蓝方 = 红方绕场地中心 180°</b>：<code>(x, y) → (−x, −y)</code>，航向 / 切线 <code>+180°</code>，<code>setReversed</code> 不变（<code>PathEngine.mirror</code>）。</p>
 </header>
+
 <div class="wrap">
   <div class="side">
     <div class="panel">
-      <h2>队伍视角 / 显示</h2>
+      <h2>视角 / 坐标系 / 图层</h2>
       <div class="row">
         <button class="act on" id="bRed">红方视角</button>
         <button class="act" id="bBlue">蓝方视角（中心对称）</button>
+      </div>
+      <div class="row">
+        <button class="act on" id="bFrameFalse">帧 false（默认 · 旋转到实车帧）</button>
+        <button class="act" id="bFrameTrue">帧 true（原样生成坐标）</button>
       </div>
       <div class="row">
         <button class="act mini" id="bAllOn">全选</button>
         <button class="act mini" id="bAllOff">全不选</button>
         <button class="act mini" id="bA">仅 A 类</button>
         <button class="act mini" id="bB">仅 B 类</button>
+        <button class="act mini" id="bDef">默认</button>
       </div>
-      <label class="chk"><input type="checkbox" id="cGrid" checked> 每 24 in 栅格与刻度</label>
-      <label class="chk"><input type="checkbox" id="cShape" checked> 场地图元（HIVE / FLOWER 多边形）</label>
-      <label class="chk"><input type="checkbox" id="cTan"> 段端点切线锚（A 类 Hermite 起点/终点切线）</label>
-      <label class="chk"><input type="checkbox" id="cSample"> 等分参考点（4 in 弧长，仅几何显示）</label>
-      <label class="chk"><input type="checkbox" id="cHead" checked> 航向箭头（含起点航向）</label>
-      <label class="chk"><input type="checkbox" id="cVia" checked> 外车道途径点（outerLaneVia）</label>
+      <label class="chk"><input type="checkbox" id="cGrid" checked> 栅格（每 24 in）与刻度</label>
+      <label class="chk"><input type="checkbox" id="cShape" checked> HIVE / FLOWER 场地图元</label>
+      <label class="chk"><input type="checkbox" id="cEnd" checked> 段端点</label>
+      <label class="chk"><input type="checkbox" id="cHead" checked> 航向箭头</label>
+      <label class="chk"><input type="checkbox" id="cAnn" checked> <b>状态标注</b>（起终点动作 / 分支 / 开局复位）</label>
+      <label class="chk"><input type="checkbox" id="cWait" checked> 停顿标签</label>
+      <div class="row" style="margin-top:6px">
+        <button class="act mini on" id="bDensStatus">仅显示有状态的端点</button>
+        <button class="act mini" id="bDensAll">显示全部端点</button>
+      </div>
     </div>
-    <div class="panel"><h2>程序 · A 类（JSON 固定路径 · 12 个）</h2><div id="listA"></div></div>
-    <div class="panel"><h2>程序 · B 类（HypParams 状态机 · 15 个）</h2><div id="listB"></div></div>
-    <div class="panel"><h2>图例</h2><div class="legend" id="legend"></div>
-      <p class="note">颜色 = 程序；实线 = 行驶轨迹；细虚线 = 派生段（原路逆行，不新增坐标）；
-        橙虚线 + 空心小方 = 外车道途经点（RoutineRoutes.outerLaneVia 硬编码常量）；
-        圆点 = 取球/吃球点；方块 = 发射点；菱形 = 吸球终点；三角 = 停靠点；空心圈 S = 起点（带起始航向箭头）。</p>
+    <div class="panel"><h2>程序 · A 类（JSON 族 · 12 个）</h2><div id="listA"></div></div>
+    <div class="panel"><h2>程序 · B 类（状态机族 · 15 个）</h2><div id="listB"></div></div>
+    <div class="panel"><h2>状态图例</h2><div class="legend" id="legendState"></div>
+      <div class="legend" id="legendProg"></div>
+      <p class="note">状态标注 = 该段<b>端点处真实发生</b>的动作（只标代码里确有动作的端点）；
+        引线 + 交替上下偏移避免重叠，悬停标签看完整参数。<br>
+        轨迹线型：<b>实线</b> = 程序实际行驶的主路线；<b>浅虚线</b> = 派生段（path3new 原路逆行，不新增坐标）；
+        <b>半透明粗虚线</b> = 条件分支（A9/A10 的 hiveDown 备用路线：<code>pathHiveDown</code> 直线 + 原地转 180°
+        → <code>HIVE_DOWN_START</code> 发射 → 原地等待 <code>HIVE_DOWN_WAIT_SEC</code> →
+        <code>pathParkAfterHiveDown</code> 专用停车 2 段；可用 <code>ENABLE_HIVE_DOWN_ROUTE</code> 关闭）。<br>
+        每个程序起点旁的浅色小字 = <b>开局复位</b>（<code>Chassis</code> 构造期
+        <code>RobotPosition.resetWithVisionIfHiveDetected</code>，仅检测到 HIVE 标签才执行）。</p>
     </div>
-    <div class="panel"><h2>分段表（仅显示已选程序）</h2><div class="scroll" id="tbl"></div></div>
-    <div class="panel"><h2>数据校验</h2><div id="chk"></div></div>
+    <div class="panel"><h2>发射参数 · FixedShootAction.JsonPoint（6 组）</h2><div id="shootTbl"></div>
+      <p class="note">小球飞轮转速 / 俯仰 / 炮台偏转逐项取自
+        <code>FixedShootAction.java</code> 的 <code>json*SmallSpeed / json*PitchSmall / json*YawSmall</code>；
+        JSON 族 6 组的大球一律 <code>bigSpeed 0</code>（只预转不发射）、<code>pitchBig 0.5</code>、
+        <code>yawBig 0.0</code>。<code>HIVE_DOWN_START</code> 为本次新增点，默认值与
+        <code>MIRROR_Y_START</code> 相同，需实机单独标定。</p>
+      <p class="note">hiveDown 备用分支参数（<code>AutoRedShootAndParkMirrorY</code> /
+        <code>AutoBlueShootAndParkMirrorY</code>，均为 Dashboard 可调）：<br>
+        <code>ENABLE_HIVE_DOWN_ROUTE = true</code>（关闭 → 7 s 未检测到也不移动，按 normal 原地发射并以普通停车路径收尾）·
+        <code>HIVE_TAG_TIMEOUT_MS = 7000</code> ·
+        <code>HIVE_DOWN_WAIT_SEC = 3.0</code></p>
+    </div>
+    <div class="panel"><h2>分段表（已选程序）</h2><div class="scroll" id="tbl"></div></div>
+    <div class="panel"><h2>校验</h2><div id="chk"></div></div>
   </div>
   <div>
-    <canvas id="cv" width="820" height="820"></canvas>
-    <p class="note">悬停轨迹可读场坐标与航向。A 类：一条 JSON line = 一次 RR 调用，曲线为 splineTo 的三次 Hermite 近似
-      （起点切线取上一段终点切线或起始航向；<code>setTangent</code> 未另行下发）；<code>reversed</code> 只改切向类段的航向呈现（切线 +180°）。
-      B 类：按途经点折线 / Catmull-Rom 近似，实际由 RoadRunner 样条连接。</p>
+    <canvas id="cv" width="880" height="880"></canvas>
+    <p class="note">悬停轨迹 / 端点 / 标注读场坐标、航向与完整状态参数。A 类曲线为 <code>splineTo*</code> 的三次 Hermite 近似
+      （起点切线取上一段终点切线或起始航向，终点切线取 <code>path*.java</code> 的切线常量），
+      <code>strafeTo*</code> 为直线；B 类 <code>RoutineMoveAction</code> / <code>SweepMoveAction</code> 是
+      <code>strafeToLinearHeading</code> 逐段直线，<code>GoToStopPose</code> / <code>SplineMoveAction</code> 为样条。</p>
   </div>
 </div>
+<footer id="foot"></footer>
 <div id="tip"></div>
+
 <script>
 /* =====================================================================================
-   数据区（DATA-START）：全部数值直接来自源码 / JSON 原文，勿臆造
+   一、帧约定
    ===================================================================================== */
-/*DATA-START*/
-/* -------------------------------------------------------------------------------------
-   一、场地图元：坐标复用 Auto/AutoAllPath/PathViewer.html 的 SHAPES（即 .pp.json 的 shapes）
-   ------------------------------------------------------------------------------------- */
-const SHAPES = [
- {n:"Red HIVE",c:"#dc2626",f:"#ff6b6b",v:[[46,50],[48.6,50],[48.6,91.4],[46,91.4]]},
- {n:"Blue HIVE",c:"#2563eb",f:"#60a5fa",v:[[96.5,91.4],[93.9,91.4],[93.9,50],[96.5,50]]},
- {n:"Scoring FLOWER",c:"#dc2626",f:"#ff6b6b",v:[[43.4,141.5],[50.1,141.5],[50.1,139.4],[46.75,137.7],[43.4,139.4]]},
- {n:"Blue Alliance FLOWER",c:"#2563eb",f:"#60a5fa",v:[[141.5,98.1],[139.4,98.1],[137.7,94.75],[139.4,91.4],[141.5,91.4]]},
- {n:"Audience FLOWER",c:"#2563eb",f:"#60a5fa",v:[[91.15,0],[97.8,0],[97.8,2.1],[94.5,3.8],[91.15,2.1]]},
- {n:"Red Alliance FLOWER",c:"#dc2626",f:"#ff6b6b",v:[[0,50.35],[2.1,50.35],[3.8,47],[2.1,43.65],[0,43.65]]}
+const D2R = d => d*Math.PI/180, R2D = r => r*180/Math.PI;
+function normDeg(d){ let x = ((d % 360) + 360) % 360; if (x > 180) x -= 360; return x; }
+function normRad(r){ let x = ((r % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI); if (x > Math.PI) x -= 2*Math.PI; return x; }
+
+/* RoutinePathDataBase.useGeneratedFrameAsIs 默认 false */
+let frameAsIs = false;
+/**
+ * 生成文件帧（Pedro 坐标平移 70.75 后的居中值）→ RR / 实车帧：
+ *   先还原 Pedro 坐标 xp = x + 70.75、yp = y + 70.75，再套 pedro(xp,yp) = (72 − yp, xp − 72)，航向 +90°；
+ *   true → 原样（Pedro 居中帧，仅供对照）。
+ */
+const PEDRO_HALF = 70.75, FIELD_HALF = 72;
+function g2f(x, y, hDeg){
+  if (frameAsIs) return {x:x, y:y, h:hDeg};
+  const xp = x + PEDRO_HALF, yp = y + PEDRO_HALF;
+  return {x: FIELD_HALF - yp, y: xp - FIELD_HALF, h: hDeg + 90};
+}
+
+/* =====================================================================================
+   二、场地图元（沿用 AutoAllPath/PathViewer.html 的 .pp.json shapes，Pedro 144×144 帧）
+      Pedro 帧 → 实车帧：pedro(x,y) = (72−y, x−72)
+   ===================================================================================== */
+const SHAPES_PEDRO = [
+  {n:"Red HIVE",   c:"#dc2626", f:"#ff6b6b", v:[[46,50],[48.6,50],[48.6,91.4],[46,91.4]]},
+  {n:"Blue HIVE",  c:"#2563eb", f:"#60a5fa", v:[[96.5,91.4],[93.9,91.4],[93.9,50],[96.5,50]]},
+  {n:"Scoring FLOWER", c:"#dc2626", f:"#ff6b6b", v:[[43.4,141.5],[50.1,141.5],[50.1,139.4],[46.75,137.7],[43.4,139.4]]},
+  {n:"Blue Alliance FLOWER", c:"#2563eb", f:"#60a5fa", v:[[141.5,98.1],[139.4,98.1],[137.7,94.75],[139.4,91.4],[141.5,91.4]]},
+  {n:"Audience FLOWER", c:"#2563eb", f:"#60a5fa", v:[[91.15,0],[97.8,0],[97.8,2.1],[94.5,3.8],[91.15,2.1]]},
+  {n:"Red Alliance FLOWER", c:"#dc2626", f:"#ff6b6b", v:[[0,50.35],[2.1,50.35],[3.8,47],[2.1,43.65],[0,43.65]]}
 ];
+const SHAPES = SHAPES_PEDRO.map(s => ({
+  n: s.n, c: s.c, f: s.f,
+  v: s.v.map(p => [72 - p[1], p[0] - 72])     // pedro → 实车帧
+}));
 
-/* -------------------------------------------------------------------------------------
-   二、A 类：7 个 .pp.json 原文数值（Pedro 144×144 场坐标，x 右 / y 上）
-     r  = route          （splineTo / strafeTo）        → 曲线 or 直线
-     m  = headingMode    （tangent / constant / linear / spline）
-     ep = endPoint       [x, y, headingDeg]
-     et = endTangentDeg  （度，可缺省；strafeTo 的几何不受影响）
-     rev= reversed       （切向类段航向按切线 +180°）
-     w  = waitAfterMs    （段末「停 N ms」标签；实际程序 WAIT_AT_SEGMENT_END=false）
-     c  = line.color
-     路径：TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto/AutoAllPath/AutoRoutine/**
-     说明：path.pp.json / path2.pp.json / path3.pp.json 已不被任何 OpMode 引用，本页不再内联。
-   ------------------------------------------------------------------------------------- */
-const JSONPATHS = {
-  // Routine/Routine/path1.pp.json（5 段）
-  path1: { file:'Routine/Routine/path1.pp.json', start:{x:52, y:8.81968504, h:90}, lines:[
-    {r:'splineTo', m:'linear',   ep:[16.21533864,44,180], et:180, rev:0, w:2500, c:'#e15759'},
-    {r:'strafeTo', m:'spline',   ep:[36.7,122.1,-70],     et:-70, rev:0, w:3000, c:'#9c755f'},
-    {r:'strafeTo', m:'spline',   ep:[46,127.6,90],        et:null,rev:0, w:2500, c:'#59a14f'},
-    {r:'strafeTo', m:'spline',   ep:[59.7,117,-75],       et:-75, rev:0, w:3000, c:'#b07aa1'},
-    {r:'splineTo', m:'spline',   ep:[8.84,96,0],          et:180, rev:1, w:0,    c:'#edc948'}
-  ]},
-  // Routine/Routine/path3new.pp.json（2 段：第二发射点 → 第一发射点；返回段为「原路逆行派生」）
-  path3new: { file:'Routine/Routine/path3new.pp.json', start:{x:36.7, y:122.1, h:90}, lines:[
-    {r:'splineTo', m:'spline', ep:[24,68.29744225288374,75], et:-90, rev:1, w:0, c:'#f28e2b'},
-    {r:'splineTo', m:'spline', ep:[37.5,15.5,75],            et:-90, rev:1, w:0, c:'#b07aa1'}
-  ]},
-  // Routine/PushGroundBall/pathAutoRoutine-PushGroundBall.pp.json（7 段）
-  routinePush: { file:'Routine/PushGroundBall/pathAutoRoutine-PushGroundBall.pp.json', start:{x:59, y:8.81968504, h:90}, lines:[
-    {r:'splineTo', m:'spline',  ep:[61.7,23.5,90],   et:90,  rev:0, w:0,    c:'#f28e2b'},
-    {r:'splineTo', m:'tangent', ep:[13.11,13.9,-90], et:-90, rev:0, w:0,    c:'#e15759'},
-    {r:'splineTo', m:'spline',  ep:[13.11,48,180],   et:180, rev:1, w:2500, c:'#4e79a7'},
-    {r:'strafeTo', m:'linear',  ep:[36.7,122.1,-70], et:null,rev:0, w:3000, c:'#9c755f'},
-    {r:'strafeTo', m:'constant',ep:[46,127.6,90],    et:null,rev:0, w:2500, c:'#59a14f'},
-    {r:'strafeTo', m:'linear',  ep:[59.82,117,-75],  et:null,rev:0, w:3000, c:'#b07aa1'},
-    {r:'splineTo', m:'spline',  ep:[8.84,96,0],      et:180, rev:1, w:0,    c:'#edc948'}
-  ]},
-  // ShootAndPark/PushGroundBall/pathShootAndPark-PushGroundBall.pp.json（3 段）
-  spPush: { file:'ShootAndPark/PushGroundBall/pathShootAndPark-PushGroundBall.pp.json', start:{x:59, y:8.81968504, h:90}, lines:[
-    {r:'splineTo', m:'tangent', ep:[54.1,33.4,180], et:180, rev:0, w:0,    c:'#9c755f'},
-    {r:'splineTo', m:'tangent', ep:[14.5,10,0],     et:-90, rev:0, w:2500, c:'#e15759'},
-    {r:'splineTo', m:'spline',  ep:[11.2,96,0],     et:180, rev:1, w:0,    c:'#edc948'}
-  ]},
-  // ShootAndPark/TakeGroundBall/pathShootAndPark-TakeGroundBall.pp.json（4 段）
-  spTake: { file:'ShootAndPark/TakeGroundBall/pathShootAndPark-TakeGroundBall.pp.json', start:{x:59, y:8.81968504, h:90}, lines:[
-    {r:'splineTo', m:'tangent', ep:[60.4,25.3,90],  et:90,       rev:0, w:0,    c:'#edc948'},
-    {r:'splineTo', m:'tangent', ep:[17.2,10,-90],   et:-909090,  rev:0, w:1500, c:'#e15759'},
-    {r:'splineTo', m:'linear',  ep:[36,120,-70],    et:70,       rev:1, w:3000, c:'#9c755f'},
-    {r:'splineTo', m:'spline',  ep:[8.84,96,0],     et:180,      rev:1, w:0,    c:'#edc948'}
-  ]},
-  // ShootAndPark/MirrorY/pathShootAndParkMirrorY.pp.json（1 段）
-  spMirror: { file:'ShootAndPark/MirrorY/pathShootAndParkMirrorY.pp.json', start:{x:62, y:132.18031496, h:90}, lines:[
-    {r:'splineTo', m:'spline', ep:[8.84,118,0], et:-180, rev:1, w:0, c:'#e15759'}
-  ]},
-  // ParkOnly/pathParkMirrorY.pp.json（2 段）
-  parkMirror: { file:'ParkOnly/pathParkMirrorY.pp.json', start:{x:62, y:132.18031496, h:90}, lines:[
-    {r:'splineTo', m:'spline',  ep:[8.9,126.1,0], et:-180, rev:1, w:2500, c:'#e15759'},
-    {r:'strafeTo', m:'constant',ep:[8.84,118,0],  et:null, rev:0, w:0,    c:'#f28e2b'}
-  ]}
+/* =====================================================================================
+   三、A 类几何：直接逐字取自生成的 path*.java + path*_waypoints.java（生成文件帧）
+      points[i] = path*_waypoints.POINTS[i]（0 = 起点，i = 第 i 次 builder 调用的目标位姿）
+      segs[k]   = path*.java 里第 k 次 builder 调用
+        call  生成文件里的真实 RR 方法名
+        kind  spline（曲线，Hermite）/ strafe（直线）
+        m     RR 的航向语义：spline / linear / tangent / constant（见 PathEngine.append 直译表）
+        i     目标位姿在 POINTS 里的下标
+        tan   该段终点切线常量（度；null = RR 无切线参数）
+        rev   该段之前是否下发 setReversed(true)
+        wait  该段之后 waitSeconds(秒) 的原值（实际程序 WAIT_AT_SEGMENT_END=false → 0）
+   ===================================================================================== */
+const GPATHS = {
+  path1: {
+    file:'Routine/Routine/path1.java + path1_waypoints.java',
+    points:[ [-18.75,-61.930315,90], [-54.534661,-26.75,180], [-34.05,51.35,-70],
+             [-24.75,56.85,90], [-11.05,46.25,-75], [-61.91,25.25,0] ],
+    segs:[
+      {call:'splineToLinearHeading',  kind:'spline', m:'linear', i:1, tan:180,  rev:false, wait:2.5},
+      {call:'strafeToSplineHeading',  kind:'strafe', m:'spline', i:2, tan:null, rev:false, wait:3.0},
+      {call:'strafeToSplineHeading',  kind:'strafe', m:'spline', i:3, tan:null, rev:false, wait:2.5},
+      {call:'strafeToSplineHeading',  kind:'strafe', m:'spline', i:4, tan:null, rev:false, wait:3.0},
+      {call:'splineToSplineHeading',  kind:'spline', m:'spline', i:5, tan:180,  rev:true,  wait:0}
+    ]
+  },
+  path3new: {
+    file:'Routine/Routine/path3new.java + path3new_waypoints.java',
+    points:[ [-34.05,51.35,90], [-46.75,-2.452558,75], [-33.25,-55.25,75] ],
+    segs:[
+      {call:'splineToSplineHeading', kind:'spline', m:'spline', i:1, tan:-90, rev:true, wait:0},
+      {call:'splineToSplineHeading', kind:'spline', m:'spline', i:2, tan:-90, rev:true, wait:0}
+    ]
+  },
+  routinePush: {
+    file:'Routine/PushGroundBall/pathAutoRoutine_PushGroundBall.java + _waypoints.java',
+    points:[ [-11.75,-61.930315,90], [-9.05,-47.25,90], [-57.64,-56.85,-90], [-57.64,-22.75,180],
+             [-34.05,51.35,-70], [-24.75,56.85,-70], [-10.93,46.25,-75], [-61.91,25.25,0] ],
+    segs:[
+      {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:1, tan:90,  rev:false, wait:0},
+      {call:'splineTo',                kind:'spline', m:'tangent', i:2, tan:-90, rev:false, wait:0},
+      {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:3, tan:180, rev:true,  wait:2.5},
+      {call:'strafeToLinearHeading',   kind:'strafe', m:'linear',  i:4, tan:null,rev:false, wait:3.0},
+      {call:'strafeToConstantHeading', kind:'strafe', m:'constant',i:5, tan:null,rev:false, wait:2.5},
+      {call:'strafeToLinearHeading',   kind:'strafe', m:'linear',  i:6, tan:null,rev:false, wait:3.0},
+      {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:7, tan:180, rev:true,  wait:0}
+    ]
+  },
+  spMirror: {
+    file:'ShootAndPark/MirrorY/pathShootAndParkMirrorY.java + _waypoints.java',
+    points:[ [-8.75,61.430315,90], [-61.91,47.25,0] ],
+    segs:[
+      {call:'splineToSplineHeading', kind:'spline', m:'spline', i:1, tan:-180, rev:true, wait:0}
+    ]
+  },
+  hiveDown: {
+    file:'ShootAndPark/MirrorY/pathHiveDown.java + _waypoints.java',
+    points:[ [-8.75,61.430315,90], [-10.75,-57.85,90] ],
+    segs:[
+      {call:'strafeToConstantHeading', kind:'strafe', m:'constant', i:1, tan:null, rev:false, wait:0}
+    ]
+  },
+  parkAfterHiveDown: {
+    file:'ShootAndPark/MirrorY/pathParkAfterHiveDown.java + _waypoints.java',
+    points:[ [-10.75,-57.85,90], [-47.95,-13.639607,90], [-61.91,47.25,0] ],
+    segs:[
+      {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,  rev:false, wait:0},
+      {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:2, tan:110, rev:false, wait:0}
+    ]
+  },
+  spPush: {
+    file:'ShootAndPark/PushGroundBall/pathShootAndPark_PushGroundBall.java + _waypoints.java',
+    points:[ [-11.75,-61.930315,90], [-16.65,-37.35,180], [-56.25,-60.75,-90], [-59.55,25.25,0] ],
+    segs:[
+      {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:180, rev:false, wait:0},
+      {call:'splineTo',              kind:'spline', m:'tangent', i:2, tan:-90, rev:false, wait:2.5},
+      {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:3, tan:180, rev:true,  wait:0}
+    ]
+  },
+  spTake: {
+    file:'ShootAndPark/TakeGroundBall/pathShootAndPark_TakeGroundBall.java + _waypoints.java',
+    points:[ [-11.75,-61.930315,90], [-10.35,-45.45,90], [-53.55,-60.75,-90], [-34.75,49.25,-70], [-61.91,25.25,0] ],
+    segs:[
+      {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,      rev:false, wait:0},
+      {call:'splineTo',              kind:'spline', m:'tangent', i:2, tan:-909090, rev:false, wait:1.5},
+      {call:'splineToLinearHeading', kind:'spline', m:'linear',  i:3, tan:70,      rev:true,  wait:3.0},
+      {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:4, tan:180,     rev:true,  wait:0}
+    ]
+  },
+  parkMirror: {
+    file:'ParkOnly/pathParkMirrorY.java + _waypoints.java',
+    points:[ [-8.75,61.430315,90], [-61.85,55.35,0], [-61.91,47.25,0] ],
+    segs:[
+      {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:1, tan:-180, rev:true,  wait:2.5},
+      {call:'strafeToConstantHeading', kind:'strafe', m:'constant',i:2, tan:null, rev:false, wait:0}
+    ]
+  }
 };
 
-/* -------------------------------------------------------------------------------------
-   三、A 类起点：各 *PathJsonData.START_POSE（Pedro 场坐标 + 起始航向 deg，红方位姿）
-     h  = 场坐标航向（deg）= RR 航向 − 90°；rr = 对应 RR 弧度（用于「起始航向规则」校验）
-     MirrorY 系列由 pedro(..., -90) 得到 → RR 0 rad（场坐标 −90°）；非 MirrorY 为 pedro(..., 90) → RR π。
-   ------------------------------------------------------------------------------------- */
-const A_STARTS = {
-  routine:     {x:52, y:8.81968504,  h:90,  rr:Math.PI,
-                src:'AutoRoutine_PathJsonData.START_POSE = pedro(52, 8.81968504, 90) → RR π'},
-  routinePush: {x:59, y:8.81968504,  h:90,  rr:Math.PI,
-                src:'Routine_PushGroundBall_PathJsonData.START_POSE = pedro(59, 8.81968504, 90) → RR π'},
-  takeGB:      {x:59, y:8.81968504,  h:-90, rr:0,
-                src:'TakeGroundBallPathJsonData.START_POSE = pedro(59, 8.81968504, -90) → RR 0'},
-  pushGB:      {x:59, y:8.81968504,  h:-90, rr:0,
-                src:'PushGroundBallPathJsonData.START_POSE = pedro(59, 8.81968504, -90) → RR 0'},
-  spMirror:    {x:62, y:132.18031496,h:-90, rr:0,
-                src:'ShootAndParkMirrorYPathJsonData.START_POSE = pedro(62, 132.18031496, -90) → RR 0'},
-  parkMirror:  {x:62, y:132.18031496,h:-90, rr:0,
-                src:'ParkMirrorYPathJsonData.START_POSE = pedro(62, 132.18031496, -90) → RR 0'}
+/* =====================================================================================
+   四、FixedShootAction 参数（Auto/AutoFullFeatured/AutoActions/FixedShootAction.java 当前值）
+   ===================================================================================== */
+const SHOOT_JSON = {
+  ROUTINE_START:  {big:0,   small:1450, pb:0.5, ps:0.2,   yb:0.0, ys:-0.3},
+  GROUND_START:   {big:0,   small:1450, pb:0.5, ps:0.2,   yb:0.0, ys:-0.4},
+  MIRROR_Y_START: {big:0,   small:1450, pb:0.5, ps:0.2,   yb:0.0, ys:-0.3},
+  /* 本次新增：HIVE 备用路线终点（已原地转 180°）。jsonHiveDownStart* 默认值与 MIRROR_Y_START 相同 */
+  HIVE_DOWN_START:{big:0,   small:1450, pb:0.5, ps:0.2,   yb:0.0, ys:-0.3},
+  SECOND_SHOOT:   {big:0,   small:1450, pb:0.5, ps:0.282, yb:0.0, ys:-0.3},
+  FIRST_SHOOT:    {big:0,   small:1450, pb:0.5, ps:0.266, yb:0.0, ys:0.1},
+  /* 无 JsonPoint（LEGACY）：通用 bigSpeed/smallSpeed/pitchBig/pitchSmall/yawBig/yawSmall */
+  LEGACY:         {big:1700, small:1850, pb:0.5, ps:0.5,  yb:0.0, ys:0.0}
 };
+function spText(p){
+  return `大球 ${p.big} tick/s · 小球 ${p.small} tick/s · pitch 大/小 ${p.pb}/${p.ps} · yaw 大/小 ${p.yb}/${p.ys}`;
+}
 
-/* -------------------------------------------------------------------------------------
-   四、B 类：HypParams / RoutineRoutes / ChassisGeometry 常量（RR 场中心坐标，单位 in，角度=度）
-     换算到本视图（144×144，原点左下）：x_f = y_rr + 72，y_f = 72 - x_rr，h_f = h_rr - 90
-     （等价于 RoutinePathDataBase.pedro(x,y,hDeg) = RR(72-y, x-72, h+90°) 的逆变换）
-     来源文件：
-       A. TeamCode/.../Parameter/HypParams.java                      —— 起点/停靠/取球点/发射区/吸球起终点
-       B. TeamCode/.../Auto/AutoRoutine/RoutineRoutes.java           —— outerLaneVia 外车道途径点
-       C. TeamCode/.../utility/ChassisGeometry.java                  —— centerPoseFromShovelFrontTarget / borderPerpendicularHeading
-       D. TeamCode/.../utility/HiveRoutePlanner.java                 —— footprintDiagonalHalf / TRANSIT_HEADING
-       E. TeamCode/.../Auto/AutoRoutine/Auto*{TakeGroundball,FullSpline}.java —— fixedShootPose / WAYPOINT_* / SHOOT_*
-   ------------------------------------------------------------------------------------- */
-const CH_L = 8.81968504;        // HypParams.java · chassisHalfLengthIn（半长 224 mm）
-const CH_W = 8.54330709;        // HypParams.java · chassisHalfWidthIn（半宽 217 mm）
-const SHOVEL_EX = 4.5216536;    // HypParams.java · shovelDownExtraIn（铲尖超出最前端）
-const SHOVEL_D = CH_L + SHOVEL_EX;   // HypParams.java · shovelDownHalfLengthIn() = 13.34133864
-const CLEAR = 5.0;              // HypParams.java · hiveAvoidClearanceIn
-const DIAG = Math.hypot(CH_L, CH_W); // HiveRoutePlanner.java · footprintDiagonalHalf() ≈ 12.279
-const APPROACH_X = 24 + DIAG + CLEAR; // RoutineRoutes.java · approachAbsX() ≈ 41.279
-const OUTER_Y = 25 + DIAG + CLEAR;    // RoutineRoutes.java · outerLaneAbsY() ≈ 42.279
+/* =====================================================================================
+   五、状态工厂（每一种都对应代码里真实的一处动作）
+   ===================================================================================== */
+function S_shoot(pointKey, opening, singleCount){
+  const p = SHOOT_JSON[pointKey];
+  const tag = pointKey === 'LEGACY' ? '通用参数（构造函数不传 JsonPoint）' : 'FixedShootAction.JsonPoint.' + pointKey;
+  return {
+    k:'shoot',
+    short: opening ? '发射(开局连发)' : '发射(单发)',
+    detail: tag + ' · ' + spText(p) +
+      (opening
+        ? ' · opening() + openingBurstMode=true：预转 1.0–3.0 s 后一次扳机连发 3.0 s（burstHoldSec）'
+        : ' · 单发：预转 1.0–3.0 s 后供球 1.5 s（singleShotHoldSec）')
+  };
+}
+function S_eat(){
+  return {k:'eat', short:'吃球', detail:'EatAction：底盘原地不动，首帧 setShovelDown() 兜底放铲，' +
+    'sweeper.setEat() 持续 eatDurationMs(2500 ms = 2.5 s) 后 setStop()'};
+}
+function S_raiseJSON(){
+  return {k:'shovel', short:'抬铲', detail:'sweeper.raiseShovelIfNotUp()（路径段开始前调用，已抬起则不改变）'};
+}
+function S_raise1s(){
+  return {k:'shovel', short:'开跑 1 s 抬铲', detail:'ParallelAction(路径, SequentialAction(SleepAction(1.0), InstantAction(raiseShovelIfNotUp)))：行驶 1 s 后抬铲'};
+}
+function S_shovelDrop(){
+  return {k:'shovel', short:'提前 2 s 放铲', detail:'RoutineMoveAction/HiveRouteAction.shovelDue()：剩余距离 / 线速度 ≤ shovelLeadMs(2000 ms) 时 setShovelDown()'};
+}
+function S_push(){
+  return {k:'push', short:'推球段', detail:'push 段：不放铲、不开吸球（buildPushSegOnly）'};
+}
+function S_takeOn(){
+  return {k:'take', short:'开吸球(不放铲)', detail:'sweeper.setEat() + update()：只开吸球，不主动放铲（buildTakeSegOnly）'};
+}
+function S_takeOff(){
+  return {k:'take', short:'停吸', detail:'InstantAction { sweeper.setStop(); sweeper.update(); }（取球段结束）'};
+}
+function S_sweepStart(){
+  return {k:'take', short:'放铲+开吸球', detail:'TAKE_GROUNDBALL：sweeper.setShovelDown() + setEat()，为边行驶边吸球准备'};
+}
+function S_sweepEnd(){
+  return {k:'take', short:'到位停吸', detail:'SweepMoveAction 结束：sweeper.setStop()（到位停吸）'};
+}
+function S_park(short, detail){
+  return {k:'park', short: short || '停靠 + 收炮台',
+    detail: detail || 'GoToStopPose / buildPathParkingSmart → PARKING：停靠到位后 turretBig/turretSmall.updateStow() 收炮台'};
+}
+/** 条件分支 / HIVE 检测 / 原地掉头：与发射·吃球·吸球·推球·铲子·停靠 并列的第 7 类状态 */
+function S_branch(short, detail){
+  return {k:'branch', short:short, detail:detail};
+}
+/** 段末原地待机（不是分支，沿用「停顿」类颜色） */
+function S_waitAnn(short, detail){
+  return {k:'wait', short:short, detail:detail};
+}
+/** START 后立即下发第一段（不检测 HIVE、不对点发射、段末才待机） */
+function S_startRun(){
+  return {k:'run', short:'开局即走停靠第 1 段',
+    detail:'START 后 actionRunner 立即投递停靠路径第 1 段（buildSeg1Red/buildSeg1Blue：splineToSplineHeading，reversed）；' +
+           '本程序不做开局标签检测、不在起点发射'};
+}
 
-const R2D = r => r*180/Math.PI, D2R = d => d*Math.PI/180;
+/* =====================================================================================
+   六、A 类程序（12 个 OpMode）：步骤 = 数据类的 Seg 列表顺序
+      {p, l}                    该段终点 = GPATHS[p].segs[l] 的目标位姿
+      {back:true, ...}          path3new 原路逆行（segs3Back：终点取同一 POINTS 下标，切线 -90°，reversed）
+      sf / st                   段起点 / 段终点的状态数组
+   ===================================================================================== */
+const PROGRAMS = [];
 
-/* ChassisGeometry.borderPerpendicularHeading：距最近边框、车头朝场外的航向（度） */
-function borderPerpDeg(x, y){
+function progA(o){ PROGRAMS.push(Object.assign({kind:'A'}, o)); }
+
+progA({
+  id:'A1', name:'AutoRedRoutine', team:'R', startPath:'path1',
+  file:'Auto/AutoRoutine/AutoRedRoutine.java',
+  notes:'START_SHOOT → PATH_TO_SHOOT_2 → AIM_SHOOT_2 →（HIVE 抬升侧：PATH_CONTINUE）／（非抬升侧：PATH_TO_SHOOT_1 → AIM_SHOOT_1 → PATH_BACK → PATH_CONTINUE）→ PARKING',
+  steps:[
+    {p:'path1', l:0, act:'buildPathToSecondShoot() · path1[0]', sf:[S_shoot('ROUTINE_START', true), S_raiseJSON()]},
+    {p:'path1', l:1, act:'buildPathToSecondShoot() · path1[1]', st:[S_shoot('SECOND_SHOOT', false)]},
+    {p:'path3new', l:0, act:'buildPath3ToFirstShoot() · path3new[0]（非抬升侧分支）', sf:[S_raiseJSON()]},
+    {p:'path3new', l:1, act:'buildPath3ToFirstShoot() · path3new[1]', st:[S_shoot('FIRST_SHOOT', false)]},
+    {p:'path3new', l:1, back:true, act:'buildPath3BackToSecondShoot() · 原路逆行[0]', sf:[S_raiseJSON()]},
+    {p:'path3new', l:0, back:true, act:'buildPath3BackToSecondShoot() · 原路逆行[1]'},
+    {p:'path1', l:2, act:'buildPathContinue() · path1[2]'},
+    {p:'path1', l:3, act:'buildPathContinue() · path1[3]'},
+    {p:'path1', l:4, act:'buildPathParkingSmart(RED) · path1[4]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A2', name:'AutoBlueRoutinePath', team:'B', startPath:'path1',
+  file:'Auto/AutoRoutine/AutoBlueRoutinePath.java',
+  notes:'与 A1 同一组 Seg 列表，经 PathEngine.mirror 中心对称；状态机分支与 A1 完全相同（ROUTINE_START / SECOND_SHOOT / FIRST_SHOOT）',
+  steps:[
+    {p:'path1', l:0, act:'buildPathToSecondShootBlue() · path1[0]', sf:[S_shoot('ROUTINE_START', true), S_raiseJSON()]},
+    {p:'path1', l:1, act:'buildPathToSecondShootBlue() · path1[1]', st:[S_shoot('SECOND_SHOOT', false)]},
+    {p:'path3new', l:0, act:'buildPath3ToFirstShootBlue() · path3new[0]（分支）', sf:[S_raiseJSON()]},
+    {p:'path3new', l:1, act:'buildPath3ToFirstShootBlue() · path3new[1]', st:[S_shoot('FIRST_SHOOT', false)]},
+    {p:'path3new', l:1, back:true, act:'buildPath3BackToSecondShootBlue() · 原路逆行[0]', sf:[S_raiseJSON()]},
+    {p:'path3new', l:0, back:true, act:'buildPath3BackToSecondShootBlue() · 原路逆行[1]'},
+    {p:'path1', l:2, act:'buildPathContinueBlue() · path1[2]'},
+    {p:'path1', l:3, act:'buildPathContinueBlue() · path1[3]'},
+    {p:'path1', l:4, act:'buildPathParkingSmart(BLUE) · path1[4]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A3', name:'AutoRedRoutinePushGroundBall', team:'R', startPath:'routinePush',
+  file:'Auto/AutoRoutine/AutoRedRoutinePushGroundBall.java',
+  notes:'PATH_TO_SHOOT_2 = buildPushSegOnly(推球) + buildAfterPushToSecondShoot(开跑 1 s 抬铲)；分支复用 path3new 几何；停靠走 routinePush[7]',
+  steps:[
+    {p:'routinePush', l:0, act:'buildPushSegOnly(RED) · routinePush[0]', sf:[S_shoot('GROUND_START', true), S_push()]},
+    {p:'routinePush', l:1, act:'buildAfterPushToSecondShoot(RED) · routinePush[1]', sf:[S_raise1s()]},
+    {p:'routinePush', l:2, act:'buildAfterPushToSecondShoot(RED) · routinePush[2]'},
+    {p:'routinePush', l:3, act:'buildAfterPushToSecondShoot(RED) · routinePush[3]', st:[S_shoot('SECOND_SHOOT', false)]},
+    {p:'path3new', l:0, act:'buildPath3ToFirstShoot() · path3new[0]（分支）', sf:[S_raiseJSON()]},
+    {p:'path3new', l:1, act:'buildPath3ToFirstShoot() · path3new[1]', st:[S_shoot('FIRST_SHOOT', false)]},
+    {p:'path3new', l:1, back:true, act:'buildPath3BackToSecondShoot() · 原路逆行[0]', sf:[S_raiseJSON()]},
+    {p:'path3new', l:0, back:true, act:'buildPath3BackToSecondShoot() · 原路逆行[1]'},
+    {p:'routinePush', l:4, act:'buildPathContinue() · routinePush[4]'},
+    {p:'routinePush', l:5, act:'buildPathContinue() · routinePush[5]'},
+    {p:'routinePush', l:6, act:'buildPathParkingSmart(RED) · routinePush[6]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A4', name:'AutoBlueRoutinePushGroundBall', team:'B', startPath:'routinePush',
+  file:'Auto/AutoRoutine/AutoBlueRoutinePushGroundBall.java',
+  notes:'与 A3 同段列表（中心对称），开局的推球段 / 抬铲时序一致',
+  steps:[
+    {p:'routinePush', l:0, act:'buildPushSegOnly(BLUE) · routinePush[0]', sf:[S_shoot('GROUND_START', true), S_push()]},
+    {p:'routinePush', l:1, act:'buildAfterPushToSecondShoot(BLUE) · routinePush[1]', sf:[S_raise1s()]},
+    {p:'routinePush', l:2, act:'buildAfterPushToSecondShoot(BLUE) · routinePush[2]'},
+    {p:'routinePush', l:3, act:'buildAfterPushToSecondShoot(BLUE) · routinePush[3]', st:[S_shoot('SECOND_SHOOT', false)]},
+    {p:'path3new', l:0, act:'buildPath3ToFirstShootBlue() · path3new[0]（分支）', sf:[S_raiseJSON()]},
+    {p:'path3new', l:1, act:'buildPath3ToFirstShootBlue() · path3new[1]', st:[S_shoot('FIRST_SHOOT', false)]},
+    {p:'path3new', l:1, back:true, act:'buildPath3BackToSecondShootBlue() · 原路逆行[0]', sf:[S_raiseJSON()]},
+    {p:'path3new', l:0, back:true, act:'buildPath3BackToSecondShootBlue() · 原路逆行[1]'},
+    {p:'routinePush', l:4, act:'buildPathContinueBlue() · routinePush[4]'},
+    {p:'routinePush', l:5, act:'buildPathContinueBlue() · routinePush[5]'},
+    {p:'routinePush', l:6, act:'buildPathParkingSmart(BLUE) · routinePush[6]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A5', name:'AutoRedShootAndParkMirrorYPushGroundBall', team:'R', startPath:'spPush',
+  file:'Auto/AutoRoutine/AutoRedShootAndParkMirrorYPushGroundBall.java',
+  notes:'IDLE →（SHOOT_DELAY_MS=5000 后）SHOOTING → IDLE →（剩 4 s）PARKING：buildPushSegOnly → buildAfterPush（开跑 1 s 抬铲）',
+  steps:[
+    {p:'spPush', l:0, act:'buildPushSegOnly(RED) · spPush[0]', sf:[S_shoot('GROUND_START', true), S_push()]},
+    {p:'spPush', l:1, act:'buildAfterPush(RED) · spPush[1]', sf:[S_raise1s()]},
+    {p:'spPush', l:2, act:'buildAfterPush(RED) · spPush[2]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A6', name:'AutoBlueShootAndParkMirrorYPushGroundBall', team:'B', startPath:'spPush',
+  file:'Auto/AutoRoutine/AutoBlueShootAndParkMirrorYPushGroundBall.java',
+  notes:'与 A5 同段列表（中心对称）',
+  steps:[
+    {p:'spPush', l:0, act:'buildPushSegOnly(BLUE) · spPush[0]', sf:[S_shoot('GROUND_START', true), S_push()]},
+    {p:'spPush', l:1, act:'buildAfterPush(BLUE) · spPush[1]', sf:[S_raise1s()]},
+    {p:'spPush', l:2, act:'buildAfterPush(BLUE) · spPush[2]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A7', name:'AutoRedShootAndParkMirrorYTakeGroundBall', team:'R', startPath:'spTake',
+  file:'Auto/AutoRoutine/AutoRedShootAndParkMirrorYTakeGroundBall.java',
+  notes:'IDLE → SHOOTING → IDLE →（剩 4 s）PARKING：setEat → buildTakeSegOnly（不放铲只开吸球）→ 停吸 → buildAfterTake（开跑 1 s 抬铲）',
+  steps:[
+    {p:'spTake', l:0, act:'buildTakeSegOnly(RED) · spTake[0]', sf:[S_shoot('GROUND_START', true), S_takeOn()]},
+    {p:'spTake', l:1, act:'buildAfterTake(RED) · spTake[1]', sf:[S_takeOff(), S_raise1s()]},
+    {p:'spTake', l:2, act:'buildAfterTake(RED) · spTake[2]（前往发射点，无发射动作）'},
+    {p:'spTake', l:3, act:'buildAfterTake(RED) · spTake[3]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A8', name:'AutoBlueShootAndParkMirrorYTakeGroundBall', team:'B', startPath:'spTake',
+  file:'Auto/AutoRoutine/AutoBlueShootAndParkMirrorYTakeGroundBall.java',
+  notes:'与 A7 同段列表（中心对称）',
+  steps:[
+    {p:'spTake', l:0, act:'buildTakeSegOnly(BLUE) · spTake[0]', sf:[S_shoot('GROUND_START', true), S_takeOn()]},
+    {p:'spTake', l:1, act:'buildAfterTake(BLUE) · spTake[1]', sf:[S_takeOff(), S_raise1s()]},
+    {p:'spTake', l:2, act:'buildAfterTake(BLUE) · spTake[2]'},
+    {p:'spTake', l:3, act:'buildAfterTake(BLUE) · spTake[3]', st:[S_park()]}
+  ]
+});
+progA({
+  id:'A9', name:'AutoRedShootAndParkMirrorY', team:'R', startPath:'spMirror', startHead:0,
+  file:'Auto/AutoRoutine/AutoRedShootAndParkMirrorY.java',
+  notes:'START → HIVE_WAIT（每帧判 MT1：isHiveEstimated 且 state ≠ MIDDLE/UNKNOWN，超时 HIVE_TAG_TIMEOUT_MS=7000）' +
+        ' → 检测到（route=normal）：原地待机到 SHOOT_DELAY_MS=5000，用 JsonPoint.MIRROR_Y_START 开局连发（START_SHOTS=4，openingBurstMode）' +
+        ' → 7 s 超时（route=hiveDown+wait+parkAfterHiveDown）：HiveDownPathJsonData.buildPath(RED) 直线下到 HIVE 下方 + 终点原地转 180°，' +
+        '用 JsonPoint.HIVE_DOWN_START 开局连发，发射结束后 SleepAction(HIVE_DOWN_WAIT_SEC=3.0) 原地纯等待，' +
+        '再走专用停车路线 ParkAfterHiveDownPathJsonData.buildPath(RED)（2 段：splineTo(TANGENT) → splineToSplineHeading(SPLINE)）→ 收炮台 → STOP。' +
+        '【含条件分支】实线 = normal 分支（原地不动，只有最后的停靠段 pathShootAndParkMirrorY）；' +
+        '半透明虚线 = hiveDown 分支（pathHiveDown → 原地转 180° → pathParkAfterHiveDown），' +
+        '可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭：关闭后 7 s 未检测到也不移动，按 normal 原地发射并以 pathShootAndParkMirrorY 停车',
+  steps:[
+    {p:'spMirror', l:0, brc:'normal',
+     act:'ShootAndParkMirrorYPathJsonData.buildPathRed() · spMirror[0]（normal 分支：停靠段）',
+     sf:[S_branch('HIVE 检测（7 s）', 'HIVE_WAIT：每帧读 RobotPosition 融合定位器内 MT1Localizer 本帧结果，' +
+                     'isHiveEstimated() 且 getHiveState() ∉ {MIDDLE, UNKNOWN} → 判为抬升侧；不开新会话、不额外调用 mt1.update()。' +
+                     'hiveDown 分支可用 ENABLE_HIVE_DOWN_ROUTE 关闭（false → 不移动、按 normal 原地发射）'),
+         S_branch('normal：原地待机 → 5 s 起点发射', '检测到抬升侧后 route=normal：不投递任何移动，' +
+                     '等 matchMs ≥ SHOOT_DELAY_MS(5000) 在起点用 MIRROR_Y_START 参数发射'),
+         S_shoot('MIRROR_Y_START', true)],
+     st:[S_park()]},
+    {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
+     act:'HiveDownPathJsonData.buildPath(RED) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
+     note:'7 s 超时（HIVE_TAG_TIMEOUT_MS=7000）→ hiveDown 备用分支，起点与程序起点同一点；' +
+          'strafeToLinearHeading 行进航向固定 0°（终点 -12.00 处原地转 180° 后航向 180°）；' +
+          'ENABLE_HIVE_DOWN_ROUTE=false 时整条分支不再执行'},
+    {turn:180, br:true, brc:'hiveDown', call:'turnTo(终点航向)', hRead:true,
+     act:'HiveDownPathJsonData.buildPath(RED) · turnTo（终点原地转 180° → 末端航向 180°）',
+     st:[S_branch('原地转 180° → 发射 HIVE_DOWN_START → 等待 3 s',
+                  'HiveDownPathJsonData：strafeToLinearHeading(p[1], 行进航向 0°) 后追加 turnTo(END_HEADING_RAD = 起点航向 + π = 180°)，' +
+                  '航向差 > 1e-3 rad 才下发、旋转段无 waitSeconds，旋转后末端航向 = 180°；' +
+                  '随后用 JsonPoint.HIVE_DOWN_START 开局连发，发射结束接 new SleepAction(HIVE_DOWN_WAIT_SEC = 3.0 s) 原地纯等待，' +
+                  '再由 DeferredAction(() -> ParkAfterHiveDownPathJsonData.buildPath(RED)) 接管')]},
+    {p:'parkAfterHiveDown', l:0, br:true, brc:'hiveDown',
+     act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[0]（splineTo，HeadingMode.TANGENT，tangent 90°→实车帧 180°）',
+     note:'起点 = 上一段终点 (59.10, -12.00) h180°（原地转 180° 后位姿）'},
+    {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
+     act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，tangent 110°→实车帧 200°）',
+     st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
+                 '不再走普通停车路径 pathShootAndParkMirrorY；末段终点 (-46.00, -63.16) h90°（切线 200° 不是航向）')]}
+  ]
+});
+progA({
+  id:'A10', name:'AutoBlueShootAndParkMirrorY', team:'B', startPath:'spMirror', startHead:0,
+  file:'Auto/AutoRoutine/AutoBlueShootAndParkMirrorY.java',
+  notes:'与 A9 完全同结构（中心对称）：normal 分支 = 原地 5 s 后用 MIRROR_Y_START 发射；' +
+        'hiveDown 分支 = HiveDownPathJsonData.buildPath(BLUE)（直线 + 终点掉头，终点航向归一为 0°）→ HIVE_DOWN_START 发射 → ' +
+        'SleepAction(HIVE_DOWN_WAIT_SEC=3.0) 原地等待 → ParkAfterHiveDownPathJsonData.buildPath(BLUE) 专用停车（2 段）→ 收炮台。' +
+        '【含条件分支】可用 ENABLE_HIVE_DOWN_ROUTE=false 关闭 hiveDown 分支（关闭后不移动、按 normal 原地发射并以普通停车路径收尾）',
+  steps:[
+    {p:'spMirror', l:0, brc:'normal',
+     act:'ShootAndParkMirrorYPathJsonData.buildPathBlue() · spMirror[0]（normal 分支：停靠段）',
+     sf:[S_branch('HIVE 检测（7 s）', '蓝方同 A9：HIVE_WAIT 每帧读 MT1Localizer 本帧结果，' +
+                     'isHiveEstimated() 且 getHiveState() ∉ {MIDDLE, UNKNOWN} → 抬升侧；' +
+                     'hiveDown 分支可用 ENABLE_HIVE_DOWN_ROUTE 关闭（false → 不移动、按 normal 原地发射）'),
+         S_branch('normal：原地待机 → 5 s 起点发射', 'route=normal：原地待机到 SHOOT_DELAY_MS(5000)，起点用 MIRROR_Y_START 发射'),
+         S_shoot('MIRROR_Y_START', true)],
+     st:[S_park()]},
+    {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
+     act:'HiveDownPathJsonData.buildPath(BLUE) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
+     note:'7 s 超时 → buildPath(BLUE)（红方中心对称），起点与程序起点同一点；' +
+          'strafeToLinearHeading 行进航向固定 180°（端点 12.00 处原地转 180° 后航向归一为 0°）；' +
+          'ENABLE_HIVE_DOWN_ROUTE=false 时整条分支不再执行'},
+    {turn:180, br:true, brc:'hiveDown', call:'turnTo(终点航向)', hRead:true,
+     act:'HiveDownPathJsonData.buildPath(BLUE) · turnTo（终点原地转 180° → 末端航向 0°）',
+     st:[S_branch('原地转 180° → 发射 HIVE_DOWN_START → 等待 3 s',
+                  '蓝方 endPoseBlue() = mirror(endPoseRed())：行进航向固定 180°，到达 (-59.10, 12.00) 后 turnTo(180° + 180° → 归一 0°)，' +
+                  '航向差 > 1e-3 rad 才下发、旋转段无 waitSeconds，旋转后末端航向 = 0°；' +
+                  '随后用 JsonPoint.HIVE_DOWN_START 开局连发，发射结束接 new SleepAction(HIVE_DOWN_WAIT_SEC = 3.0 s) 原地纯等待，' +
+                  '再由 DeferredAction(() -> ParkAfterHiveDownPathJsonData.buildPath(BLUE)) 接管')]},
+    {p:'parkAfterHiveDown', l:0, br:true, brc:'hiveDown',
+     act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[0]（splineTo，HeadingMode.TANGENT，蓝方切线 0°）',
+     note:'起点 = 上一段终点 (-59.10, 12.00) h0°（原地转 180° 后位姿）'},
+    {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
+     act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，蓝方切线 20°）',
+     st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +
+                 '末段终点 (46.00, 63.16) h-90°（切线 20° 不是航向）')]}
+  ]
+});
+progA({
+  id:'A11', name:'AutoRedParkOnlyMirrorY', team:'R', startPath:'parkMirror', startHead:0,
+  file:'Auto/AutoRoutine/AutoRedParkOnlyMirrorY.java',
+  notes:'START → 立即跑停靠路径第 1 段（ParkMirrorYPathJsonData.buildSeg1Red：splineToSplineHeading，reversed）' +
+        ' → 段末 actionRunner 空闲即 WAIT，原地待机到剩 3 s（AUTONOMOUS_DURATION_MS − PARK_TIME_THRESHOLD_MS）' +
+        ' → 最后一段 buildSeg2Red（strafeToConstantHeading）停靠 → STOP。' +
+        '本程序不做开局标签检测、无起点发射、无自适应停靠（两段都是固定路径）',
+  steps:[
+    {p:'parkMirror', l:0, brc:'无',
+     act:'ParkMirrorYPathJsonData.buildSeg1Red() · parkMirror[0]（splineToSplineHeading，reversed）',
+     sf:[S_startRun()],
+     st:[S_waitAnn('待机至 T-3 s', '第一段跑完 → State.WAIT，不投递动作；剩余 ≤ PARK_TIME_THRESHOLD_MS(3000) 时 ' +
+                     'actionRunner.clear() 后接第二段（会清掉未跑完的第一段）')]},
+    {p:'parkMirror', l:1, brc:'无',
+     act:'ParkMirrorYPathJsonData.buildSeg2Red() · parkMirror[1]（strafeToConstantHeading，实机自当前位姿构建）',
+     st:[S_park()]}
+  ]
+});
+progA({
+  id:'A12', name:'AutoBlueParkOnlyMirrorY', team:'B', startPath:'parkMirror', startHead:0,
+  file:'Auto/AutoRoutine/AutoBlueParkOnlyMirrorY.java',
+  notes:'与 A11 同结构（中心对称）：buildSeg1Blue（splineToSplineHeading，reversed）→ 段末待机到剩 3 s → ' +
+        'buildSeg2Blue（strafeToConstantHeading）停靠；同样不做开局标签检测、无起点发射、无自适应停靠',
+  steps:[
+    {p:'parkMirror', l:0, brc:'无',
+     act:'ParkMirrorYPathJsonData.buildSeg1Blue() · parkMirror[0]（splineToSplineHeading，reversed）',
+     sf:[S_startRun()],
+     st:[S_waitAnn('待机至 T-3 s', '第一段跑完 → State.WAIT；剩 3 s 时切第二段（蓝方中心对称）')]},
+    {p:'parkMirror', l:1, brc:'无',
+     act:'ParkMirrorYPathJsonData.buildSeg2Blue() · parkMirror[1]（strafeToConstantHeading，实机自当前位姿构建）',
+     st:[S_park()]}
+  ]
+});
+
+/* =====================================================================================
+   七、B 类：HypParams / RoutineRoutes / ChassisGeometry 常量（实车帧，原样使用）
+   ===================================================================================== */
+const CH_L = 8.81968504;        // HypParams.chassisHalfLengthIn
+const CH_W = 8.54330709;        // HypParams.chassisHalfWidthIn
+const SHOVEL_EX = 4.5216536;    // HypParams.shovelDownExtraIn
+const SHOVEL_D = CH_L + SHOVEL_EX;   // shovelDownHalfLengthIn() = 13.34133864
+const CLEAR = 5.0;              // HypParams.hiveAvoidClearanceIn
+const DIAG = Math.hypot(CH_L, CH_W); // HiveRoutePlanner.footprintDiagonalHalf()
+const APPROACH_X = 24 + DIAG + CLEAR; // RoutineRoutes.approachAbsX()
+const OUTER_Y = 25 + DIAG + CLEAR;    // RoutineRoutes.outerLaneAbsY()
+
+function borderPerpDeg(x, y){          // ChassisGeometry.borderPerpendicularHeading
   const dv = 72 - Math.abs(x), dh = 72 - Math.abs(y);
   if (dv <= dh) return x >= 0 ? 0 : 180;
   return y >= 0 ? 90 : -90;
 }
-/* ChassisGeometry.centerPoseFromShovelFrontTarget：由铲尖目标点反推底盘中心位姿 */
-function centerPoseFromShovelFront(x, y){
+function centerPoseFromShovelFront(x, y){   // ChassisGeometry.centerPoseFromShovelFrontTarget
   const h = borderPerpDeg(x, y), hr = D2R(h);
   return [x - SHOVEL_D*Math.cos(hr), y - SHOVEL_D*Math.sin(hr), h];
 }
-/* Auto*TakeGroundball.fixedShootPose：取区域内距原点最近的顶点，车头预瞄固定球门 */
-function fixedShootPose(verts, goal){
+function fixedShootPose(verts, goal){       // Auto*TakeGroundball.fixedShootPose
   let best = verts[0], bd = best[0]*best[0] + best[1]*best[1];
   for (let i=1;i<verts.length;i++){
     const v = verts[i], d = v[0]*v[0] + v[1]*v[1];
@@ -235,734 +618,867 @@ function fixedShootPose(verts, goal){
   const h = R2D(Math.atan2(goal[1]-best[1], goal[0]-best[0]));
   return [best[0], best[1], h];
 }
-/* HypParams 发射区域（顶点顺序与源码一致） */
 const AREAS = {
-  firstRed:  [[24,-12],[48,-30],[48,-3],[72,-30],[72,-3]],      // HypParams.ShootFirstAreaRed
-  secondRed: [[-24,-12],[-48,-30],[-48,-3],[-72,-30],[-72,-3]], // HypParams.ShootSecondAreaRed
-  firstBlue: [[-24,12],[-48,30],[-48,3],[-72,30],[-72,3]],      // HypParams.ShootFirstAreaBlue
-  secondBlue:[[24,12],[48,30],[48,3],[72,30],[72,3]]            // HypParams.ShootSecondAreaBlue
+  firstRed:  [[24,-12],[48,-30],[48,-3],[72,-30],[72,-3]],
+  secondRed: [[-24,-12],[-48,-30],[-48,-3],[-72,-30],[-72,-3]],
+  firstBlue: [[-24,12],[-48,30],[-48,3],[-72,30],[-72,3]],
+  secondBlue:[[24,12],[48,30],[48,3],[72,30],[72,3]]
 };
-const GOAL_RED = [19.5,-12.75];   // HypParams.RedAudienceUp
-const GOAL_BLUE = [19.5,12.75];   // HypParams.BlueAudienceUp
+const GOAL_RED  = [19.5,-12.75];   // HypParams.RedAudienceUp
+const GOAL_BLUE = [19.5, 12.75];   // HypParams.BlueAudienceUp
 
-const POSES = {};
-/* 起点 / 停靠点：HypParams.java 系列常量（RR 坐标 + 度） */
-POSES.startRed    = [72 - CH_L, -12, 180];                    // startPoseRed  (63.18,-12,π)
-POSES.startBlue   = [-(72 - CH_L), 12, 0];                    // startPoseBlue (-63.18,12,0)
-POSES.startRedMY  = [-(72 - CH_L), -12, 0];                   // startPoseRedMirrorY (-63.18,-12,0)
-POSES.startBlueMY = [72 - CH_L, 12, 180];                     // startPoseBlueMirrorY (63.18,12,π)
-POSES.stopRed     = [-(36 - CH_L), -(72 - CH_W - 1), 180];    // StopPoseRed
-POSES.stopBlue    = [36 - CH_L, 72 - CH_W - 1, 0];            // StopPoseBlue
-POSES.stopRedMY   = [-(72 - 24 - 9), -(72 - CH_L), 180];      // StopPoseRedMirrorY
-POSES.stopBlueMY  = [72 - 24 - 9, 72 - CH_L, 0];              // StopPoseBlueMirrorY
-/* 地面吸球起终点：HypParams.GroundSweepStart/End + Red/Blue */
-POSES.sweepStartRed  = [36, -48, 180];   POSES.sweepEndRed  = [-36, -48, 180];
-POSES.sweepStartBlue = [-36, 48, 0];     POSES.sweepEndBlue = [36, 48, 0];
-/* 取球中心位姿：ChassisGeometry.centerPoseFromShovelFrontTarget(EatPointN) */
-POSES.eat1Red  = centerPoseFromShovelFront(24, -69.12598425);        // HypParams.EatPoint1
-POSES.eat2Red  = centerPoseFromShovelFront(-69.12598425, -24);       // HypParams.EatPoint2
-POSES.eat1Blue = centerPoseFromShovelFront(-24, 69.12598425);        // HypParams.EatPoint1Blue
-POSES.eat2Blue = centerPoseFromShovelFront(69.12598425, 24);         // HypParams.EatPoint2Blue
-/* 发射位姿：Auto*TakeGroundball / Auto*Routine*.fixedShootPose(HypParams.Shoot*Area*) */
-POSES.shoot1Red  = fixedShootPose(AREAS.firstRed,  GOAL_RED);   // ≈ (24,-12)
-POSES.shoot2Red  = fixedShootPose(AREAS.secondRed, GOAL_RED);   // ≈ (-24,-12)
-POSES.shoot1Blue = fixedShootPose(AREAS.firstBlue, GOAL_BLUE);  // ≈ (-24,12)
-POSES.shoot2Blue = fixedShootPose(AREAS.secondBlue,GOAL_BLUE);  // ≈ (24,12)
-/* FullSpline 固定途经点 / 发射点：AutoRedFullSpline / AutoBlueFullSpline 的 public static 常量 */
-POSES.fsWp1Red   = [24, -36, -90];   POSES.fsShoot1Red = [48, -12, 180];
-POSES.fsWp2Red   = [-24, 0, 180];    POSES.fsShoot2Red = [-48, -12, 0];
-POSES.fsWp1Blue  = [-24, 36, 90];    POSES.fsShoot1Blue = [-48, 12, 0];
-POSES.fsWp2Blue  = [24, 0, 0];       POSES.fsShoot2Blue = [48, 12, 180];
+const PO = {};   // 全部为 [x, y, headingDeg]，实车帧
+PO.startRed    = [72 - CH_L, -12, 180];                        // HypParams.startPoseRed
+PO.startBlue   = [-(72 - CH_L), 12, 0];                        // HypParams.startPoseBlue
+PO.startRedMY  = [-(72 - CH_L), -12, 0];                       // HypParams.startPoseRedMirrorY
+PO.startBlueMY = [72 - CH_L, 12, 180];                         // HypParams.startPoseBlueMirrorY
+PO.stopRed     = [-(36 - CH_L), -(72 - CH_W - 1), 180];        // HypParams.StopPoseRed
+PO.stopBlue    = [36 - CH_L, 72 - CH_W - 1, 0];                // HypParams.StopPoseBlue
+PO.stopRedMY   = [-(72 - 24 - 9), -(72 - CH_L), 180];          // HypParams.StopPoseRedMirrorY
+PO.stopBlueMY  = [72 - 24 - 9, 72 - CH_L, 0];                  // HypParams.StopPoseBlueMirrorY
+PO.sweepStartRed  = [36, -48, 180];  PO.sweepEndRed  = [-36, -48, 180];
+PO.sweepStartBlue = [-36, 48, 0];    PO.sweepEndBlue = [36, 48, 0];
+PO.eat1Red  = centerPoseFromShovelFront(24, -69.12598425);
+PO.eat2Red  = centerPoseFromShovelFront(-69.12598425, -24);
+PO.eat1Blue = centerPoseFromShovelFront(-24, 69.12598425);
+PO.eat2Blue = centerPoseFromShovelFront(69.12598425, 24);
+PO.shoot1Red  = fixedShootPose(AREAS.firstRed,  GOAL_RED);
+PO.shoot2Red  = fixedShootPose(AREAS.secondRed, GOAL_RED);
+PO.shoot1Blue = fixedShootPose(AREAS.firstBlue, GOAL_BLUE);
+PO.shoot2Blue = fixedShootPose(AREAS.secondBlue,GOAL_BLUE);
+/* AutoRed/BlueFullSpline 的 public static 常量 */
+PO.fsWp1Red  = [24, -36, -90];   PO.fsShoot1Red  = [48, -12, 180];
+PO.fsWp2Red  = [-24, 0, 180];    PO.fsShoot2Red  = [-48, -12, 0];
+PO.fsWp1Blue = [-24, 36, 90];    PO.fsShoot1Blue = [-48, 12, 0];
+PO.fsWp2Blue = [24, 0, 0];       PO.fsShoot2Blue = [48, 12, 180];
 
-/* RoutineRoutes.outerLaneVia(team, from, to)：外车道 L 形固定途径点（原样照搬 44.28 / 54.0 / 36 / 18） */
+/* RoutineRoutes.outerLaneVia(team, from, to)：固定外车道 L 形（常量 36 / 24&44.28 / 18&54） */
 function outerLaneVia(team, from, to){
   const sideY = team === 'R' ? -1 : 1;
   const outerY = sideY * OUTER_Y;
   const fromSide = from[0] >= 0 ? 1 : -1;
   const toSide   = to[0] >= 0 ? 1 : -1;
   const via = [];
-  if (toSide !== fromSide) via.push([36.0*fromSide, outerY, 0]);      // HiveRoutePlanner.TRANSIT_HEADING = 0
+  if (toSide !== fromSide) via.push([36.0*fromSide, outerY, 0]);   // HiveRoutePlanner.TRANSIT_HEADING = 0
   via.push([24.0*toSide, sideY*44.28, 0]);
   via.push([18.0*toSide, sideY*54.0, to[2]]);
   return via;
 }
 
-/* -------------------------------------------------------------------------------------
-   五、程序清单（A 类 12 个 / B 类 15 个）
-     team: R/B（该 OpMode 自身使用的队伍常量，不做二次镜像）
-     kind: A（JSON 路径）/ B（HypParams 状态机）
-   ------------------------------------------------------------------------------------- */
-const PROGRAMS = [];
+/* ---------- B 类程序（15 个 OpMode）---------- */
+function progB(o){ PROGRAMS.push(Object.assign({kind:'B'}, o)); }
 
-/* ===== A 类：JSON 固定路径族（12 个 OpMode）=====
-   steps 逐条对应 Java 里 build*() 的 Seg 列表顺序：
-     {p:jsonKey, l:lineIndex}   一条 JSON line = 一次 RR 调用
-     {backOf:n}                 派生段：把前 n 段按「原路逆行」反序复制（Java 的 segs3Back） */
-function A(id, name, team, file, startKey, steps, notes){
-  PROGRAMS.push({id, name, team, kind:'A', file, startKey, steps, notes});
+/** 取球 + 吸球 + 停靠（Auto*TakeGroundball 系列） */
+function bTake(id, name, team, file, start, stop, eat1, eat2, shoot, sw0, sw1, notes){
+  progB({
+    id:id, name:name, team:team, start:start, file:file, notes:notes,
+    steps:[
+      {act:'RoutineMoveAction', to:eat1, sf:[S_shoot('LEGACY', true)], st:[S_eat(), S_shovelDrop()], note:'TO_EAT(round1) → 取球点 1 铲尖'},
+      {act:'RoutineMoveAction', to:shoot, sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false)], note:'TO_SHOOT_2 → 发射区最近顶点 → AIM'},
+      {act:'RoutineMoveAction', to:eat2, st:[S_eat(), S_shovelDrop()], note:'TO_EAT(round2) → 取球点 2 铲尖'},
+      {act:'RoutineMoveAction', to:shoot, sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false), S_sweepStart()], note:'TO_SHOOT_2 → AIM → TAKE_GROUNDBALL（放铲+开吸球）'},
+      {act:'RoutineMoveAction', to:sw0, note:'TO_SWEEP_START → GroundSweepStart（不放铲，已放）'},
+      {act:'SweepMoveAction',  to:sw1, st:[S_sweepEnd()], note:'SWEEPING → GroundSweepEnd（边行驶边吸球）'},
+      {act:'GoToStopPose',     to:stop, st:[S_park()], note:'PARKING → 固定停靠位姿'}
+    ]
+  });
 }
-A('A1','AutoRedRoutine','R','Auto/AutoRoutine/AutoRedRoutine.java','routine',[
-  {p:'path1',l:0,act:'buildPathToSecondShoot() · line[0] splineTo/linear'},
-  {p:'path1',l:1,act:'buildPathToSecondShoot() · line[1] strafeTo/spline'},
-  {p:'path3new',l:0,act:'buildPath3ToFirstShoot() · line[0]（分支：HIVE 非抬升侧）'},
-  {p:'path3new',l:1,act:'buildPath3ToFirstShoot() · line[1]'},
-  {backOf:2,act:'buildPath3BackToSecondShoot()（派生·原路逆行）'},
-  {p:'path1',l:2,act:'buildPathContinue() · line[2] strafeTo/spline'},
-  {p:'path1',l:3,act:'buildPathContinue() · line[3] strafeTo/spline'},
-  {p:'path1',l:4,act:'buildPathParkingSmart(RED) · line[4] splineTo/spline',mark:'park'}
-],'分支：HIVE 抬升侧 → 第二发射点原地瞄准后直接走 line[2-4]；非抬升侧 → path3new 去 (37.5,15.5) 发射一次再原路返回。');
-A('A2','AutoBlueRoutinePath','B','Auto/AutoRoutine/AutoBlueRoutinePath.java','routine',[
-  {p:'path1',l:0,act:'buildPathToSecondShootBlue() · line[0]'},
-  {p:'path1',l:1,act:'buildPathToSecondShootBlue() · line[1]'},
-  {p:'path3new',l:0,act:'buildPath3ToFirstShootBlue() · line[0]（分支）'},
-  {p:'path3new',l:1,act:'buildPath3ToFirstShootBlue() · line[1]'},
-  {backOf:2,act:'buildPath3BackToSecondShootBlue()（派生·原路逆行）'},
-  {p:'path1',l:2,act:'buildPathContinueBlue() · line[2]'},
-  {p:'path1',l:3,act:'buildPathContinueBlue() · line[3]'},
-  {p:'path1',l:4,act:'buildPathParkingSmart(BLUE) · line[4]',mark:'park'}
-],'与 A1 同一组 Seg 列表，经 PathEngine.mirror 中心对称得到蓝方。含分支。');
-A('A3','AutoRedRoutinePushGroundBall','R','Auto/AutoRoutine/AutoRedRoutinePushGroundBall.java','routinePush',[
-  {p:'routinePush',l:0,act:'buildPushSegOnly(RED) · line[0]（推球段：不放铲、不开吸球）'},
-  {p:'routinePush',l:1,act:'buildAfterPushToSecondShoot(RED) · line[1]（开跑 1 s 后抬铲）'},
-  {p:'routinePush',l:2,act:'buildAfterPushToSecondShoot(RED) · line[2]'},
-  {p:'routinePush',l:3,act:'buildAfterPushToSecondShoot(RED) · line[3]'},
-  {p:'path3new',l:0,act:'buildPath3ToFirstShoot() · line[0]（分支，path3new 几何）'},
-  {p:'path3new',l:1,act:'buildPath3ToFirstShoot() · line[1]'},
-  {backOf:2,act:'buildPath3BackToSecondShoot()（派生·原路逆行）'},
-  {p:'routinePush',l:4,act:'buildPathContinue() · line[4] strafeTo/constant'},
-  {p:'routinePush',l:5,act:'buildPathContinue() · line[5] strafeTo/linear'},
-  {p:'routinePush',l:6,act:'buildPathParkingSmart(RED) · line[6] splineTo/spline',mark:'park'}
-],'line[0] 单独跑（推球：不放铲/不开吸球），line[1-3] 抬铲后去第二发射点；分支路径复用 path3new 的 2 条 line（不是 path3.pp.json）。');
-A('A4','AutoBlueRoutinePushGroundBall','B','Auto/AutoRoutine/AutoBlueRoutinePushGroundBall.java','routinePush',[
-  {p:'routinePush',l:0,act:'buildPushSegOnly(BLUE) · line[0]（推球段）'},
-  {p:'routinePush',l:1,act:'buildAfterPushToSecondShoot(BLUE) · line[1]'},
-  {p:'routinePush',l:2,act:'buildAfterPushToSecondShoot(BLUE) · line[2]'},
-  {p:'routinePush',l:3,act:'buildAfterPushToSecondShoot(BLUE) · line[3]'},
-  {p:'path3new',l:0,act:'buildPath3ToFirstShootBlue() · line[0]（分支）'},
-  {p:'path3new',l:1,act:'buildPath3ToFirstShootBlue() · line[1]'},
-  {backOf:2,act:'buildPath3BackToSecondShootBlue()（派生·原路逆行）'},
-  {p:'routinePush',l:4,act:'buildPathContinueBlue() · line[4]'},
-  {p:'routinePush',l:5,act:'buildPathContinueBlue() · line[5]'},
-  {p:'routinePush',l:6,act:'buildPathParkingSmart(BLUE) · line[6]',mark:'park'}
-],'与 A3 同段列表，中心对称。含分支。');
-A('A5','AutoRedShootAndParkMirrorYPushGroundBall','R','Auto/AutoRoutine/AutoRedShootAndParkMirrorYPushGroundBall.java','pushGB',[
-  {p:'spPush',l:0,act:'buildPushSegOnly(RED) · line[0]（推球段：不放铲、不开吸球）'},
-  {p:'spPush',l:1,act:'buildAfterPush(RED) · line[1]（开跑 1 s 后抬铲）'},
-  {p:'spPush',l:2,act:'buildAfterPush(RED) · line[2]（停靠）',mark:'park'}
-],'起点 = PushGroundBallPathJsonData.START_POSE（RR 0 rad）；停靠终点 (11.2,96)。');
-A('A6','AutoBlueShootAndParkMirrorYPushGroundBall','B','Auto/AutoRoutine/AutoBlueShootAndParkMirrorYPushGroundBall.java','pushGB',[
-  {p:'spPush',l:0,act:'buildPushSegOnly(BLUE) · line[0]'},
-  {p:'spPush',l:1,act:'buildAfterPush(BLUE) · line[1]'},
-  {p:'spPush',l:2,act:'buildAfterPush(BLUE) · line[2]（停靠）',mark:'park'}
-],'与 A5 同段列表，中心对称（蓝方起点 RR π）。');
-A('A7','AutoRedShootAndParkMirrorYTakeGroundBall','R','Auto/AutoRoutine/AutoRedShootAndParkMirrorYTakeGroundBall.java','takeGB',[
-  {p:'spTake',l:0,act:'buildTakeSegOnly(RED) · line[0]（取球段：不放铲、开吸球）'},
-  {p:'spTake',l:1,act:'buildAfterTake(RED) · line[1]（段末停吸；开跑 1 s 后抬铲）'},
-  {p:'spTake',l:2,act:'buildAfterTake(RED) · line[2]（去发射点）'},
-  {p:'spTake',l:3,act:'buildAfterTake(RED) · line[3]（停靠）',mark:'park'}
-],'取球段单独跑（放铲由 EatAction 首帧兜底，本程序为原地吸球），之后抬铲跑 line[1-3]。');
-A('A8','AutoBlueShootAndParkMirrorYTakeGroundBall','B','Auto/AutoRoutine/AutoBlueShootAndParkMirrorYTakeGroundBall.java','takeGB',[
-  {p:'spTake',l:0,act:'buildTakeSegOnly(BLUE) · line[0]'},
-  {p:'spTake',l:1,act:'buildAfterTake(BLUE) · line[1]'},
-  {p:'spTake',l:2,act:'buildAfterTake(BLUE) · line[2]'},
-  {p:'spTake',l:3,act:'buildAfterTake(BLUE) · line[3]（停靠）',mark:'park'}
-],'与 A7 同段列表，中心对称。');
-A('A9','AutoRedShootAndParkMirrorY','R','Auto/AutoRoutine/AutoRedShootAndParkMirrorY.java','spMirror',[
-  {p:'spMirror',l:0,act:'buildPathRed() · line[0]（单段样条停靠）',mark:'park'}
-],'状态机 IDLE → SHOOTING → PARKING；行驶只有这一条 JSON 段（起点 RR 0 rad）。');
-A('A10','AutoBlueShootAndParkMirrorY','B','Auto/AutoRoutine/AutoBlueShootAndParkMirrorY.java','spMirror',[
-  {p:'spMirror',l:0,act:'buildPathBlue() · line[0]（单段样条停靠）',mark:'park'}
-],'与 A9 同一段，中心对称。');
-A('A11','AutoRedParkOnlyMirrorY','R','Auto/AutoRoutine/AutoRedParkOnlyMirrorY.java','parkMirror',[
-  {p:'parkMirror',l:0,act:'buildPathRedMirrorY() · line[0] splineTo/spline'},
-  {p:'parkMirror',l:1,act:'buildPathRedMirrorY() · line[1] strafeTo/constant（停靠）',mark:'park'}
-],'纯停靠程序：IDLE 待机到剩 3 s → PARKING 按 JSON 两段停靠（WAIT_AT_SEGMENT_END 在程序里置 false）。');
-A('A12','AutoBlueParkOnlyMirrorY','B','Auto/AutoRoutine/AutoBlueParkOnlyMirrorY.java','parkMirror',[
-  {p:'parkMirror',l:0,act:'buildPathBlueMirrorY() · line[0]'},
-  {p:'parkMirror',l:1,act:'buildPathBlueMirrorY() · line[1]（停靠）',mark:'park'}
-],'与 A11 同段列表，中心对称。');
+/** 两轮吃球 → 发射 → 停靠（Auto*Routine / HiveAlign 系列） */
+function bRoutine(id, name, team, file, start, stop, eat1, eat2, shoot, notes){
+  progB({
+    id:id, name:name, team:team, start:start, file:file, notes:notes,
+    steps:[
+      {act:'RoutineMoveAction', to:eat1, sf:[S_shoot('LEGACY', true)], st:[S_eat(), S_shovelDrop()], note:'TO_EAT(round1)'},
+      {act:'RoutineMoveAction', to:shoot, sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false)], note:'TO_SHOOT_2（经外车道）→ AIM'},
+      {act:'RoutineMoveAction', to:eat2, st:[S_eat(), S_shovelDrop()], note:'TO_EAT(round2)'},
+      {act:'RoutineMoveAction', to:shoot, sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false)], note:'TO_SHOOT_2(round2) → AIM'},
+      {act:'GoToStopPose',     to:stop, st:[S_park()], note:'PARKING → 固定停靠位姿'}
+    ]
+  });
+}
+/** FullSpline（SplineMoveAction + 固定途经点） */
+function bSpline(id, name, team, file, start, stop, wp1, s1, wp2, s2, eat1, eat2, notes){
+  progB({
+    id:id, name:name, team:team, start:start, file:file, notes:notes,
+    steps:[
+      {act:'SplineMoveAction', pts:[wp1, eat1], sf:[S_shoot('LEGACY', true)], st:[S_eat(), S_shovelDrop()], note:'TO_EAT_1 → 途经点 → 取球点 1'},
+      {act:'SplineMoveAction', pts:[s1], sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false)], note:'TO_SHOOT_1 → 第一发射区'},
+      {act:'SplineMoveAction', pts:[wp2, eat2], st:[S_eat(), S_shovelDrop()], note:'TO_EAT_2 → 途经点 → 取球点 2'},
+      {act:'SplineMoveAction', pts:[s2], sf:[S_raiseJSON()], st:[S_shoot('LEGACY', false)], note:'TO_SHOOT_2 → 第二发射区'},
+      {act:'GoToStopPose', to:stop, st:[S_park()], note:'PARKING → StopPose（经 outerLaneVia）'}
+    ]
+  });
+}
 
-/* ===== B 类：HypParams 状态机族（15 个 OpMode）===== */
-function B_(id, name, team, file, start, steps, notes, extra){
-  PROGRAMS.push(Object.assign({id, name, team, kind:'B', file, start, steps, notes}, extra||{}));
-}
-/* 1-4：取球 + 吸球 + 停靠（Auto*TakeGroundball 系列） */
-function takeGB(id, name, team, file, startKey, stopKey, eat1, eat2, shoot, sw0, sw1, notes){
-  B_(id, name, team, file, startKey, [
-    {act:'RoutineMoveAction', to:eat1, mark:'eat', note:'TO_EAT(round1) → 取球点 1 铲尖'},
-    {act:'RoutineMoveAction', to:shoot, mark:'shoot', note:'TO_SHOOT_2 → 发射区最近顶点'},
-    {act:'RoutineMoveAction', to:eat2, mark:'eat', note:'TO_EAT(round2) → 取球点 2 铲尖'},
-    {act:'RoutineMoveAction', to:shoot, mark:'shoot', note:'TO_SHOOT_2(round2) → 同一发射点'},
-    {act:'RoutineMoveAction', to:sw0, note:'TO_SWEEP_START → GroundSweepStart'},
-    {act:'SweepMoveAction',  to:sw1, mark:'sweep', note:'SWEEPING → GroundSweepEnd（边行驶边吸球）'},
-    {act:'GoToStopPose',     to:stopKey, mark:'park', note:'PARKING → 固定停靠位姿'}
-  ], notes, {pause:'移动段 actionBuilder(start, maxWheelVel) → 段末 60 in/s 不停车；GoToStopPose 末速 0。'});
-}
-takeGB('B1','AutoRedTakeGroundball','R','Auto/AutoRoutine/AutoRedTakeGroundball.java',
+bTake('B1','AutoRedTakeGroundball','R','Auto/AutoRoutine/AutoRedTakeGroundball.java',
   'startRed','stopRed','eat1Red','eat2Red','shoot2Red','sweepStartRed','sweepEndRed',
-  '起点 HypParams.startPoseRed（RR π）；EATING 用 EatAction（原地 2.5 s，首帧兜底放铲）。');
-takeGB('B2','AutoBlueTakeGroundball','B','Auto/AutoRoutine/AutoBlueTakeGroundball.java',
+  'START_SHOOT → TO_EAT → EATING → TO_SHOOT_2 → AIM →（round2 再来一遍）→ TAKE_GROUNDBALL → TO_SWEEP_START → SWEEPING → PARKING');
+bTake('B2','AutoBlueTakeGroundball','B','Auto/AutoRoutine/AutoBlueTakeGroundball.java',
   'startBlue','stopBlue','eat1Blue','eat2Blue','shoot2Blue','sweepStartBlue','sweepEndBlue',
-  '全部使用蓝方常量（RR 0 rad），不再镜像。EATING 用 EatAction。');
-takeGB('B3','AutoRedTakeGroundballMirrorY','R','Auto/AutoRoutine/AutoRedTakeGroundballMirrorY.java',
+  '与 B1 同状态机，全部取蓝方常量（HypParams.*Blue），不再二次镜像；AIM 用通用 FixedShootAction 参数');
+bTake('B3','AutoRedTakeGroundballMirrorY','R','Auto/AutoRoutine/AutoRedTakeGroundballMirrorY.java',
   'startRedMY','stopRedMY','eat1Red','eat2Red','shoot2Red','sweepStartRed','sweepEndRed',
-  'MirrorY 变体：起点 startPoseRedMirrorY（RR 0 rad）、停靠 StopPoseRedMirrorY；取球/发射/吸球仍用红方常量。');
-takeGB('B4','AutoBlueTakeGroundballMirrorY','B','Auto/AutoRoutine/AutoBlueTakeGroundballMirrorY.java',
+  'MirrorY 起点变体：起点 startPoseRedMirrorY、停靠 StopPoseRedMirrorY；取球 / 发射 / 吸球仍用红方常量');
+bTake('B4','AutoBlueTakeGroundballMirrorY','B','Auto/AutoRoutine/AutoBlueTakeGroundballMirrorY.java',
   'startBlueMY','stopBlueMY','eat1Blue','eat2Blue','shoot2Blue','sweepStartBlue','sweepEndBlue',
-  'MirrorY 变体：起点 startPoseBlueMirrorY（RR π）、停靠 StopPoseBlueMirrorY；其余用蓝方常量。');
+  'MirrorY 起点变体（蓝方常量）：起点 startPoseBlueMirrorY、停靠 StopPoseBlueMirrorY');
 
-/* 5-11：两个吃球循环后停靠（Auto*Routine / HiveAlign 系列） */
-function routine2(id, name, team, file, startKey, stopKey, eat1, eat2, shoot, notes, extra){
-  B_(id, name, team, file, startKey, [
-    {act:'RoutineMoveAction', to:eat1, mark:'eat', note:'TO_EAT(round1) → 取球点 1 铲尖'},
-    {act:'RoutineMoveAction', to:shoot, mark:'shoot', note:'TO_SHOOT_2 → 发射区最近顶点'},
-    {act:'RoutineMoveAction', to:eat2, mark:'eat', note:'TO_EAT(round2) → 取球点 2 铲尖'},
-    {act:'RoutineMoveAction', to:shoot, mark:'shoot', note:'TO_SHOOT_2(round2) → 同一发射点'},
-    {act:'GoToStopPose',     to:stopKey, mark:'park', note:'PARKING → 固定停靠位姿'}
-  ], notes, extra);
-}
-routine2('B5','AutoRedRoutineHiveAlign','R','Auto/AutoRoutine/AutoRedRoutineHiveAlign.java',
+bRoutine('B5','AutoRedRoutineHiveAlign','R','Auto/AutoRoutine/AutoRedRoutineHiveAlign.java',
   'startRed','stopRed','eat1Red','eat2Red','shoot2Red',
-  'HiveAlign：计划发射区与 HIVE 抬升侧异侧时改由 GoToNearestShootAreaViaHiveAction 经 Hive 底部前往，本图按同侧主分支绘制。',
-  {pause:'RoutineMoveAction 段末 60 in/s 不停车；AIM 原地瞄准无位移；GoToStopPose 末速 0。'});
-routine2('B6','AutoBlueRoutineHiveAlign','B','Auto/AutoRoutine/AutoBlueRoutineHiveAlign.java',
+  'HiveAlign：计划发射区与 HIVE 抬升侧不同侧时改由 GoToNearestShootAreaViaHiveAction 经 Hive 底部换区；本图按同侧主分支（RoutineMoveAction 外车道）绘制');
+bRoutine('B6','AutoBlueRoutineHiveAlign','B','Auto/AutoRoutine/AutoBlueRoutineHiveAlign.java',
   'startBlue','stopBlue','eat1Blue','eat2Blue','shoot2Blue',
-  '与 B5 同结构，蓝方常量（含 HiveAlign 分支）。', {pause:'同 B5。'});
-routine2('B7','AutoRedRoutineMirrorY','R','Auto/AutoRoutine/AutoRedRoutineMirrorY.java',
+  '与 B5 同结构（蓝方常量），含 HiveAlign 换区分支');
+bRoutine('B7','AutoRedRoutineMirrorY','R','Auto/AutoRoutine/AutoRedRoutineMirrorY.java',
   'startRedMY','stopRedMY','eat1Red','eat2Red','shoot2Red',
-  'MirrorY 站位：起点 startPoseRedMirrorY（RR 0 rad），停靠 StopPoseRedMirrorY。');
-routine2('B8','AutoBlueRoutineMirrorY','B','Auto/AutoRoutine/AutoBlueRoutineMirrorY.java',
+  'MirrorY 站位：起点 startPoseRedMirrorY、停靠 StopPoseRedMirrorY；TO_SHOOT_2 走 ApproachPreloadAction 预瞄');
+bRoutine('B8','AutoBlueRoutineMirrorY','B','Auto/AutoRoutine/AutoBlueRoutineMirrorY.java',
   'startBlueMY','stopBlueMY','eat1Blue','eat2Blue','shoot2Blue',
-  'MirrorY 变体，蓝方常量（起点 RR π）。');
-routine2('B9','AutoRedRoutineMirrorYHiveAlign','R','Auto/AutoRoutine/AutoRedRoutineMirrorYHiveAlign.java',
+  'MirrorY + 蓝方常量');
+bRoutine('B9','AutoRedRoutineMirrorYHiveAlign','R','Auto/AutoRoutine/AutoRedRoutineMirrorYHiveAlign.java',
   'startRedMY','stopRedMY','eat1Red','eat2Red','shoot2Red',
-  'MirrorY + HiveAlign：默认路径同 B7，异侧时改经 Hive 底部（含分支）。', {pause:'同 B5。'});
-routine2('B10','AutoBlueRoutineMirrorYHiveAlign','B','Auto/AutoRoutine/AutoBlueRoutineMirrorYHiveAlign.java',
+  'MirrorY + HiveAlign：默认同侧分支，异侧时经 Hive 底部换区');
+bRoutine('B10','AutoBlueRoutineMirrorYHiveAlign','B','Auto/AutoRoutine/AutoBlueRoutineMirrorYHiveAlign.java',
   'startBlueMY','stopBlueMY','eat1Blue','eat2Blue','shoot2Blue',
-  'MirrorY + HiveAlign，蓝方常量（含分支）。', {pause:'同 B5。'});
-routine2('B11','AutoBlueRoutine','B','Auto/AutoRoutine/AutoBlueRoutine.java',
+  'MirrorY + HiveAlign（蓝方常量）');
+bRoutine('B11','AutoBlueRoutine','B','Auto/AutoRoutine/AutoBlueRoutine.java',
   'startBlue','stopBlue','eat1Blue','eat2Blue','shoot2Blue',
-  '目录内唯一「非 HiveAlign / 非 MirrorY」的 Routine 变体：它走 HypParams 路线，而 AutoRedRoutine 走 JSON 路线。');
+  'Auto/AutoRoutine 里唯一走 HypParams 路线（非 HiveAlign / 非 MirrorY）的 Routine 变体：AutoRedRoutine 走 JSON 族，蓝方走状态机族');
 
-/* 12-13：FullSpline（固定号途经点 + splineTo） */
-B_('B12','AutoRedFullSpline','R','Auto/AutoRoutine/AutoRedFullSpline.java','startRed',[
-  {act:'SplineMoveAction', pts:['fsWp1Red','eat1Red'], mark:'eat', note:'TO_EAT_1 → 途经点 (24,-36) → 取球点 1'},
-  {act:'SplineMoveAction', pts:['fsShoot1Red'], mark:'shoot', note:'TO_SHOOT_1 → 第一发射区 (48,-12)'},
-  {act:'SplineMoveAction', pts:['fsWp2Red','eat2Red'], mark:'eat', note:'TO_EAT_2 → 途经点 (-24,0) → 取球点 2'},
-  {act:'SplineMoveAction', pts:['fsShoot2Red'], mark:'shoot', note:'TO_SHOOT_2 → 第二发射区 (-48,-12)'},
-  {act:'GoToStopPose', to:'stopRed', mark:'park', note:'PARKING → StopPoseRed（经 outerLaneVia）'}
-],'途经点/发射点为 AutoRedFullSpline 的 public static 常量（WAYPOINT_1/2、SHOOT_1/2）。');
-B_('B13','AutoBlueFullSpline','B','Auto/AutoRoutine/AutoBlueFullSpline.java','startBlue',[
-  {act:'SplineMoveAction', pts:['fsWp1Blue','eat1Blue'], mark:'eat', note:'TO_EAT_1 → 途经点 (-24,36) → 取球点 1'},
-  {act:'SplineMoveAction', pts:['fsShoot1Blue'], mark:'shoot', note:'TO_SHOOT_1 → 第一发射区 (-48,12)'},
-  {act:'SplineMoveAction', pts:['fsWp2Blue','eat2Blue'], mark:'eat', note:'TO_EAT_2 → 途经点 (24,0) → 取球点 2'},
-  {act:'SplineMoveAction', pts:['fsShoot2Blue'], mark:'shoot', note:'TO_SHOOT_2 → 第二发射区 (48,12)'},
-  {act:'GoToStopPose', to:'stopBlue', mark:'park', note:'PARKING → StopPoseBlue（经 outerLaneVia）'}
-],'与 B12 同结构，常量取 AutoBlueFullSpline（负号镜像）。');
+bSpline('B12','AutoRedFullSpline','R','Auto/AutoRoutine/AutoRedFullSpline.java',
+  'startRed','stopRed','fsWp1Red','fsShoot1Red','fsWp2Red','fsShoot2Red','eat1Red','eat2Red',
+  '途经点 / 发射点为 AutoRedFullSpline 的 public static 常量（WAYPOINT_1/2、SHOOT_1/2），航向见源码');
+bSpline('B13','AutoBlueFullSpline','B','Auto/AutoRoutine/AutoBlueFullSpline.java',
+  'startBlue','stopBlue','fsWp1Blue','fsShoot1Blue','fsWp2Blue','fsShoot2Blue','eat1Blue','eat2Blue',
+  '与 B12 同结构，常量取 AutoBlueFullSpline（中心对称值）');
 
-/* 14-15：只发射 + 停靠（无取球、无 JSON 路径） */
-B_('B14','AutoRedShootAndPark','R','Auto/AutoRoutine/AutoRedShootAndPark.java','startRed',[
-  {act:'GoToStopPose', to:'stopRed', mark:'park', note:'PARKING → StopPoseRed（经 outerLaneVia）'}
-],'状态机 IDLE →（开局发射）SHOOTING → IDLE → PARKING：全程唯一位移是停靠段。');
-B_('B15','AutoBlueShootAndPark','B','Auto/AutoRoutine/AutoBlueShootAndPark.java','startBlue',[
-  {act:'GoToStopPose', to:'stopBlue', mark:'park', note:'PARKING → StopPoseBlue（经 outerLaneVia）'}
-],'与 B14 同结构，蓝方常量。');
-/*DATA-END*/
+progB({
+  id:'B14', name:'AutoRedShootAndPark', team:'R', start:'startRed',
+  file:'Auto/AutoRoutine/AutoRedShootAndPark.java',
+  notes:'IDLE →（SHOOT_DELAY_MS=5000 后）SHOOTING → IDLE →（剩 3 s）PARKING：全程唯一位移是停靠段',
+  steps:[
+    {act:'GoToStopPose', to:'stopRed', sf:[S_shoot('LEGACY', true)], st:[S_park()], note:'PARKING → StopPoseRed（经 outerLaneVia）'}
+  ]
+});
+progB({
+  id:'B15', name:'AutoBlueShootAndPark', team:'B', start:'startBlue',
+  file:'Auto/AutoRoutine/AutoBlueShootAndPark.java',
+  notes:'与 B14 同结构（蓝方常量）',
+  steps:[
+    {act:'GoToStopPose', to:'stopBlue', sf:[S_shoot('LEGACY', true)], st:[S_park()], note:'PARKING → StopPoseBlue（经 outerLaneVia）'}
+  ]
+});
+
+/* 程序配色 */
+const COLORS = ['#4f9cf9','#f97316','#22c55e','#eab308','#a855f7','#14b8a6','#ef4444','#84cc16',
+                '#f472b6','#38bdf8','#fbbf24','#c084fc','#34d399','#fb7185','#60a5fa','#facc15',
+                '#2dd4bf','#c084fc','#f87171','#a3e635','#e879f9','#7dd3fc','#fdba74','#4ade80',
+                '#93c5fd','#fca5a5','#5eead4'];
+PROGRAMS.forEach((p,i) => p.color = COLORS[i % COLORS.length]);
 
 /* =====================================================================================
-   几何：把程序展开成可绘制的折线（全部换算到 144×144 场坐标，原点左下）
+   八、几何生成
    ===================================================================================== */
-/* 角度归一化到 (-180,180]（与 RoutinePathDataBase.pedroAngle 的归一化一致） */
-function normDeg(d){ let x = ((d % 360) + 360) % 360; if (x > 180) x -= 360; return x; }
-/* 弧度归一化到 (-π,π] */
-function normRad(r){ let x = ((r % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI); if (x > Math.PI) x -= 2*Math.PI; return x; }
-const D2Rr = d => d*Math.PI/180, R2Dd = r => r*180/Math.PI;
+const SEGN = 48;                 // 每段采样点数
+const HERM_K = 0.85/3;           // Hermite → Bezier 切线锚比例
+const BACK_TAN = -90;            // segs3Back 的切线：pedroAngle(-90) → RR 0 rad（生成文件帧 -90°）
 
-/* JSON 的 startPoint / endPoint 就是 Pedro 场坐标（144×144，原点左下），即本页绘制坐标系；
-   pedro(x,y) = (72-y, x-72) 是场坐标 → RR 的映射，逆映射 rr2f 用于 B 类常量。 */
-const rr2f = p => ({x: p[1]+72, y: 72-p[0], h: p[2]-90});
-
-function bez3(p0,p1,p2,p3,t){                       // 三次贝塞尔求值
-  const u = 1-t;
-  return {x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
-          y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y};
-}
-function bez3d(p0,p1,p2,p3,t){                      // 三次贝塞尔一阶导数
-  const u = 1-t;
-  return {x: 3*u*u*(p1.x-p0.x) + 6*u*t*(p2.x-p1.x) + 3*t*t*(p3.x-p2.x),
-          y: 3*u*u*(p1.y-p0.y) + 6*u*t*(p2.y-p1.y) + 3*t*t*(p3.y-p2.y)};
-}
-function polyLen(pts){ let s=0; for (let i=1;i<pts.length;i++) s += Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y); return s; }
-
-/* JSON headingMode → 段内航向（场坐标，deg）
-   splineTo/tangent ：航向 = 曲线切线（reversed 再 +180°）
-   splineTo/spline  ：五次（smootherstep）插值到 endPoint.headingDeg
-   splineTo|strafeTo/linear ：线性插值到 endPoint.headingDeg
-   splineTo|strafeTo/constant ：保持进场航向
-   strafeTo/tangent ：RR 用 strafeToSplineHeading(pos, tangent)，按 spline 插值到切线值 */
-function headA(L, isSpline, entryH, endH, u, tanU){
-  if (isSpline && L.m === 'tangent') return normDeg(tanU + (L.rev ? 180 : 0));
-  if (L.m === 'constant' || L.m === 'linear') return normDeg(entryH + normDeg(endH - entryH)*u);
-  const f = u*u*u*(u*(u*6-15)+10);                  // smootherstep
+function headAt(mode, entryH, endH, u, tanU, rev){
+  if (mode === 'tangent')  return normDeg(tanU + (rev ? 180 : 0));
+  if (mode === 'constant') return entryH;
+  if (mode === 'linear')   return normDeg(entryH + normDeg(endH - entryH)*u);
+  const f = u*u*u*(u*(u*6 - 15) + 10);      // smootherstep（五次样条航向）
   return normDeg(entryH + normDeg(endH - entryH)*f);
 }
-/* 派生段航向：Java 的 segs3Back 用 pedroAngle(-90) → RR 0 rad → 场坐标 -90°（车体朝下反向行驶） */
-const BACK_HEAD_DEG = -90;
-/* Hermite → Bezier 切线锚长度系数（chord 的比例，0.85/3 ≈ 0.283·chord） */
-const HERM_K = 0.85/3;
-const SEG_N = 64;
+function hermitePts(x0,y0,x1,y1,t0,t1){
+  const chord = Math.hypot(x1-x0, y1-y0) || 1e-9, k = HERM_K*chord;
+  const c0 = Math.cos(D2R(t0)), s0 = Math.sin(D2R(t0));
+  const c1 = Math.cos(D2R(t1)), s1 = Math.sin(D2R(t1));
+  const A1 = {x:x0 + k*c0, y:y0 + k*s0};
+  const A2 = {x:x1 - k*c1, y:y1 - k*s1};
+  const pts = [], tans = [];
+  for (let i=0;i<=SEGN;i++){
+    const u = i/SEGN, v = 1-u;
+    pts.push({
+      x: v*v*v*x0 + 3*v*v*u*A1.x + 3*v*u*u*A2.x + u*u*u*x1,
+      y: v*v*v*y0 + 3*v*v*u*A1.y + 3*v*u*u*A2.y + u*u*u*y1
+    });
+    const dx = 3*v*v*(A1.x-x0) + 6*v*u*(A2.x-A1.x) + 3*u*u*(x1-A2.x);
+    const dy = 3*v*v*(A1.y-y0) + 6*v*u*(A2.y-A1.y) + 3*u*u*(y1-A2.y);
+    tans.push(R2D(Math.atan2(dy, dx)));
+  }
+  return {pts, tans, A1, A2};
+}
 
-/* A 类：逐条 line 展开（返回程序自身坐标系的段，未做队伍镜像） */
-function buildProgramA(prog){
-  const S0 = A_STARTS[prog.startKey];
-  let cur = {x:S0.x, y:S0.y, h:S0.h};
-  let lastTan = S0.h;                                // 上一段终点切线（行进方向，deg）
+/* ---- A 类：生成文件帧里构造，再逐点过帧开关（旋转为仿射，等价于整体旋转） ---- */
+function buildA(prog){
+  const P0 = GPATHS[prog.startPath].points[0];
+  /* startHead：起点航向（实车帧 / 度）覆盖。用于 MirrorY 组
+     （ShootAndParkMirrorY / ParkOnlyMirrorY）：红方起点航向固定 0（数据类 START_HEADING_RAD），
+     蓝方由中心对称得到 180°。生成文件帧 = 实车帧 − 90°。 */
+  const startHeadGen = (prog.startHead == null) ? P0[2] : normDeg(prog.startHead - 90);
+  const startCur = {x:P0[0], y:P0[1], h:startHeadGen};
+  let cur = Object.assign({}, startCur);
+  let lastTan = startHeadGen;
   const segs = [];
   for (const st of prog.steps){
-    if (st.backOf){                                  // ===== 派生：原路逆行（Java segs3Back） =====
-      const src = segs.slice(segs.length - st.backOf);   // 去程段保留，另追加反序副本
-      for (let i=src.length-1; i>=0; i--){
-        const s = src[i], rp = s.pts.slice().reverse();
-        segs.push({
-          pts: rp, heads: rp.map(() => BACK_HEAD_DEG),
-          from: {x:s.to.x, y:s.to.y, h:BACK_HEAD_DEG},
-          to:   {x:s.from.x, y:s.from.y, h:BACK_HEAD_DEG},
-          wait: 0, act: st.act, htype: '派生·原路逆行', mark: null, anchor: null, derived: true,
-          note: '派生段：去程 line 反序（不新增坐标），heading = pedroAngle(-90) → RR 0 rad'
-        });
+    /* restart：该段从程序起点重新出发（条件分支 / 第二段固定路径回到设计起点） */
+    if (st.restart){ cur = Object.assign({}, startCur); lastTan = startHeadGen; }
+    /* turn：原地旋转段（HiveDownPathJsonData 末尾的 turnTo），位置不变、只有航向变化 */
+    if (st.turn != null){
+      const endH = normDeg(cur.h + st.turn);
+      const tPts = [], tHeads = [];
+      for (let i=0;i<=SEGN;i++){
+        const u = i/SEGN, f = u*u*u*(u*(u*6 - 15) + 10);
+        tPts.push({x:cur.x, y:cur.y});
+        tHeads.push(normDeg(cur.h + st.turn*f));
       }
-      const last = segs[segs.length-1].pts;
-      cur = {x:segs[segs.length-1].to.x, y:segs[segs.length-1].to.y, h:BACK_HEAD_DEG};
-      lastTan = R2Dd(Math.atan2(last[last.length-2].y - last[last.length-1].y,
-                                last[last.length-2].x - last[last.length-1].x));
+      const tf1 = g2f(cur.x, cur.y, cur.h), tf2 = g2f(cur.x, cur.y, endH);
+      segs.push({
+        pts:tPts.map(p => { const f = g2f(p.x, p.y, 0); return {x:f.x, y:f.y}; }),
+        heads:tHeads.map(h => g2f(0, 0, h).h),
+        from:{x:tf1.x, y:tf1.y}, to:{x:tf2.x, y:tf2.y},
+        fromH:tf1.h, toH:tf2.h,
+        call:(st.call || 'turnTo'), m:'turn', kind:'turn',
+        rev:false, waitSrc:0, wait:0, derived:false,
+        br:!!st.br, brc:st.brc || '无', act:st.act, note:(st.note || ''),
+        hRead:!!st.hRead,
+        sf:(st.sf || []), st:(st.st || []),
+        htype:''
+      });
+      cur = {x:cur.x, y:cur.y, h:endH};
+      lastTan = endH;
       continue;
     }
-    const L = JSONPATHS[st.p].lines[st.l];
-    const isSpline = L.r === 'splineTo';
-    const x0 = cur.x, y0 = cur.y, x1 = L.ep[0], y1 = L.ep[1], entryH = cur.h;
-    const et = (L.et == null) ? null : normDeg(L.et);
-    const chordDeg = R2Dd(Math.atan2(y1-y0, x1-x0));
-    /* --- 终点航向 --- */
+    const key = st.p;
+    const S = GPATHS[key];
+    /* 前向步骤：l = path*.java 里 builder 调用序号（其目标位姿 = POINTS[segs[l].i]）
+       逆行步骤：l = POINTS 下标（segs3Back 直接用去程点位，切线 -90°） */
+    const spec = st.back
+      ? {call:'splineToSplineHeading', kind:'spline', m:'spline', i:st.l, tan:BACK_TAN, rev:true, wait:0}
+      : S.segs[st.l];
+    const wp = S.points[spec.i];
+    const x0 = cur.x, y0 = cur.y, x1 = wp[0], y1 = wp[1];
+    const tan = spec.tan == null ? null : normDeg(spec.tan);
+    const chordDeg = R2D(Math.atan2(y1-y0, x1-x0));
     let endH;
-    if (L.m === 'constant')      endH = entryH;
-    else if (L.m === 'tangent')  endH = normDeg((isSpline ? (et==null?chordDeg:et) : (et==null?L.ep[2]:et))
-                                                + ((isSpline && L.rev) ? 180 : 0));
-    else                         endH = normDeg(L.ep[2]);
-    /* --- 几何 --- */
-    const pts = [], heads = [];
-    let anchor = null;
-    if (isSpline){                                  // 三次 Hermite（用两端切线构造等价贝塞尔）
-      const chord = Math.hypot(x1-x0, y1-y0) || 1e-9;
-      const t0 = lastTan, t1 = (et == null ? chordDeg : et);
-      const k = HERM_K * chord;
-      const A0 = {x:x0, y:y0};
-      const A1 = {x:x0 + k*Math.cos(D2Rr(t0)), y:y0 + k*Math.sin(D2Rr(t0))};
-      const A2 = {x:x1 - k*Math.cos(D2Rr(t1)), y:y1 - k*Math.sin(D2Rr(t1))};
-      const A3 = {x:x1, y:y1};
-      for (let i=0;i<=SEG_N;i++){
-        const u = i/SEG_N, p = bez3(A0,A1,A2,A3,u), d = bez3d(A0,A1,A2,A3,u);
-        pts.push(p);
-        heads.push(headA(L, isSpline, entryH, endH, u, R2Dd(Math.atan2(d.y, d.x))));
-      }
-      anchor = {h0:A1, h1:A2};
+    if (spec.m === 'constant')      endH = cur.h;
+    else if (spec.m === 'tangent')  endH = normDeg((tan == null ? chordDeg : tan) + (spec.rev ? 180 : 0));
+    else                            endH = normDeg(wp[2]);
+
+    let gpts, gtans, anchor = null;
+    if (spec.kind === 'spline'){
+      const t0 = lastTan, t1 = (tan == null ? chordDeg : tan);
+      const r = hermitePts(x0,y0,x1,y1,t0,t1);
+      gpts = r.pts; gtans = r.tans; anchor = {h0:r.A1, h1:r.A2};
       lastTan = t1;
-    } else {                                        // strafeTo：直线
-      for (let i=0;i<=SEG_N;i++){
-        const u = i/SEG_N;
-        pts.push({x:x0+(x1-x0)*u, y:y0+(y1-y0)*u});
-        heads.push(headA(L, isSpline, entryH, endH, u, chordDeg));
+    } else {
+      gpts = []; gtans = [];
+      for (let i=0;i<=SEGN;i++){
+        const u = i/SEGN;
+        gpts.push({x:x0 + (x1-x0)*u, y:y0 + (y1-y0)*u});
+        gtans.push(chordDeg);
       }
       lastTan = chordDeg;
     }
+    /* 帧变换 */
+    const fpts = gpts.map(p => { const f = g2f(p.x, p.y, 0); return {x:f.x, y:f.y}; });
+    const fheads = gtans.map((t,i) => g2f(0,0,headAt(spec.m, cur.h, endH, i/SEGN, t, spec.rev)).h);
+    const fromF = g2f(x0, y0, cur.h);
+    const toF = g2f(x1, y1, endH);
     segs.push({
-      pts, heads, from:{x:x0, y:y0, h:entryH}, to:{x:x1, y:y1, h:endH},
-      wait: L.w || 0, act: st.act,
-      htype: L.r.replace('To','To/') + L.m + (L.rev ? '·rev' : ''),
-      mark: st.mark || null, anchor, derived: false,
-      note: (L.et == null ? '' : `endTangentDeg = ${L.et}°`) + (L.rev ? '（reversed：切向类段航向 +180°）' : '')
+      pts:fpts, heads:fheads, from:fromF, to:toF,
+      fromH:fromF.h, toH:toF.h,
+      /* tanF：该段终点的切线常量（实车帧）。切线只用于「切线标记」，
+         与末端航向 toH 是两件事（A9/A10 末段：tanF 200°/20°、toH 90°/−90°） */
+      tanF:(tan == null ? null : g2f(0, 0, tan).h),
+      call:spec.call, m:spec.m, kind:spec.kind,
+      rev:spec.rev, waitSrc:spec.wait, wait:0,
+      derived:!!st.back, br:!!st.br, brc:st.brc || '无', act:st.act,
+      note:(st.back ? '派生段：segs3Back 原路逆行（终点取同一 POINTS 下标，切线 -90°，reversed）'
+                     : (spec.tan == null || st.br ? '' : `endTangent ${spec.tan}°`)),
+      sf:(st.sf || []), st:(st.st || []),
+      hRead:!!st.hRead,
+      htype:''
     });
     cur = {x:x1, y:y1, h:endH};
   }
-  return {segs, start:{x:S0.x, y:S0.y, h:S0.h}};
+  return {segs, start:{x:segs[0].from.x, y:segs[0].from.y, h:segs[0].fromH}};
 }
 
-/* Catmull-Rom 采样（B 类样条段） */
-function catmull(pts, seg){
-  if (pts.length < 3) return pts.slice();
-  const out = [];
-  for (let i=0;i<pts.length-1;i++){
-    const p0 = pts[Math.max(i-1,0)], p1 = pts[i], p2 = pts[i+1], p3 = pts[Math.min(i+2,pts.length-1)];
-    for (let k=0;k<seg;k++){
-      const t = k/seg, t2 = t*t, t3 = t2*t;
-      out.push({
-        x: 0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
-        y: 0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)
-      });
+/* ---- B 类：实车帧常量直接连段 ---- */
+function sampleNodes(nodes, smooth){
+  const pts = [], heads = [];
+  if (nodes.length === 1){
+    return {pts:[{x:nodes[0].x, y:nodes[0].y}], heads:[nodes[0].h]};
+  }
+  if (!smooth){
+    for (let i=1;i<nodes.length;i++){
+      const a = nodes[i-1], b = nodes[i], N = 14;
+      for (let k=(i===1?0:1); k<=N; k++){
+        const u = k/N;
+        pts.push({x:a.x + (b.x-a.x)*u, y:a.y + (b.y-a.y)*u});
+        heads.push(normDeg(a.h + normDeg(b.h-a.h)*u));
+      }
+    }
+  } else {
+    /* Catmull-Rom：过所有途经点（样条段视觉近似） */
+    for (let i=0;i<nodes.length-1;i++){
+      const p0 = nodes[Math.max(i-1,0)], p1 = nodes[i];
+      const p2 = nodes[i+1], p3 = nodes[Math.min(i+2, nodes.length-1)];
+      const N = 20;
+      for (let k=(i===0?0:1); k<=N; k++){
+        const t = k/N, t2 = t*t, t3 = t2*t;
+        pts.push({
+          x: 0.5*((2*p1.x) + (-p0.x+p2.x)*t + (2*p0.x-5*p1.x+4*p2.x-p3.x)*t2 + (-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+          y: 0.5*((2*p1.y) + (-p0.y+p2.y)*t + (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2 + (-p0.y+3*p1.y-3*p2.y+p3.y)*t3)
+        });
+        heads.push(normDeg(p1.h + normDeg(p2.h-p1.h)*t));
+      }
     }
   }
-  out.push(pts[pts.length-1]);
-  return out;
+  return {pts, heads};
 }
-/* 沿途航向：按归一化位置在途径点航向之间线性插值（角度先展开） */
-function headingAlong(pts, wp){
-  const n = pts.length, m = wp.length, out = [];
-  for (let i=0;i<n;i++){
-    const u = (n === 1 ? 0 : i/(n-1)) * (m-1);
-    const k = Math.min(Math.floor(u), m-2), f = u - k;
-    out.push(wp[k].h + normDeg(wp[k+1].h - wp[k].h)*f);
-  }
-  return out;
-}
-
-/* B 类：按状态机步骤展开（RR 常量 → 场坐标） */
-function buildProgramB(prog){
+function buildB(prog){
+  let cur = PO[prog.start];
   const segs = [];
-  let cur = null;
   for (const st of prog.steps){
-    const fromRR = cur ? cur.rr : POSES[prog.start];
-    const toRR   = POSES[st.to || (st.pts && st.pts[st.pts.length-1])];
-    let rrList, viaRR = [], smooth = false;
+    const to = PO[st.to || st.pts[st.pts.length-1]];
+    let nodes = [[cur[0], cur[1], cur[2]]];
+    let smooth = false, via = [];
     if (st.act === 'SplineMoveAction'){
       smooth = true;
-      rrList = [fromRR, ...st.pts.map(k => POSES[k])];
+      st.pts.forEach(k => nodes.push(PO[k]));
+    } else if (st.act === 'SweepMoveAction'){
+      nodes.push(to);                            // RoutineRoutes.directVia()：不绕行
     } else {
-      viaRR = outerLaneVia(prog.team, fromRR, toRR);
-      rrList = [fromRR, ...viaRR, toRR];
+      via = outerLaneVia(prog.team, cur, to);
+      via.forEach(v => nodes.push(v));
+      nodes.push(to);
+      smooth = (st.act === 'GoToStopPose');      // GoToStopPose 用 splineToLinearHeading
     }
-    const fpts = rrList.map(p => { const f = rr2f(p); return {x:f.x, y:f.y, h:f.h}; });
-    const pts = smooth ? catmull(fpts, 24) : fpts;
-    const heads = smooth ? headingAlong(pts, fpts) : fpts.map(p => p.h);
+    const nodeObjs = nodes.map(p => ({x:p[0], y:p[1], h:p[2]}));
+    const r = sampleNodes(nodeObjs, smooth);
     segs.push({
-      pts, heads, from:fpts[0], to:fpts[fpts.length-1],
-      wait: 0, act: st.act, htype: st.act === 'SweepMoveAction' ? '直线扫球' : (smooth ? 'splineTo' : '折线'),
-      mark: st.mark || null, anchor: null, derived: false,
-      via: viaRR.map(p => { const f = rr2f(p); return {x:f.x, y:f.y}; }),
-      note: st.note || ''
+      pts:r.pts, heads:r.heads,
+      from:{x:cur[0], y:cur[1]}, to:{x:to[0], y:to[1]},
+      fromH:cur[2], toH:to[2],
+      call:st.act, m:'—', kind:(smooth ? 'spline' : 'strafe'),
+      rev:false, waitSrc:0, wait:0, derived:false,
+      act:st.act, note:st.note || '',
+      via:via.map(v => ({x:v[0], y:v[1]})),
+      sf:(st.sf || []), st:(st.st || []),
+      htype:''
     });
-    cur = {rr: toRR};
+    cur = to;
   }
-  const s0 = rr2f(POSES[prog.start]);
-  return {segs, start:{x:s0.x, y:s0.y, h:s0.h}};
+  const s0 = PO[prog.start];
+  return {segs, start:{x:s0[0], y:s0[1], h:s0[2]}};
 }
 
-/* 中心对称（换队视角）：场坐标 (x,y) → (144−x, 144−y)，航向 +180° */
-function mirrorAll(res){
-  const f = p => ({x:144-p.x, y:144-p.y});
-  const fh = h => normDeg(h+180);
+/* ---- 蓝方视角：中心对称（(x,y) → (−x,−y)，航向 +180°） ---- */
+function mirrorRes(res){
+  const f = p => ({x:-p.x, y:-p.y});
+  const fh = h => normDeg(h + 180);
   return {
-    start: {x:144-res.start.x, y:144-res.start.y, h:fh(res.start.h)},
-    segs: res.segs.map(s => {
+    start:{x:-res.start.x, y:-res.start.y, h:fh(res.start.h)},
+    segs:res.segs.map(s => {
       const o = Object.assign({}, s);
       o.pts = s.pts.map(f);
       o.heads = s.heads.map(fh);
-      o.from = {x:144-s.from.x, y:144-s.from.y, h:fh(s.from.h)};
-      o.to   = {x:144-s.to.x,   y:144-s.to.y,   h:fh(s.to.h)};
-      if (s.anchor) o.anchor = {h0:f(s.anchor.h0), h1:f(s.anchor.h1)};
+      o.from = {x:-s.from.x, y:-s.from.y}; o.to = {x:-s.to.x, y:-s.to.y};
+      o.fromH = fh(s.fromH); o.toH = fh(s.toH);
+      if (s.tanF != null) o.tanF = fh(s.tanF);   // 切线同样 +180°（红 200° → 蓝 20°）
       if (s.via) o.via = s.via.map(f);
       return o;
     })
   };
 }
-function rawBuild(p){ return p.kind === 'A' ? buildProgramA(p) : buildProgramB(p); }
-function buildProgram(p, viewTeam){
-  const r = rawBuild(p);
-  const r2 = (p.team !== viewTeam) ? mirrorAll(r) : r;
-  r2.segs.forEach(s => { s.len = polyLen(s.pts); });
-  return r2;
+function buildProgram(prog, viewTeam){
+  let r = prog.kind === 'A' ? buildA(prog) : buildB(prog);
+  if (prog.team !== viewTeam) r = mirrorRes(r);
+  r.segs.forEach(s => {
+    s.len = 0;
+    for (let i=1;i<s.pts.length;i++) s.len += Math.hypot(s.pts[i].x-s.pts[i-1].x, s.pts[i].y-s.pts[i-1].y);
+  });
+  return r;
 }
 
-/* 程序颜色 */
-const COLORS = ['#4f9cf9','#f97316','#22c55e','#eab308','#a855f7','#14b8a6','#ef4444','#84cc16',
-                '#f472b6','#38bdf8','#fbbf24','#c084fc','#34d399','#fb7185','#60a5fa'];
-PROGRAMS.forEach((p,i) => p.color = COLORS[i % COLORS.length]);
+/* =====================================================================================
+   九、状态标注登记（按坐标合并，多次造访同一点合并成 ×N）
+   ===================================================================================== */
+const SKIND = {
+  shoot: {c:'#ef4444', g:'▲', name:'发射'},
+  eat:   {c:'#22c55e', g:'●', name:'吃球'},
+  take:  {c:'#14b8a6', g:'◆', name:'吸球'},
+  push:  {c:'#f59e0b', g:'◀', name:'推球'},
+  shovel:{c:'#a855f7', g:'◤', name:'铲子'},
+  park:  {c:'#3b82f6', g:'⬟', name:'停靠'},
+  branch:{c:'#ec4899', g:'⚑', name:'分支/HIVE'},
+  wait:  {c:'#94a3b8', g:'⏱', name:'停顿/待机'},
+  run:   {c:'#38bdf8', g:'▶', name:'开局直行'}
+};
+function collectAnns(builtOne){
+  const map = new Map();
+  const put = (pt, list) => {
+    if (!list || !list.length) return;
+    const k = pt.x.toFixed(2) + ',' + pt.y.toFixed(2);
+    let e = map.get(k);
+    if (!e){ e = {x:pt.x, y:pt.y, states:[]}; map.set(k, e); }
+    for (const s of list){
+      const f = e.states.find(v => v.k === s.k && v.short === s.short);
+      if (f) f.n++; else e.states.push({k:s.k, short:s.short, detail:s.detail, n:1});
+    }
+  };
+  for (const s of builtOne.segs){ put(s.from, s.sf); put(s.to, s.st); }
+  const out = [...map.values()];
+  out.forEach(a => {
+    a.text = a.states.map(v => v.short + (v.n > 1 ? ' ×' + v.n : '')).join(' / ');
+    a.kind = a.states[0].k;
+  });
+  return out;
+}
 
 /* =====================================================================================
-   渲染 / 交互
+   十、渲染
    ===================================================================================== */
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const W = cv.width, PAD = 46, S = (W - 2*PAD)/144;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height, PAD = 46, S = (W - 2*PAD)/144;
+function sx(x){ return PAD + (x + 72)*S; }
+function sy(y){ return H - PAD - (y + 72)*S; }
+
 let viewTeam = 'R';
-const selected = new Set(['A1','B1']);
+let density = 'status';          // status | all
+let selected = new Set(['A1','B1','A5','B14']);
 let built = [];
 let hoverPts = [];
+let labelHits = [];
 
-const px = p => [PAD + p.x*S, W - PAD - p.y*S];
+const $ = id => document.getElementById(id);
+const layer = id => { const el = $(id); return el ? !!el.checked : true; };
 
-function field(){
-  ctx.clearRect(0,0,W,W);
-  ctx.fillStyle = '#0a0f1a'; ctx.fillRect(0,0,W,W);
-  const [x0,y0] = px({x:0,y:0}), [x1,y1] = px({x:144,y:144});
-  ctx.fillStyle = '#111a2c'; ctx.fillRect(x1,y0,x0-x1,y1-y0);
-  if (document.getElementById('cGrid').checked){
-    ctx.strokeStyle = '#1d2a44'; ctx.lineWidth = 1; ctx.font = '10px sans-serif'; ctx.fillStyle = '#3d5382';
-    for (let v=0; v<=144; v+=24){
-      let [a,b] = px({x:v,y:0}), [c,d] = px({x:v,y:144});
-      ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(c,d); ctx.stroke();
-      [a,b] = px({x:0,y:v}); [c,d] = px({x:144,y:v});
-      ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(c,d); ctx.stroke();
-      const [tx,ty] = px({x:v,y:0}); ctx.fillText(v, tx-6, ty+16);
-      const [ux,uy] = px({x:0,y:v}); ctx.fillText(v, ux-26, uy+4);
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y); ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r); ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h); ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+}
+
+function drawField(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#0a0f1a'; ctx.fillRect(0,0,W,H);
+  const x0 = sx(-72), y0 = sy(72), x1 = sx(72), y1 = sy(-72);
+  ctx.fillStyle = '#111a2c'; ctx.fillRect(x0, y0, x1-x0, y1-y0);
+  if (layer('cGrid')){
+    ctx.strokeStyle = '#1d2a44'; ctx.lineWidth = 1;
+    ctx.font = '10px sans-serif'; ctx.fillStyle = '#3d5382'; ctx.textAlign = 'left';
+    for (let v=-72; v<=72; v+=24){
+      ctx.beginPath(); ctx.moveTo(sx(v), y0); ctx.lineTo(sx(v), y1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, sy(v)); ctx.lineTo(x1, sy(v)); ctx.stroke();
+      ctx.fillText(String(v), sx(v)-8, sy(-72)+16);
+      if (v !== -72) ctx.fillText(String(v), x0-34, sy(v)+4);
     }
+    ctx.beginPath(); ctx.moveTo(sx(0), y0); ctx.lineTo(sx(0), y1);
+    ctx.moveTo(x0, sy(0)); ctx.lineTo(x1, sy(0));
+    ctx.strokeStyle = '#2a3a5c'; ctx.stroke();
   }
-  ctx.strokeStyle = '#3d5382'; ctx.lineWidth = 2; ctx.strokeRect(x1,y0,x0-x1,y1-y0);
-  if (document.getElementById('cShape').checked){
+  ctx.strokeStyle = '#3d5382'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, x1-x0, y1-y0);
+
+  /* 停靠区（HypParams.ParkZone*Red / Blue）+ Hive 矩形（HypParams.HiveRectRed/Blue） */
+  const shapesOn = layer('cShape');
+  ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+  const zoneRects = [
+    {c:'#38bdf8', n:'ParkZone1R', x0:-36, x1:-24.5, y0:-72, y1:-60},
+    {c:'#38bdf8', n:'ParkZone2R', x0:-47.5, x1:-36, y0:-72, y1:-60},
+    {c:'#38bdf8', n:'ParkZone1B', x0:24.5, x1:36, y0:60, y1:72},
+    {c:'#38bdf8', n:'ParkZone2B', x0:36, x1:47.5, y0:60, y1:72},
+    {c:'#a855f7', n:'HiveRectRed', x0:-24, x1:24, y0:-25, y1:-1},
+    {c:'#a855f7', n:'HiveRectBlue', x0:-24, x1:24, y0:1, y1:25}
+  ];
+  if (shapesOn) for (const z of zoneRects){
+    ctx.globalAlpha = .10; ctx.fillStyle = z.c;
+    ctx.fillRect(sx(z.x0), sy(z.y1), (z.x1-z.x0)*S, (z.y1-z.y0)*S);
+    ctx.globalAlpha = .55; ctx.strokeStyle = z.c; ctx.lineWidth = 1;
+    ctx.strokeRect(sx(z.x0), sy(z.y1), (z.x1-z.x0)*S, (z.y1-z.y0)*S);
+    ctx.globalAlpha = 1;
+  }
+  if (shapesOn){
+    /* Hive 禁线（HypParams.HiveForbiddenLineRed/Blue） */
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.6; ctx.setLineDash([7,4]);
+    ctx.beginPath(); ctx.moveTo(sx(26), sy(-24)); ctx.lineTo(sx(-26), sy(-24)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx(-26), sy(24)); ctx.lineTo(sx(26), sy(24)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.textAlign = 'left';
+
+  if (shapesOn){
     for (const sh of SHAPES){
       ctx.beginPath();
-      sh.v.forEach((v,i) => { const [a,b] = px({x:v[0],y:v[1]}); i ? ctx.lineTo(a,b) : ctx.moveTo(a,b); });
+      sh.v.forEach((v,i) => { i ? ctx.lineTo(sx(v[0]), sy(v[1])) : ctx.moveTo(sx(v[0]), sy(v[1])); });
       ctx.closePath();
       ctx.globalAlpha = .22; ctx.fillStyle = sh.f; ctx.fill();
       ctx.globalAlpha = .85; ctx.strokeStyle = sh.c; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.globalAlpha = 1;
-      const cx = sh.v.reduce((s,v)=>s+v[0],0)/sh.v.length, cy = sh.v.reduce((s,v)=>s+v[1],0)/sh.v.length;
-      const [lx,ly] = px({x:cx,y:cy});
-      ctx.fillStyle = sh.c; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(sh.n, lx, ly); ctx.textAlign = 'left';
+      const cx = sh.v.reduce((a,v)=>a+v[0],0)/sh.v.length, cy = sh.v.reduce((a,v)=>a+v[1],0)/sh.v.length;
+      ctx.fillStyle = sh.c; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(sh.n, sx(cx), sy(cy)); ctx.textAlign = 'left';
     }
   }
 }
-function arrowAt(p, deg, color, size){
-  const [x,y] = px(p), a = D2Rr(deg);
+function arrowAt(p, hDeg, color, size){
+  const x = sx(p.x), y = sy(p.y), a = D2R(hDeg);
   const dx = Math.cos(a), dy = Math.sin(a);
   const ex = x + dx*size, ey = y - dy*size;
-  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.8;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.7;
   ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(ex,ey); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(ex,ey);
-  ctx.lineTo(ex - dx*6 - dy*3.5, ey + dy*6 + dx*3.5);
-  ctx.lineTo(ex - dx*6 + dy*3.5, ey + dy*6 - dx*3.5);
+  ctx.beginPath();
+  ctx.moveTo(ex,ey);
+  ctx.lineTo(ex - dx*6 - dy*3.4, ey + dy*6 + dx*3.4);
+  ctx.lineTo(ex - dx*6 + dy*3.4, ey + dy*6 - dx*3.4);
   ctx.closePath(); ctx.fill();
 }
-function marker(p, kind, color){
-  const [x,y] = px(p);
-  ctx.lineWidth = 2;
-  if (kind === 'eat'){
-    ctx.fillStyle = color; ctx.strokeStyle = '#0a0f1a';
-    ctx.beginPath(); ctx.arc(x,y,5.5,0,7); ctx.fill(); ctx.stroke();
-  } else if (kind === 'shoot'){
-    ctx.fillStyle = color; ctx.strokeStyle = '#0a0f1a';
-    ctx.fillRect(x-5, y-5, 10, 10); ctx.strokeRect(x-5, y-5, 10, 10);
-  } else if (kind === 'park'){
-    ctx.fillStyle = color; ctx.strokeStyle = '#0a0f1a';
-    ctx.beginPath(); ctx.moveTo(x, y-6.5); ctx.lineTo(x+6, y+5); ctx.lineTo(x-6, y+5);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else if (kind === 'sweep'){
-    ctx.fillStyle = color; ctx.strokeStyle = '#0a0f1a';
-    ctx.beginPath(); ctx.moveTo(x, y-6); ctx.lineTo(x+6, y); ctx.lineTo(x, y+6); ctx.lineTo(x-6, y);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
+/* 切线标记：切线常量与末端航向不是一回事，只有两者不同（A9/A10 末段 tan 200°/20° vs h 90°/−90°）
+   时才单独画「虚线小箭头 + tan 文字」，绝不复用航向箭头 */
+function hasTanMark(s){
+  return !!s.br && s.tanF != null && Math.abs(normDeg(s.toH - s.tanF)) > 0.5;
 }
-/* 4 in 弧长等分参考点（纯显示） */
-function resample4in(pts, step){
-  const out = []; let acc = 0, next = step;
-  for (let i=1;i<pts.length;i++){
-    const d = Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y);
-    if (d < 1e-9) continue;
-    while (next <= acc + d){
-      const f = (next-acc)/d;
-      out.push({x: pts[i-1].x + (pts[i].x-pts[i-1].x)*f, y: pts[i-1].y + (pts[i].y-pts[i-1].y)*f});
-      next += step;
+function iconAt(p, kind, color){
+  const x = sx(p.x), y = sy(p.y);
+  const info = SKIND[kind] || SKIND.wait;
+  ctx.strokeStyle = '#0a0f1a'; ctx.lineWidth = 2;
+  ctx.fillStyle = info.c;
+  ctx.beginPath(); ctx.arc(x, y, 4.6, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#0a0f1a'; ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(info.g, x, y+2.6); ctx.textAlign = 'left';
+}
+
+/* 标注排布：引线 + 交替上下偏移 + 逐层避让 + 横向错位 */
+const placedBoxes = [];
+function placeLabel(sx0, sy0, text, seq){
+  const w = Math.min(210, 9 + text.length*6.4), h = 15;
+  const hit = (bx, by) => placedBoxes.some(p =>
+      Math.abs(p.x + p.w/2 - (bx + w/2)) < (p.w + w)/2 + 3
+   && Math.abs(p.y + p.h/2 - (by + h/2)) < (p.h + h)/2 + 2);
+  let box = null;
+  for (let lane=0; lane<30 && !box; lane++){
+    const side = (lane % 2 === 0) ? -1 : 1;
+    const by = sy0 + side*(22 + Math.floor(lane/2)*15) - h/2;
+    for (let dx=0; dx<5; dx++){
+      const shift = [0, 1, -1, 2, -2][dx] * (w*0.62 + 4);
+      const bx = sx0 - w/2 + shift;
+      if (!hit(bx, by)){ box = {x:bx, y:by, w:w, h:h}; break; }
     }
-    acc += d;
   }
-  return out;
+  if (!box) box = {x:sx0 - w/2, y:sy0 + (seq % 2 ? 1 : -1)*(22 + 9*15) - h/2, w:w, h:h};
+  /* 保证标签不出画布 */
+  if (box.y < 4) box.y = 4;
+  if (box.y + box.h > H - 4) box.y = H - 4 - box.h;
+  if (box.x < 4) box.x = 4;
+  if (box.x + box.w > W - 4) box.x = W - 4 - box.w;
+  placedBoxes.push(box);
+  return box;
 }
 
 function draw(){
-  field();
-  hoverPts = [];
-  const showHead   = document.getElementById('cHead').checked;
-  const showTan    = document.getElementById('cTan').checked;
-  const showSample = document.getElementById('cSample').checked;
-  const showVia    = document.getElementById('cVia').checked;
+  drawField();
+  hoverPts = []; labelHits = [];
+  placedBoxes.length = 0;
+  const showHead = layer('cHead'), showEnd = layer('cEnd'),
+        showAnn = layer('cAnn'), showWait = layer('cWait');
 
   for (const b of built){
     const col = b.prog.color;
+    b.anns = collectAnns(b);
     for (const s of b.segs){
-      /* 轨迹（派生段用细虚线） */
-      ctx.strokeStyle = col; ctx.lineWidth = s.derived ? 1.5 : 2.4;
-      if (s.derived) ctx.setLineDash([6,4]);
-      ctx.beginPath();
-      s.pts.forEach((p,i) => { const [a,bb] = px(p); i ? ctx.lineTo(a,bb) : ctx.moveTo(a,bb); });
-      ctx.stroke(); ctx.setLineDash([]);
-      /* 段端点切线锚（A 类 Hermite：起点切线 / 终点切线） */
-      if (showTan && s.anchor){
-        ctx.strokeStyle = col+'88'; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
-        ctx.beginPath();
-        const [ax,ay] = px(s.from), [bx,by] = px(s.anchor.h0);
-        ctx.moveTo(ax,ay); ctx.lineTo(bx,by);
-        const [cx2,cy2] = px(s.to), [dx2,dy2] = px(s.anchor.h1);
-        ctx.moveTo(cx2,cy2); ctx.lineTo(dx2,dy2);
-        ctx.stroke(); ctx.setLineDash([]);
-        [s.anchor.h0, s.anchor.h1].forEach(p => {
-          const [a,bb] = px(p);
-          ctx.fillStyle = '#0a0f1a'; ctx.strokeStyle = col; ctx.lineWidth = 1.3;
-          ctx.beginPath(); ctx.arc(a,bb,3,0,7); ctx.fill(); ctx.stroke();
-        });
+      /* 轨迹：实线 = 主路线；浅虚线 = 派生段；半透明粗虚线 = 条件分支（hiveDown） */
+      ctx.strokeStyle = col;
+      if (s.br){
+        ctx.globalAlpha = .5; ctx.lineWidth = 2.0; ctx.setLineDash([9,6]);
+      } else if (s.derived){
+        ctx.lineWidth = 1.4; ctx.setLineDash([6,4]);
+      } else {
+        ctx.lineWidth = 2.3;
       }
+      ctx.beginPath();
+      s.pts.forEach((p,i) => { i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y)); });
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
       /* 外车道途径点（B 类） */
-      if (showVia && s.via && s.via.length){
-        ctx.strokeStyle = '#f59e0b99'; ctx.lineWidth = 1.2; ctx.setLineDash([5,4]); ctx.beginPath();
-        s.via.forEach((p,i) => { const [a,bb] = px(p); i ? ctx.lineTo(a,bb) : ctx.moveTo(a,bb); });
+      if (s.via && s.via.length){
+        ctx.strokeStyle = '#f59e0b55'; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+        ctx.beginPath();
+        s.via.forEach((p,i) => { i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y)); });
         ctx.stroke(); ctx.setLineDash([]);
         s.via.forEach(p => {
-          const [a,bb] = px(p);
-          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2;
-          ctx.strokeRect(a-3, bb-3, 6, 6);
-        });
-      }
-      /* 4 in 等分参考点 */
-      if (showSample){
-        ctx.fillStyle = '#ffffffaa';
-        resample4in(s.pts, 4).forEach(p => {
-          const [a,bb] = px(p); ctx.beginPath(); ctx.arc(a,bb,1.5,0,7); ctx.fill();
+          ctx.strokeStyle = '#fbbf24aa'; ctx.lineWidth = 1;
+          ctx.strokeRect(sx(p.x)-2.5, sy(p.y)-2.5, 5, 5);
         });
       }
       /* 航向箭头 */
       if (showHead){
-        for (let k=0; k<=4; k++){
+        for (let k=0;k<=4;k++){
           const idx = Math.round(k/4*(s.pts.length-1));
-          const hd = s.heads[Math.min(idx, s.heads.length-1)] || 0;
-          arrowAt(s.pts[idx], hd, col+'cc', 14);
+          arrowAt(s.pts[idx], s.heads[idx] || 0, col + 'cc', 13);
         }
       }
-      /* 段末停顿（JSON waitAfterMs）标签 */
-      if (s.wait > 0){
-        const [lx,ly] = px(s.to);
-        ctx.fillStyle = '#cbd5e1'; ctx.font = '9.5px sans-serif';
-        ctx.fillText(`停 ${s.wait} ms`, lx+7, ly+13);
+      /* 切线标记（与航向箭头分开）：虚线细箭头沿切线常量方向 + tan 文字，
+         并在同一端点标出末端航向读数，避免把切线 200°/20° 误读成航向；
+         hRead 段（hiveDown 掉头点 / parkAfterHiveDown 末点）即使 tan 与航向相同也标出 h 读数 */
+      if (showHead && (hasTanMark(s) || s.hRead)){
+        ctx.save();
+        if (hasTanMark(s)){
+          ctx.setLineDash([3,3]);
+          arrowAt(s.to, s.tanF, '#cbd5e1', 9);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '8.5px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(`tan ${s.tanF.toFixed(0)}°`, sx(s.to.x) + 7, sy(s.to.y) + 21);
+        }
+        ctx.fillStyle = col; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(`h ${s.toH.toFixed(0)}°`, sx(s.to.x) + 7, sy(s.to.y) - 12);
+        ctx.restore();
       }
-      if (s.mark) marker(s.to, s.mark, col);
-      for (let i=0; i<s.pts.length; i += 2)
-        hoverPts.push({p:s.pts[i], h:s.heads[Math.min(i,s.heads.length-1)]||0, prog:b.prog, seg:s});
+      /* 段端点（「显示全部端点」密度下附带坐标文字） */
+      if (showEnd || density === 'all'){
+        [s.from, s.to].forEach(p => {
+          ctx.strokeStyle = col; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), 2.6, 0, 7); ctx.stroke();
+        });
+        if (density === 'all'){
+          ctx.fillStyle = '#93a8cc'; ctx.font = '8.5px sans-serif';
+          ctx.fillText(`(${s.to.x.toFixed(1)}, ${s.to.y.toFixed(1)})`, sx(s.to.x)+6, sy(s.to.y)-6);
+        }
+      }
+      /* 停顿标签 */
+      if (showWait){
+        if (s.waitSrc > 0){
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '9px sans-serif';
+          ctx.fillText(`停 ${s.waitSrc} s（程序内 0）`, sx(s.to.x)+7, sy(s.to.y)+13);
+        } else if (s.act === 'GoToStopPose'){
+          ctx.fillStyle = '#93c5fd'; ctx.font = '9px sans-serif';
+          ctx.fillText('末速 0 · 停车', sx(s.to.x)+7, sy(s.to.y)+13);
+        }
+      }
+      for (let i=0;i<s.pts.length;i+=2){
+        hoverPts.push({p:s.pts[i], h:s.heads[Math.min(i, s.heads.length-1)]||0, prog:b.prog, seg:s});
+      }
     }
-    /* 起点 + 起始航向箭头 */
-    const [sx,sy] = px(b.start);
-    ctx.strokeStyle = b.prog.color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, 7); ctx.stroke();
-    ctx.fillStyle = b.prog.color; ctx.font = '10px sans-serif';
-    ctx.fillText('S', sx+7, sy-7);
-    arrowAt(b.start, b.start.h, b.prog.color, 22);
+    /* 起点圈 + 起始航向 */
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx(b.start.x), sy(b.start.y), 6, 0, 7); ctx.stroke();
+    ctx.fillStyle = col; ctx.font = '10px sans-serif'; ctx.fillText('S', sx(b.start.x)+8, sy(b.start.y)-7);
+    if (showHead) arrowAt(b.start, b.start.h, col, 22);
+
+    /* 开局复位标注（所有自动程序：Chassis 构造期 RobotPosition.resetWithVisionIfHiveDetected）
+       浅色小字，先占位再排状态标注，避免与发射 / 吃球标签抢位 */
+    if (showAnn){
+      const rs = '开局复位：检测到 HIVE 才执行';
+      const rw = textW(rs, 8.6, 4.8) + 6, rh = 12;
+      let rx = sx(b.start.x) + 10, ry = sy(b.start.y) + 14;
+      if (rx + rw > W - 4) rx = W - 4 - rw;
+      if (ry + rh > H - 4) ry = H - 4 - rh;
+      ctx.fillStyle = '#0b1220cc';
+      roundRect(rx, ry, rw, rh, 3); ctx.fill();
+      ctx.fillStyle = '#7c8db5'; ctx.font = '8.5px "Microsoft YaHei",sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(rs, rx + 3, ry + 8.8);
+      placedBoxes.push({x:rx, y:ry, w:rw, h:rh});
+    }
+
+    /* 状态标注 */
+    if (showAnn){
+      let seq = 0;
+      for (const a of b.anns){
+        const x = sx(a.x), y = sy(a.y);
+        const box = placeLabel(x, y, a.text, seq++);
+        iconAt(a, a.kind, col);
+        const bxc = box.x + box.w/2;
+        const edgeY = (box.y + box.h/2 < y) ? box.y + box.h : box.y;
+        ctx.strokeStyle = SKIND[a.kind].c + '99'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bxc, edgeY); ctx.stroke();
+        /* 标签底 */
+        ctx.fillStyle = '#0b1220ee';
+        roundRect(box.x, box.y, box.w, box.h, 4); ctx.fill();
+        ctx.strokeStyle = SKIND[a.kind].c + 'cc'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = SKIND[a.kind].c; ctx.font = 'bold 9.5px sans-serif';
+        ctx.fillText(SKIND[a.kind].g, box.x + 4, box.y + 10.6);
+        ctx.fillStyle = '#e6edf7'; ctx.font = '9.5px "Microsoft YaHei",sans-serif';
+        ctx.fillText(trim(a.text, Math.floor((box.w - 18)/6.2)), box.x + 14, box.y + 10.6);
+        labelHits.push({x:box.x, y:box.y, w:box.w, h:box.h, ann:a, prog:b.prog});
+      }
+    }
   }
 }
+function trim(s, n){ return s.length <= n ? s : s.slice(0, Math.max(3,n-1)) + '…'; }
+/* 粗略文字宽度（无 ctx.measureText 的无头环境下也能算）：CJK 按 cjkPx、其余按 latPx */
+function textW(s, cjkPx, latPx){
+  let w = 0;
+  for (const ch of s) w += (ch.codePointAt(0) > 0x2e80 ? cjkPx : latPx);
+  return w;
+}
 
-/* 分段表 */
+/* =====================================================================================
+   十一、分段表 / 页脚 / 校验
+   ===================================================================================== */
 function segTable(){
-  const el = document.getElementById('tbl');
+  const el = $('tbl');
   let rows = '', n = 0;
+  const stTxt = list => list && list.length ? list.map(s => s.short).join(' / ') : '—';
   for (const b of built){
-    for (const s of b.segs){
+    b.segs.forEach((s, i) => {
       n++;
-      let pause;
-      if (b.prog.kind === 'A'){
-        pause = s.wait ? `JSON ${s.wait} ms<br><span style="color:#7f93b5">程序内 WAIT_AT_SEGMENT_END=false</span>`
-                       : '0（末速 0）';
-      } else {
-        pause = s.act === 'GoToStopPose' ? '0（末速 0，停车）' : '60 in/s（不停车）';
-      }
-      rows += `<tr><td>${n}</td><td><span class="dotm" style="background:${b.prog.color}"></span>${b.prog.name.replace('Auto','')}</td>` +
-              `<td>${s.act}</td><td>${s.htype}</td><td>${s.len.toFixed(1)}</td><td>${pause}</td>` +
-              `<td>(${s.to.x.toFixed(1)}, ${s.to.y.toFixed(1)})${s.note?'<br><span style="color:#7f93b5">'+s.note+'</span>':''}</td></tr>`;
-    }
+      const pause = b.prog.kind === 'A'
+        ? (s.waitSrc > 0 ? `源码 ${s.waitSrc} s<br><span style="color:#7f93b5">WAIT_AT_SEGMENT_END=false → 0</span>` : '0（末速 0 / 不停顿）')
+        : (s.act === 'GoToStopPose' ? '0（末速 0，停车）' : '不停车（beginEndVel 0 仅末段）');
+      rows += '<tr>' +
+        `<td>${n}</td>` +
+        `<td><span class="dotm" style="background:${b.prog.color}"></span>${b.prog.name}</td>` +
+        `<td>${i+1}</td>` +
+        `<td>(${s.from.x.toFixed(1)}, ${s.from.y.toFixed(1)}) → (${s.to.x.toFixed(1)}, ${s.to.y.toFixed(1)})` +
+          `<br><span class="seg-h">航向 ${s.fromH.toFixed(0)}° → ${s.toH.toFixed(0)}°</span>` +
+          `${hasTanMark(s) ? `<br><span class="seg-h">切线 ${s.tanF.toFixed(0)}°（虚线小箭头，非航向）</span>` : ''}</td>` +
+        `<td>${s.call}${b.prog.kind === 'A' ? '<br><span class="seg-h">headingMode ' + s.m + '</span>' : ''}` +
+          `${s.derived ? '<br><span class="seg-h">派生·原路逆行</span>' : ''}` +
+          `${b.prog.kind === 'A' ? '<br><span class="seg-h">分支 ' + (s.brc || '无') + '</span>' : ''}</td>` +
+        `<td>${s.rev ? 'true' : '—'}</td>` +
+        `<td>${pause}</td>` +
+        `<td class="st">${stTxt(s.sf)}</td>` +
+        `<td class="st">${stTxt(s.st)}</td>` +
+      '</tr>';
+    });
   }
-  const foot = built.map(b =>
-      `<p class="note"><b style="color:${b.prog.color}">${b.prog.name}</b>（${b.prog.file}）<br>${b.prog.notes}` +
-      (b.prog.kind === 'A' ? `<br>起点：${A_STARTS[b.prog.startKey].src}` : '') +
-      (b.prog.pause ? `<br>停顿/末速：${b.prog.pause}` : '') + '</p>').join('');
+  const tips = built.map(b =>
+    `<p class="note"><b style="color:${b.prog.color}">${b.prog.name}</b>（${b.prog.file}）<br>${b.prog.notes}</p>`).join('');
   el.innerHTML = rows
-    ? `<table><tr><th>#</th><th>程序</th><th>动作</th><th>路线</th><th>长度 in</th><th>停顿</th><th>终点 / 说明</th></tr>${rows}</table>${foot}`
+    ? `<table><tr><th>#</th><th>程序</th><th>序号</th><th>起点→终点</th><th>构建方法</th><th>reversed</th><th>停顿</th><th>起点状态</th><th>终点状态</th></tr>${rows}</table>${tips}`
     : '<p class="note">未选择任何程序。</p>';
 }
 
-/* A 类端点自检：绘制管线的段端点 vs JSON endPoint 原值（<1e-6） */
-function endpointCheck(){
-  const bad = []; let n = 0;
-  for (const p of PROGRAMS.filter(x => x.kind === 'A')){
-    const r = rawBuild(p);
-    let k = 0;
-    for (const st of p.steps){
-      if (st.backOf){ k += st.backOf; continue; }
-      const L = JSONPATHS[st.p].lines[st.l];
-      const to = r.segs[k].to; k++;
-      n++;
-      const dx = to.x - L.ep[0], dy = to.y - L.ep[1];
-      if (Math.hypot(dx,dy) > 1e-6)
-        bad.push(`${p.name} ${st.p}.line[${st.l}] Δ=(${dx.toExponential(2)}, ${dy.toExponential(2)})`);
+function stateStats(){
+  const per = new Map();
+  let total = 0; const byKind = {};
+  for (const p of PROGRAMS){
+    const res = buildProgram(p, 'R');            // 统计用红方视角（计数与视角无关）
+    const anns = collectAnns(res);
+    let c = 0;
+    for (const a of anns) for (const s of a.states){
+      c += s.n; total += s.n; byKind[s.k] = (byKind[s.k]||0) + s.n;
     }
+    per.set(p.id, {count:c, points:anns.length});
   }
-  return {n, bad};
+  return {per, total, byKind};
 }
 
-/* 起始航向规则自检 */
-function expectedStartRad(p){
-  const my = /MirrorY/.test(p.name);
-  if (p.team === 'R') return my ? 0 : Math.PI;
-  return my ? Math.PI : 0;
-}
-function actualStartRad(p){
-  if (p.kind === 'A'){
-    /* 蓝方起点 = PathEngine.mirror(红方段列表) 的结果 → 航向 +π */
-    const base = A_STARTS[p.startKey].rr;
-    return p.team === 'R' ? base : normRad(base + Math.PI);
-  }
-  return D2Rr(POSES[p.start][2]);
-}
-
-/* 数据校验面板 */
-function validation(){
-  const na = PROGRAMS.filter(p => p.kind === 'A').length;
-  const nb = PROGRAMS.filter(p => p.kind === 'B').length;
-  let segCount = 0, outOfRange = [];
-  built.forEach(b => {
-    segCount += b.segs.length;
-    b.segs.forEach((s, i) => {
-      s.pts.concat(s.via || []).forEach(p => {
-        if (p.x < -0.01 || p.x > 144.01 || p.y < -0.01 || p.y > 144.01)
-          outOfRange.push(`${b.prog.name} 段${i+1} (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
-      });
-    });
-  });
-  const ec = endpointCheck();
-  const headBad = PROGRAMS.filter(p => Math.abs(actualStartRad(p) - expectedStartRad(p)) > 1e-9);
+function footer(){
+  const {per, total, byKind} = stateStats();
   let rows = '';
   PROGRAMS.forEach(p => {
-    const b = built.find(x => x.prog.id === p.id);
-    if (!b || !b.segs.length) return;
-    const f = b.segs[0].from, l = b.segs[b.segs.length-1].to;
-    rows += `<tr><td><span class="dotm" style="background:${p.color}"></span>${p.name.replace('Auto','')}</td>` +
-            `<td>${p.kind}/${b.segs.length}</td>` +
-            `<td>(${f.x.toFixed(1)}, ${f.y.toFixed(1)})</td><td>(${l.x.toFixed(1)}, ${l.y.toFixed(1)})</td>` +
-            `<td>${f.h.toFixed(0)}°</td><td>${l.h.toFixed(0)}°</td></tr>`;
+    const s = per.get(p.id);
+    rows += `<tr><td><span class="dotm" style="background:${p.color}"></span>${p.name}</td>` +
+            `<td>${p.kind}</td><td>${p.team === 'R' ? '红' : '蓝'}</td>` +
+            `<td>${p.kind === 'A' ? new Set(p.steps.map(x=>x.p)).size : p.steps.length}</td>` +
+            `<td>${p.steps.length}</td><td>${s.points}</td><td>${s.count}</td></tr>`;
   });
-  document.getElementById('chk').innerHTML =
-    `<p class="note">程序数 <b>${PROGRAMS.length}</b>（A 类 ${na} / B 类 ${nb}）；
-      视角 <b>${viewTeam === 'R' ? '红方' : '蓝方（中心对称）'}</b>；已选 <b>${built.length}</b> 个程序、
-      路线段合计 <b>${segCount}</b>。</p>` +
-    (outOfRange.length
-      ? `<p class="note bad">越界 ${outOfRange.length} 处：${outOfRange.slice(0,5).join('；')}</p>`
-      : `<p class="note ok">全部采样点均落在 0..144 in 内（${built.length} 个程序）。</p>`) +
-    `<p class="note ${ec.bad.length ? 'bad' : 'ok'}">A 类端点自检 ${ec.n} 段：` +
-      (ec.bad.length ? ec.bad.slice(0,4).join('；') : '与 JSON endPoint 完全一致（<1e-6）') + '</p>' +
-    `<p class="note ${headBad.length ? 'bad' : 'ok'}">起始航向规则（MirrorY：红 0 / 蓝 π；非 MirrorY：红 π / 蓝 0）：` +
-      (headBad.length ? headBad.map(p => p.name).join('、') : '27 个程序全部符合') + '</p>' +
-    `<div class="scroll"><table><tr><th>程序</th><th>类/段</th><th>首点</th><th>末点</th><th>首航向</th><th>末航向</th></tr>${rows}</table></div>`;
+  const kinds = Object.keys(byKind).map(k => `${SKIND[k].name} ${byKind[k]}`).join(' · ');
+  $('foot').innerHTML =
+    `<p><b>27 个程序清单与状态数量</b>（A 类 12 / B 类 15）；状态标注合计 <b>${total}</b> 处（按端点去重后，重复造访合并计数）。分类：${kinds}。</p>` +
+    `<table><tr><th>程序</th><th>类</th><th>队</th><th>路径源</th><th>段数</th><th>有状态端点</th><th>状态标注数</th></tr>${rows}</table>` +
+    `<p class="note">「路径源」A 类 = 用到的 path*.java 文件数；B 类 = 动作段数。状态参数逐项来自
+       FixedShootAction / EatAction / RoutineMoveAction / HiveRouteAction / PathEngine / path*.java 的当前值。</p>`;
+}
+
+/* A 类逐段校验：段终点 = POINTS[i]（经帧变换）＋ 构建方法序列一致 */
+function checkA(){
+  const bad = []; let segs = 0;
+  for (const p of PROGRAMS.filter(x => x.kind === 'A')){
+    const res = buildA(p);
+    p.steps.forEach((st, k) => {
+      segs++;
+      const got = res.segs[k];
+      /* 原地旋转段（turnTo）：位置必须与上一段终点重合，航向差 = turn */
+      if (st.turn != null){
+        const prev = (k > 0) ? res.segs[k-1].to : res.start;
+        if (got.call !== (st.call || 'turnTo')) bad.push(`${p.name} 段${k+1}: 方法 ${got.call} ≠ ${st.call || 'turnTo'}`);
+        const dl = Math.hypot(got.to.x-prev.x, got.to.y-prev.y);
+        if (dl > 1e-9) bad.push(`${p.name} 段${k+1}: 原地转段位置漂移 Δ=${dl.toExponential(2)}`);
+        const dh = normDeg(normDeg(got.toH - got.fromH) - st.turn);
+        if (Math.abs(dh) > 1e-9) bad.push(`${p.name} 段${k+1}: 转角偏差 ${dh.toFixed(3)}°`);
+        return;
+      }
+      const spec = st.back
+        ? {call:'splineToSplineHeading', i:st.l, tan:BACK_TAN, rev:true}
+        : GPATHS[st.p].segs[st.l];
+      const wp = GPATHS[st.p].points[spec.i];
+      const exp = g2f(wp[0], wp[1], wp[2]);
+      const d = Math.hypot(got.to.x-exp.x, got.to.y-exp.y);
+      if (d > 1e-9) bad.push(`${p.name} 段${k+1}: Δ=${d.toExponential(2)}`);
+      if (got.call !== spec.call) bad.push(`${p.name} 段${k+1}: 方法 ${got.call} ≠ ${spec.call}`);
+      if (!!got.rev !== !!spec.rev) bad.push(`${p.name} 段${k+1}: reversed 不一致`);
+    });
+  }
+  return {segs, bad};
+}
+
+function validate(){
+  const na = PROGRAMS.filter(p => p.kind === 'A').length;
+  const nb = PROGRAMS.filter(p => p.kind === 'B').length;
+  let segCount = 0, annCount = 0; const out = [];
+  const savedFrame = frameAsIs;
+  for (const fr of [false, true]){
+    frameAsIs = fr;
+    for (const view of ['R','B']){
+      for (const p of PROGRAMS){
+        const r = buildProgram(p, view);
+        if (fr === savedFrame && view === 'R') segCount += r.segs.length;
+        r.segs.forEach((s, i) => {
+          s.pts.forEach(q => {
+            if (q.x < -72.001 || q.x > 72.001 || q.y < -72.001 || q.y > 72.001)
+              out.push(`${p.name}(${view}/${fr}) 段${i+1} (${q.x.toFixed(2)}, ${q.y.toFixed(2)})`);
+          });
+        });
+        if (fr === savedFrame && view === 'R'){
+          annCount += collectAnns(r).reduce((a,x) => a + x.states.reduce((b,y)=>b+y.n,0), 0);
+        }
+      }
+    }
+  }
+  frameAsIs = savedFrame;
+  const ca = checkA();
+  const {total} = stateStats();
+  const bad = [];
+  if (out.length) bad.push(`越界 ${out.length} 处：${out.slice(0,4).join('；')}`);
+  if (ca.bad.length) bad.push(ca.bad.slice(0,4).join('；'));
+  if (total !== annCount) bad.push(`状态计数不一致 ${total} vs ${annCount}`);
+  $('chk').innerHTML =
+    `<p class="note">程序 <b>${PROGRAMS.length}</b>（A ${na} / B ${nb}）· 视角 <b>${viewTeam === 'R' ? '红方' : '蓝方(中心对称)'}</b>` +
+      ` · 坐标系 <b>useGeneratedFrameAsIs = ${frameAsIs}</b> · 已选 <b>${built.length}</b> 个、段 <b>${segCount}</b>` +
+      ` · 状态标注 <b>${total}</b> 处</p>` +
+    (bad.length ? `<p class="note bad">${bad.join('<br>')}</p>`
+                : `<p class="note ok">全部采样点 ∈ [−72, 72]²（红蓝两视角 × 帧开关两种取值）；A 类 ${ca.segs} 段终点与 POINTS 完全一致、构建方法 / reversed 序列一致。</p>`);
+  return {ok: bad.length === 0, bad, segCount, annCount: total, ca};
 }
 
 function rebuild(){
   built = [];
   for (const p of PROGRAMS) if (selected.has(p.id)) built.push(Object.assign({prog:p}, buildProgram(p, viewTeam)));
-  draw(); segTable(); validation();
+  draw(); segTable(); validate();
 }
 
-/* 侧栏列表 */
+/* =====================================================================================
+   十二、侧栏
+   ===================================================================================== */
 function buildList(){
-  const la = document.getElementById('listA'), lb = document.getElementById('listB');
-  const mk = (p) => {
+  const la = $('listA'), lb = $('listB');
+  const mk = p => {
     const btn = document.createElement('button');
     btn.className = 'prog' + (selected.has(p.id) ? ' on' : '');
     const team = `<span class="tag ${p.team}">${p.team === 'R' ? '红' : '蓝'}</span>`;
     const mir = /MirrorY/.test(p.name) ? '<span class="tag M">MirrorY</span>' : '';
     const kind = p.kind === 'A' ? '<span class="tag A">JSON</span>' : '<span class="tag Hy">HypParams</span>';
-    btn.innerHTML = `<span class="sw" style="background:${p.color}"></span><span><b>${p.name}</b>${team}${mir}${kind}` +
-                    `<small>${p.steps.length} 段 · ${p.notes}</small></span>`;
+    const br = p.steps.some(s => s.br) ? '<span class="tag Br">含条件分支</span>' : '';
+    btn.innerHTML = `<span class="sw" style="background:${p.color}"></span><span><b>${p.name}</b>${team}${mir}${kind}${br}` +
+                    `<small>${p.steps.length} 段</small></span>`;
     btn.onclick = () => {
       if (selected.has(p.id)) selected.delete(p.id); else selected.add(p.id);
       btn.classList.toggle('on'); rebuild();
@@ -972,48 +1488,105 @@ function buildList(){
   la.innerHTML = ''; lb.innerHTML = '';
   PROGRAMS.filter(p => p.kind === 'A').forEach(p => la.appendChild(mk(p)));
   PROGRAMS.filter(p => p.kind === 'B').forEach(p => lb.appendChild(mk(p)));
-  document.getElementById('legend').innerHTML =
-    PROGRAMS.map(p => `<span><i class="dotm" style="background:${p.color}"></i>${p.name.replace('Auto','')}</span>`).join('');
+
+  $('legendState').innerHTML = Object.keys(SKIND).map(k =>
+    `<span><i style="background:${SKIND[k].c}"></i>${SKIND[k].g} ${SKIND[k].name}</span>`).join('');
+  $('legendProg').innerHTML = PROGRAMS.map(p =>
+    `<span><i style="background:${p.color}"></i>${p.name}</span>`).join('');
+  shootTable();
 }
 
-/* 按钮 */
-document.getElementById('bRed').onclick = e => {
-  viewTeam = 'R'; e.target.classList.add('on'); document.getElementById('bBlue').classList.remove('on'); rebuild();
-};
-document.getElementById('bBlue').onclick = e => {
-  viewTeam = 'B'; e.target.classList.add('on'); document.getElementById('bRed').classList.remove('on'); rebuild();
-};
+/* 发射参数表：6 个 JsonPoint 的小球转速 / pitchSmall / yawSmall（原样取自 FixedShootAction.java） */
+function shootTable(){
+  const el = $('shootTbl'); if (!el) return;
+  const keys = Object.keys(SHOOT_JSON).filter(k => k !== 'LEGACY');
+  const rows = keys.map(k => {
+    const p = SHOOT_JSON[k];
+    const same = (k === 'HIVE_DOWN_START')
+      ? '<br><span class="seg-h">与 MIRROR_Y_START 同值</span>' : '';
+    const small = (p.small === 0) ? '0（不转）' : String(p.small);
+    return `<tr><td>${k}${same}</td><td>${small}</td><td>${p.ps}</td><td>${p.ys}</td></tr>`;
+  }).join('');
+  const lg = SHOOT_JSON.LEGACY;
+  el.innerHTML = `<table><tr><th>JsonPoint</th><th>小球转速 tick/s</th><th>pitchSmall</th><th>yawSmall</th></tr>${rows}</table>` +
+    `<p class="note">LEGACY（B 类 <code>FixedShootAction</code> 不传 JsonPoint）= 小球 ${lg.small} tick/s · ` +
+    `pitchSmall ${lg.ps} · yawSmall ${lg.ys}</p>`;
+}
+
 function setSel(list){
-  selected.clear(); list.forEach(id => selected.add(id));
+  selected = new Set(list);
   buildList(); rebuild();
 }
-document.getElementById('bAllOn').onclick  = () => setSel(PROGRAMS.map(p => p.id));
-document.getElementById('bAllOff').onclick = () => setSel([]);
-document.getElementById('bA').onclick      = () => setSel(PROGRAMS.filter(p => p.kind === 'A').map(p => p.id));
-document.getElementById('bB').onclick      = () => setSel(PROGRAMS.filter(p => p.kind === 'B').map(p => p.id));
-['cGrid','cShape','cTan','cSample','cHead','cVia'].forEach(id => {
-  document.getElementById(id).onchange = draw;
-});
+function bind(id, fn){ const el = $(id); if (el) el.onclick = fn; }
+
+bind('bRed', () => { viewTeam = 'R'; $('bRed').classList.add('on'); $('bBlue').classList.remove('on'); rebuild(); });
+bind('bBlue', () => { viewTeam = 'B'; $('bBlue').classList.add('on'); $('bRed').classList.remove('on'); rebuild(); });
+bind('bFrameFalse', () => { frameAsIs = false; $('bFrameFalse').classList.add('on'); $('bFrameTrue').classList.remove('on'); rebuild(); });
+bind('bFrameTrue',  () => { frameAsIs = true;  $('bFrameTrue').classList.add('on'); $('bFrameFalse').classList.remove('on'); rebuild(); });
+bind('bAllOn',  () => setSel(PROGRAMS.map(p => p.id)));
+bind('bAllOff', () => setSel([]));
+bind('bA',      () => setSel(PROGRAMS.filter(p => p.kind === 'A').map(p => p.id)));
+bind('bB',      () => setSel(PROGRAMS.filter(p => p.kind === 'B').map(p => p.id)));
+bind('bDef',    () => setSel(['A1','B1','A5','B14']));
+bind('bDensStatus', () => { density = 'status'; $('bDensStatus').classList.add('on'); $('bDensAll').classList.remove('on'); rebuild(); });
+bind('bDensAll',    () => { density = 'all';    $('bDensAll').classList.add('on'); $('bDensStatus').classList.remove('on'); rebuild(); });
+['cGrid','cShape','cEnd','cHead','cAnn','cWait'].forEach(id => { const el = $(id); if (el) el.onchange = draw; });
 
 /* 悬停读数 */
-const tip = document.getElementById('tip');
-cv.onmousemove = e => {
-  const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top;
+const tip = $('tip');
+function onMove(e){
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  for (const L of labelHits){
+    if (mx >= L.x && mx <= L.x + L.w && my >= L.y && my <= L.y + L.h){
+      tip.style.display = 'block';
+      tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+      tip.innerHTML = `<b style="color:${L.prog.color}">${L.prog.name}</b><br>` +
+        `(${L.ann.x.toFixed(2)}, ${L.ann.y.toFixed(2)}) in<br>` +
+        L.ann.states.map(s => `<span style="color:${SKIND[s.k].c}">${SKIND[s.k].g} ${s.short}` +
+          (s.n > 1 ? ` ×${s.n}` : '') + `</span><br><span style="color:#9fb6e0">${s.detail}</span>`).join('<br>');
+      return;
+    }
+  }
   let best = null, bd = 1e9;
   for (const hp of hoverPts){
-    const [a,b] = px(hp.p), d = (a-mx)**2 + (b-my)**2;
+    const d = (sx(hp.p.x) - mx)**2 + (sy(hp.p.y) - my)**2;
     if (d < bd){ bd = d; best = hp; }
   }
-  if (best && bd < 120){
+  if (best && bd < 110){
     tip.style.display = 'block';
-    tip.style.left = (e.clientX+14)+'px'; tip.style.top = (e.clientY+14)+'px';
-    tip.innerHTML = `${best.prog.name}<br>(${best.p.x.toFixed(1)}, ${best.p.y.toFixed(1)}) in · 航向 ${best.h.toFixed(0)}°` +
-                    `<br><span style="color:#8ea3c8">${best.seg.act}</span>`;
+    tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+    tip.innerHTML = `<b style="color:${best.prog.color}">${best.prog.name}</b><br>` +
+      `(${best.p.x.toFixed(2)}, ${best.p.y.toFixed(2)}) in · 航向 ${best.h.toFixed(0)}°<br>` +
+      `<span style="color:#8ea3c8">${best.seg.call}${best.seg.derived ? '（派生·原路逆行）' : ''}</span>` +
+      (hasTanMark(best.seg)
+        ? `<br><span style="color:#cbd5e1">切线 ${best.seg.tanF.toFixed(0)}°（虚线小箭头）· 末端航向 ${best.seg.toH.toFixed(0)}°</span>`
+        : (best.seg.hRead ? `<br><span style="color:#cbd5e1">段末航向 ${best.seg.toH.toFixed(0)}°</span>` : '')) +
+      (best.seg.note ? `<br><span style="color:#7f93b5">${best.seg.note}</span>` : '');
   } else tip.style.display = 'none';
-};
-cv.onmouseleave = () => tip.style.display = 'none';
+}
+if (cv && cv.addEventListener) cv.addEventListener('mousemove', onMove);
+if (cv && cv.addEventListener) cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 
-buildList(); rebuild();
+/* =====================================================================================
+   十三、启动 + 供无头测试的钩子
+   ===================================================================================== */
+buildList();
+rebuild();
+footer();
+
+const API = {
+  PROGRAMS, GPATHS, PO, SHOOT_JSON,
+  buildProgram, buildA, buildB, collectAnns, validate, stateStats, checkA,
+  setFrame:(b) => { frameAsIs = !!b; rebuild(); return frameAsIs; },
+  setView:(v) => { viewTeam = v; rebuild(); return viewTeam; },
+  setSelected:(ids) => { setSel(ids); return built.length; },
+  get frame(){ return frameAsIs; },
+  get view(){ return viewTeam; },
+  get labelBoxes(){ return labelHits.map(l => ({x:l.x, y:l.y, w:l.w, h:l.h, text:l.ann.text, prog:l.prog.name})); },
+  get canvasSize(){ return {W:W, H:H}; }
+};
+if (typeof globalThis !== 'undefined') globalThis.__VIEWER__ = API;
+if (typeof window !== 'undefined') window.__VIEWER__ = API;
 </script>
 </body>
 </html>

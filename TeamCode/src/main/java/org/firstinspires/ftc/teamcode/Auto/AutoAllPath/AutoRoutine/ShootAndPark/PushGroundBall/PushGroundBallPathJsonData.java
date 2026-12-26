@@ -14,71 +14,75 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 由 {@code Auto/AutoAllPath/AutoRoutine/ShootAndPark/PushGroundBall/
- * pathShootAndPark-PushGroundBall.pp.json} 导出的「推球 + 停靠」三段路径：
- * <pre>
- *   line[0] 推球（splineTo / tangent）
- *   line[1] 继续推球（splineTo / tangent，waitAfterMs = 2500）
- *   line[2] 停靠（splineTo / spline，reversed）
- * </pre>
+ * {@code pathShootAndPark_PushGroundBall.java}（推球 + 停靠，3 段）的路线数据类。
  *
- * <p>坐标换算、蓝方中心对称与轨迹构建继承自 {@link RoutinePathDataBase}；本类只按 JSON
- * <b>line 顺序逐条</b>声明 {@link Seg}，由 {@link PathEngine} 直译成 Road Runner 的
- * {@code splineTo*} 调用，不做贝塞尔复刻、不做采样插点。
+ * <p><b>唯一权威</b>：本类逐段照抄生成文件里 {@code route(MecanumDrive)} 的 builder 调用链
+ * （RR 方法、切线常量、{@code setReversed} 位置、{@code waitSeconds} 位置），点位<b>一律</b>取自
+ * {@link pathShootAndPark_PushGroundBall_waypoints#POINTS}，不再出现任何坐标字面量。
  */
 public final class PushGroundBallPathJsonData extends RoutinePathDataBase {
 
-    /** pathShootAndPark-PushGroundBall 起点：Pedro(59, 8.81968504, 90°) */
-    /**
-     * 红方起点：JSON startPoint (59, 8.81968504)。
-     * 本类只被 MirrorY 系列程序使用，起始航向固定为 0 rad（-90° 经 pedro() 换算）；
-     * 蓝方经 {@link #mirror(Pose2d)} 后为 π。
-     */
-    public static final Pose2d START_POSE = pedro(59, 8.81968504, -90);
+    /** 红方起点（waypoints[0]） */
+    public static final Pose2d START_POSE =
+            toFieldFrame(pathShootAndPark_PushGroundBall_waypoints.POINTS[0]);
     /** 蓝方起点 = 红方起点中心对称 */
     public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
-
-    /** line[0] 终点：Pedro(54.1, 33.4, 180°) */
-    private static final Pose2d PUSH_ENTRY_POSE = pedro(54.1, 33.4, 180);
-    /** line[1] 终点：Pedro(14.5, 10, 0°) */
-    private static final Pose2d PUSH_END_POSE = pedro(14.5, 10, 0);
-    /** line[2] 终点（停靠点）：Pedro(11.2, 96, 0°) */
-    private static final Pose2d PARK_END_POSE = pedro(11.2, 96, 0);
 
     /** 路径轮速上限 (in/s)：长路径档 */
     private static final double MAX_VEL = 54;
 
-    /** 是否按 JSON 的 {@code waitAfterMs} 在段末停顿（实际程序 false）。 */
+    /** 是否按生成文件的 {@code waitSeconds(...)} 在段末停顿（实际程序 false）。 */
     public static boolean WAIT_AT_SEGMENT_END = true;
 
     private PushGroundBallPathJsonData() {
     }
 
     /**
-     * 红方完整路径（Pedro → RR）。
+     * 位姿表：生成文件帧 → 下发帧（每次构建时按当前坐标系开关重新换算）。
+     *
+     * <p>[0] 起点，[1] 推球入口，[2] 推球结束，[3] 停靠点。
+     */
+    private static Pose2d[] p() {
+        return toFieldFrame(pathShootAndPark_PushGroundBall_waypoints.POINTS);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的红方起点（供需要热切换的调用方）。 */
+    public static Pose2d startPose() {
+        return toFieldFrame(pathShootAndPark_PushGroundBall_waypoints.POINTS[0]);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的蓝方起点（红方起点中心对称）。 */
+    public static Pose2d startPoseBlue() {
+        return mirror(startPose());
+    }
+
+    /**
+     * 红方完整路径。
      *
      * <pre>
-     *   line[0] splineTo / tangent ：end(54.1, 33.4) h=180°，切线 180°，waitAfter 0
-     *   line[1] splineTo / tangent ：end(14.5, 10) h=0°，切线 -90°，waitAfter 2500
-     *   line[2] splineTo / spline  ：end(11.2, 96) h=0°，切线 180°，reversed，waitAfter 0
+     *   [1] splineTo(p[1], tan 180°)
+     *   [2] splineTo(p[2], tan -90°)                                    wait 2.5
+     *   setReversed(true); [3] splineToSplineHeading(p[3], tan 180°)
      * </pre>
      */
     private static List<Seg> segs() {
+        Pose2d[] p = p();
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.TANGENT, PUSH_ENTRY_POSE, pedroAngle(180)),
-                Seg.splineTo(HeadingMode.TANGENT, PUSH_END_POSE, pedroAngle(-90))
+                Seg.splineTo(HeadingMode.TANGENT, p[1], toFieldFrameAngle(Math.toRadians(180.0))),
+                Seg.splineTo(HeadingMode.TANGENT, p[2], toFieldFrameAngle(Math.toRadians(-90.0)))
                         .waitAfter(WAIT_AT_SEGMENT_END ? 2.5 : 0.0),
-                Seg.splineTo(HeadingMode.SPLINE, PARK_END_POSE, pedroAngle(180)).reversed());
+                Seg.splineTo(HeadingMode.SPLINE, p[3], toFieldFrameAngle(Math.toRadians(180.0)))
+                        .reversed());
     }
 
-    /** 红方完整路径：line[0] + line[1] + line[2]。 */
+    /** 红方完整路径：推球两段 + 停靠段。 */
     public static Action buildPathRed() {
-        return run(MAX_VEL, segs(), START_POSE);
+        return run(MAX_VEL, segs(), p()[0]);
     }
 
-    /** 蓝方完整路径（红方中心对称）。 */
+    /** 蓝方完整路径（红方中心对称；镜像在帧转换之后执行）。 */
     public static Action buildPathBlue() {
-        return run(MAX_VEL, PathEngine.mirror(segs()), START_POSE_BLUE);
+        return run(MAX_VEL, PathEngine.mirror(segs()), startPoseBlue());
     }
 
     /** 根据 TeamColor 一键派发。 */
@@ -86,15 +90,15 @@ public final class PushGroundBallPathJsonData extends RoutinePathDataBase {
         return teamColor == TeamColor.RED ? buildPathRed() : buildPathBlue();
     }
 
-    /** 仅<b>推球段</b>（line[0]）：前往取球点的途中先放下铲子，只跑这一段。 */
+    /** 仅<b>推球段</b>（第 1 段）：前往取球点的途中先放下铲子，只跑这一段。 */
     public static Action buildPushSegOnly(TeamColor teamColor) {
         List<Seg> segs = Collections.singletonList(segs().get(0));
         return teamColor == TeamColor.RED
-                ? run(MAX_VEL, segs, START_POSE)
-                : run(MAX_VEL, PathEngine.mirror(segs), START_POSE_BLUE);
+                ? run(MAX_VEL, segs, p()[0])
+                : run(MAX_VEL, PathEngine.mirror(segs), startPoseBlue());
     }
 
-    /** 推球段之后（line[1] + line[2]）：继续推球并停靠；调用前先抬起铲子。 */
+    /** 推球段之后（第 2~3 段）：继续推球并停靠；调用前先抬起铲子。 */
     public static Action buildAfterPush(TeamColor teamColor) {
         List<Seg> segs = segs().subList(1, 3);
         return teamColor == TeamColor.RED

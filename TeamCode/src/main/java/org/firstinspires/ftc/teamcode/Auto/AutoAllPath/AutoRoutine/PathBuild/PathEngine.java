@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Pedro {@code *.pp.json} → Road Runner 轨迹的<b>直译引擎</b>：
- * <b>JSON 的每一条 line 对应一次 Road Runner builder 调用</b>，不做贝塞尔复刻、
- * 不做弧长采样、不额外插点。
+ * 段列表 → Road Runner 轨迹的<b>下发器</b>：<b>一段对应一次 Road Runner builder 调用</b>，
+ * 不做贝塞尔复刻、不做弧长采样、不额外插点。
  *
- * <p>JSON（v3 导出）一条 line 的字段与 RR 原语的对应关系：
+ * <p>各 {@code *PathJsonData} 的段列表<b>照抄</b> Road Runner 生成文件（{@code path*.java}）
+ * 里 {@code route(MecanumDrive)} 的 builder 调用链，本类只负责把
+ * {@code route + headingMode + 终点位姿 + 终点切线 + setReversed + waitSeconds}
+ * 还原成同样的调用序列：
  * <pre>
  *   route       headingMode   →  Road Runner 调用
  *   ─────────   ───────────   ─────────────────────────────────────────────
@@ -29,21 +31,19 @@ import java.util.List;
  *   strafeTo    spline        →  strafeToSplineHeading(pos, heading)
  *   strafeTo    tangent       →  strafeToSplineHeading(pos, tangent)
  * </pre>
- * 其中 {@code pos}/{@code heading} 来自 JSON 的 {@code endPoint}，{@code tangent} 来自
- * {@code endTangentDeg}；角度在数据类里已由 {@code RoutinePathDataBase} 换算成弧度
- * （含 Pedro → RR 的 +90°）。
+ * 其中 {@code pos}/{@code heading} 来自段终点位姿，{@code tangent} 来自 {@link Seg#endTangentRad}。
  *
- * <p><b>waitAfterMs</b> → 该段末尾 {@code waitSeconds(ms / 1000.0)}；{@code waitBeforeMs} 忽略。
+ * <p><b>waitSeconds</b> → 该段末尾 {@code waitSeconds(sec)}（{@link Seg#waitAfterSec}）。
  *
- * <p><b>reversed</b>：车体沿路径反向行驶。JSON 的 {@code headingDeg} 已经是反向后的航向，
- * 直接用于 heading；若该段的 {@code headingMode} 为 {@code tangent}（航向 = 切线），
- * 则切线按「切线 + 180°」下发，使车头仍朝 JSON 指定的一侧。
+ * <p><b>setReversed</b> → 该段<b>之前</b>下发 {@code setReversed(...)}（{@link Seg#reversed}）；
+ * {@code null} 表示下发器不调用，Road Runner 沿用上一段的状态 —— 与生成文件里
+ * 「只在需要的那一段前写 {@code setReversed(true)}」完全一致。
  *
  * <p><b>不额外下发 setTangent</b>：每段都用自己的切线，段与段之间的衔接交给 Road Runner；
  * 只有在 RR 报错时才需要考虑补 setTangent。
  *
  * <p>蓝方由红方经 {@link #mirror(List)} 中心对称得到：{@code (x,y) ↦ (-x,-y)}，
- * 航向 / 切线 {@code ↦ +180°}。
+ * 航向 / 切线 {@code ↦ +180°}，{@code setReversed} 保持不变。
  */
 public final class PathEngine {
 
@@ -74,27 +74,30 @@ public final class PathEngine {
     }
 
     /**
-     * 一个路径段，<b>与 JSON 的一条 line 一一对应</b>。
+     * 一个路径段，<b>与生成文件 {@code path*.java} 的一次 builder 调用一一对应</b>。
      *
      * <p>段起点由上一段终点决定（首段为机器人当前位姿），所以这里只描述
-     * 「route + headingMode + 终点位姿 + 终点切线 + 是否反向 + 段末停顿」。
+     * 「route + headingMode + 终点位姿 + 终点切线 + setReversed + 段末停顿」。
      */
     public static final class Seg {
-        /** JSON 的 route */
+        /** 段类型 */
         public final Route route;
-        /** JSON 的 headingMode */
+        /** 航向模式 */
         public final HeadingMode headingMode;
-        /** 段终点位姿（含 JSON 的 endPoint.headingDeg） */
+        /** 段终点位姿（含航向） */
         public final Pose2d end;
-        /** 段终点切线（弧度，JSON 的 endTangentDeg） */
+        /** 段终点切线（弧度） */
         public final double endTangentRad;
-        /** JSON 的 reversed：车体沿路径反向行驶 */
-        public final boolean reversed;
-        /** 本段结束后的停顿秒数（JSON 的 waitAfterMs）；0 表示不停顿 */
+        /**
+         * 本段<b>之前</b>下发的 {@code setReversed(...)}：
+         * {@code null} = 不下发（沿用上一段状态），{@code TRUE} / {@code FALSE} = 下发对应值。
+         */
+        public final Boolean reversed;
+        /** 本段结束后的停顿秒数；0 表示不停顿 */
         public final double waitAfterSec;
 
         private Seg(Route route, HeadingMode headingMode, Pose2d end, double endTangentRad,
-                    boolean reversed, double waitAfterSec) {
+                    Boolean reversed, double waitAfterSec) {
             this.route = route;
             this.headingMode = headingMode;
             this.end = end;
@@ -103,24 +106,29 @@ public final class PathEngine {
             this.waitAfterSec = waitAfterSec;
         }
 
-        /** JSON {@code route = "splineTo"}。 */
+        /** 曲线段（对应生成文件的 {@code splineTo*}）。 */
         public static Seg splineTo(HeadingMode headingMode, Pose2d end, double endTangentRad) {
-            return new Seg(Route.SPLINE_TO, headingMode, end, endTangentRad, false, 0);
+            return new Seg(Route.SPLINE_TO, headingMode, end, endTangentRad, null, 0);
         }
 
-        /** JSON {@code route = "strafeTo"}。 */
+        /** 直线段（对应生成文件的 {@code strafeTo*}）；{@code headingRad} 仅 {@link HeadingMode#LINEAR} 使用。 */
         public static Seg strafeTo(HeadingMode headingMode, Pose2d end, double headingRad) {
-            return new Seg(Route.STRAFE_TO, headingMode, end, headingRad, false, 0);
+            return new Seg(Route.STRAFE_TO, headingMode, end, headingRad, null, 0);
         }
 
-        /** 返回「本段结束后停顿 {@code sec} 秒」的副本（JSON 的 waitAfterMs）。 */
+        /** 返回「本段结束后停顿 {@code sec} 秒」的副本。 */
         public Seg waitAfter(double sec) {
             return new Seg(route, headingMode, end, endTangentRad, reversed, sec);
         }
 
-        /** 返回「本段反向行驶」的副本（JSON 的 reversed）。 */
+        /** 返回「本段之前下发 {@code setReversed(true)}」的副本。 */
         public Seg reversed() {
-            return new Seg(route, headingMode, end, endTangentRad, true, waitAfterSec);
+            return new Seg(route, headingMode, end, endTangentRad, Boolean.TRUE, waitAfterSec);
+        }
+
+        /** 返回「本段之前下发 {@code setReversed(false)}」的副本。 */
+        public Seg forward() {
+            return new Seg(route, headingMode, end, endTangentRad, Boolean.FALSE, waitAfterSec);
         }
     }
 
@@ -129,7 +137,7 @@ public final class PathEngine {
      *
      * @param maxWheelVel 本链轮速上限 (in/s)
      * @param endWaitSec  链末停顿秒数（&lt;= 0 表示不停顿）
-     * @param segs        路径段列表，按行驶顺序（= JSON 的 sequence 顺序）
+     * @param segs        路径段列表，按行驶顺序
      */
     public static Action build(double maxWheelVel, double endWaitSec, List<Seg> segs) {
         return build(maxWheelVel, endWaitSec, segs, null);
@@ -139,7 +147,7 @@ public final class PathEngine {
      * 把若干段渲染成一条连续 Action，支持<b>固定起点吸附</b>。
      *
      * <p>正式程序开局会做视觉复位，{@code RobotPosition} 里的位姿即复位结果。若复位位姿与
-     * {@code fixedStart}（JSON 设计起点）的平面距离 &lt; {@link #START_SNAP_TOLERANCE_IN}，
+     * {@code fixedStart}（该路径的设计起点）的平面距离 &lt; {@link #START_SNAP_TOLERANCE_IN}，
      * 认为定位噪声、<b>仍用固定起点</b>构建第一段；否则用复位后的实际位姿，避免路径与真实位置脱节。
      *
      * @param fixedStart 该路径的设计起点；{@code null} 表示不吸附、一律用当前位姿
@@ -158,6 +166,11 @@ public final class PathEngine {
         TrajectoryActionBuilder builder = RobotPosition.getInstance().getDrive()
                 .actionBuilder(start, 0.0, maxWheelVel);
         for (Seg seg : segs) {
+            // setReversed 落在该段的 builder 调用之前，与生成文件写法一致；
+            // null 表示不下发，沿用上一段的状态。
+            if (seg.reversed != null) {
+                builder = builder.setReversed(seg.reversed);
+            }
             builder = append(builder, seg);
             if (seg.waitAfterSec > 0) {
                 builder = builder.waitSeconds(seg.waitAfterSec);
@@ -170,7 +183,13 @@ public final class PathEngine {
     }
 
     /**
-     * 红 → 蓝<b>中心对称</b>：{@code (x,y) ↦ (-x,-y)}，航向与切线 {@code ↦ +180°}。
+     * 红 → 蓝<b>中心对称</b>：{@code (x,y) ↦ (-x,-y)}，航向与切线 {@code ↦ +180°}，
+     * {@code setReversed} 与段末停顿保持不变。
+     *
+     * <p><b>与坐标系开关的顺序</b>：全项目统一「先做帧变换、再做蓝方镜像」——
+     * 即先用 {@code RoutinePathDataBase.toFieldFrame} 把生成文件坐标转到下发帧（可能 +90°），
+     * 再对本方法做 180° 中心对称。两者都是绕原点的二维旋转，可交换，所以顺序不影响结果，
+     * 固定顺序只为全项目一致、便于对照。
      */
     public static List<Seg> mirror(List<Seg> red) {
         List<Seg> out = new ArrayList<>();
@@ -185,14 +204,14 @@ public final class PathEngine {
     }
 
     // =====================================================================
-    // JSON line → RR builder 调用
+    // 段 → RR builder 调用
     // =====================================================================
 
     private static TrajectoryActionBuilder append(TrajectoryActionBuilder b, Seg seg) {
         Vector2d pos = seg.end.position;
         double heading = seg.end.heading.toDouble();
-        // 切线 = 行进方向，直接取 JSON 的 endTangentDeg，**不因 reversed 翻转**：
-        // reversed 表示车体背对行进方向，这一信息已由 JSON 的 headingDeg 表达（heading ≈ 切线 + 180°），
+        // 切线 = 行进方向，直接取段的切线常量，**不因 reversed 翻转**：
+        // reversed 表示车体背对行进方向，这一信息已由段终点航向表达（heading ≈ 切线 + 180°），
         // 若在这里再给切线加 180°，样条末端的切线会与真实行进方向相反，路径会外鼓/绕圈。
         double tangent = seg.endTangentRad;
         if (seg.route == Route.STRAFE_TO) {

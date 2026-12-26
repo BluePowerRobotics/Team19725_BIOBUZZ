@@ -23,7 +23,7 @@ public class AutoBlueShootAndParkMirrorYPushGroundBallPathOnly extends ShootAndP
 
     @Override
     protected Pose2d startPose() {
-        return PushGroundBallPathJsonData.START_POSE_BLUE;
+        return PushGroundBallPathJsonData.startPoseBlue();
     }
 
     @Override

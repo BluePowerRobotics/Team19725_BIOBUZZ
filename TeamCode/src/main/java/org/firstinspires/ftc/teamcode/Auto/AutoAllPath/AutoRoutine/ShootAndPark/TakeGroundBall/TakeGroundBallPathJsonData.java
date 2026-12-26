@@ -14,77 +14,78 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 由 {@code Auto/AutoAllPath/AutoRoutine/ShootAndPark/TakeGroundBall/
- * pathShootAndPark-TakeGroundBall.pp.json} 导出的四段路径：
- * <pre>
- *   line[0] 取球（splineTo / tangent）
- *   line[1] 推球（splineTo / tangent，waitAfterMs = 1500）
- *   line[2] 去发射点（splineTo / linear，reversed，waitAfterMs = 3000）
- *   line[3] 停靠（splineTo / spline，reversed）
- * </pre>
+ * {@code pathShootAndPark_TakeGroundBall.java}（取球 / 推球 / 去发射点 / 停靠，4 段）的路线数据类。
  *
- * <p>坐标换算、蓝方中心对称与轨迹构建继承自 {@link RoutinePathDataBase}；本类只按 JSON
- * <b>line 顺序逐条</b>声明 {@link Seg}，由 {@link PathEngine} 直译成 Road Runner 的
- * {@code splineTo*} 调用，不做贝塞尔复刻、不做采样插点。
+ * <p><b>唯一权威</b>：本类逐段照抄生成文件里 {@code route(MecanumDrive)} 的 builder 调用链
+ * （RR 方法、切线常量、{@code setReversed} 位置、{@code waitSeconds} 位置），点位<b>一律</b>取自
+ * {@link pathShootAndPark_TakeGroundBall_waypoints#POINTS}，不再出现任何坐标字面量。
  */
 public final class TakeGroundBallPathJsonData extends RoutinePathDataBase {
 
-    /** pathShootAndPark-TakeGroundBall 起点：Pedro(59, 8.81968504, 90°) */
-    /**
-     * 红方起点：JSON startPoint (59, 8.81968504)。
-     * 本类只被 MirrorY 系列程序使用，起始航向固定为 0 rad（-90° 经 pedro() 换算）；
-     * 蓝方经 {@link #mirror(Pose2d)} 后为 π。
-     */
-    public static final Pose2d START_POSE = pedro(59, 8.81968504, -90);
+    /** 红方起点（waypoints[0]） */
+    public static final Pose2d START_POSE =
+            toFieldFrame(pathShootAndPark_TakeGroundBall_waypoints.POINTS[0]);
     /** 蓝方起点 = 红方起点中心对称 */
     public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
-
-    /** line[0] 终点：Pedro(60.4, 25.3, 90°) */
-    private static final Pose2d TAKE_ENTRY_POSE = pedro(60.4, 25.3, 90);
-    /** line[1] 终点：Pedro(17.2, 10, -90°) */
-    private static final Pose2d TAKE_END_POSE = pedro(17.2, 10, -90);
-    /** line[2] 终点（发射点）：Pedro(36, 120, -70°) */
-    private static final Pose2d SHOOT_POSE = pedro(36, 120, -70);
-    /** line[3] 终点（停靠点）：Pedro(8.84, 96, 0°) */
-    private static final Pose2d PARK_END_POSE = pedro(8.84, 96, 0);
 
     /** 路径轮速上限 (in/s)：长路径档 */
     private static final double MAX_VEL = 54;
 
-    /** 是否按 JSON 的 {@code waitAfterMs} 在段末停顿（实际程序 false）。 */
+    /** 是否按生成文件的 {@code waitSeconds(...)} 在段末停顿（实际程序 false）。 */
     public static boolean WAIT_AT_SEGMENT_END = false;
 
     private TakeGroundBallPathJsonData() {
     }
 
     /**
-     * 红方完整四段路径（Pedro → RR）。
+     * 位姿表：生成文件帧 → 下发帧（每次构建时按当前坐标系开关重新换算）。
+     *
+     * <p>[0] 起点，[1] 取球入口，[2] 推球结束，[3] 发射点，[4] 停靠点。
+     */
+    private static Pose2d[] p() {
+        return toFieldFrame(pathShootAndPark_TakeGroundBall_waypoints.POINTS);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的红方起点（供需要热切换的调用方）。 */
+    public static Pose2d startPose() {
+        return toFieldFrame(pathShootAndPark_TakeGroundBall_waypoints.POINTS[0]);
+    }
+
+    /** 按<b>当前</b>坐标系开关实时计算的蓝方起点（红方起点中心对称）。 */
+    public static Pose2d startPoseBlue() {
+        return mirror(startPose());
+    }
+
+    /**
+     * 红方完整四段路径。
      *
      * <pre>
-     *   line[0] splineTo / tangent ：end(60.4, 25.3) h=90°，切线 90°，waitAfter 0
-     *   line[1] splineTo / tangent ：end(17.2, 10) h=-90°，切线 -909090°（≡ -90°），waitAfter 1500
-     *   line[2] splineTo / linear  ：end(36, 120) h=-70°，切线 70°，reversed，waitAfter 3000
-     *   line[3] splineTo / spline  ：end(8.84, 96) h=0°，切线 180°，reversed，waitAfter 0
+     *   [1] splineTo(p[1], tan 90°)
+     *   [2] splineTo(p[2], tan -909090°（≡ -90°）)                       wait 1.5
+     *   setReversed(true); [3] splineToLinearHeading(p[3], tan 70°)      wait 3.0
+     *   setReversed(true); [4] splineToSplineHeading(p[4], tan 180°)
      * </pre>
      */
     private static List<Seg> segs() {
+        Pose2d[] p = p();
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.TANGENT, TAKE_ENTRY_POSE, pedroAngle(90)),
-                Seg.splineTo(HeadingMode.TANGENT, TAKE_END_POSE, pedroAngle(-909090))
+                Seg.splineTo(HeadingMode.TANGENT, p[1], toFieldFrameAngle(Math.toRadians(90.0))),
+                Seg.splineTo(HeadingMode.TANGENT, p[2], toFieldFrameAngle(Math.toRadians(-909090.0)))
                         .waitAfter(WAIT_AT_SEGMENT_END ? 1.5 : 0.0),
-                Seg.splineTo(HeadingMode.LINEAR, SHOOT_POSE, pedroAngle(70))
+                Seg.splineTo(HeadingMode.LINEAR, p[3], toFieldFrameAngle(Math.toRadians(70.0)))
                         .reversed().waitAfter(WAIT_AT_SEGMENT_END ? 3.0 : 0.0),
-                Seg.splineTo(HeadingMode.SPLINE, PARK_END_POSE, pedroAngle(180)).reversed());
+                Seg.splineTo(HeadingMode.SPLINE, p[4], toFieldFrameAngle(Math.toRadians(180.0)))
+                        .reversed());
     }
 
     /** 红方完整路径。 */
     public static Action buildPathRed() {
-        return run(MAX_VEL, segs(), START_POSE);
+        return run(MAX_VEL, segs(), p()[0]);
     }
 
-    /** 蓝方完整路径（红方中心对称）。 */
+    /** 蓝方完整路径（红方中心对称；镜像在帧转换之后执行）。 */
     public static Action buildPathBlue() {
-        return run(MAX_VEL, PathEngine.mirror(segs()), START_POSE_BLUE);
+        return run(MAX_VEL, PathEngine.mirror(segs()), startPoseBlue());
     }
 
     /** 根据 TeamColor 一键派发。 */
@@ -92,15 +93,15 @@ public final class TakeGroundBallPathJsonData extends RoutinePathDataBase {
         return teamColor == TeamColor.RED ? buildPathRed() : buildPathBlue();
     }
 
-    /** 仅<b>取球段</b>（line[0]）：前往取球点的途中先放下铲子，只跑这一段。 */
+    /** 仅<b>取球段</b>（第 1 段）：前往取球点的途中先放下铲子，只跑这一段。 */
     public static Action buildTakeSegOnly(TeamColor teamColor) {
         List<Seg> segs = Collections.singletonList(segs().get(0));
         return teamColor == TeamColor.RED
-                ? run(MAX_VEL, segs, START_POSE)
-                : run(MAX_VEL, PathEngine.mirror(segs), START_POSE_BLUE);
+                ? run(MAX_VEL, segs, p()[0])
+                : run(MAX_VEL, PathEngine.mirror(segs), startPoseBlue());
     }
 
-    /** 取球段之后（line[1] + line[2] + line[3]）：推球、前往发射点并停靠；调用前先抬起铲子。 */
+    /** 取球段之后（第 2~4 段）：推球、前往发射点并停靠；调用前先抬起铲子。 */
     public static Action buildAfterTake(TeamColor teamColor) {
         List<Seg> segs = segs().subList(1, 4);
         return teamColor == TeamColor.RED

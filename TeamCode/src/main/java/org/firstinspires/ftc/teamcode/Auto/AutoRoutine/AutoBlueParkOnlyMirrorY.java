@@ -20,13 +20,16 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队「只停靠」自动（MirrorY 起点）—— <b>原地待机到剩 3 s，然后按 pathParkMirrorY.pp.json
- * 红方路径的中心对称版本停靠</b>。
+ * 蓝队「只停靠」自动（MirrorY 起点）—— <b>开局立即走停靠路径第 1 段，
+ * 段末待机到比赛最后 3 s，再走最后一段</b>。
  *
- * <p>起点：{@link HypParams#startPoseBlueMirrorY}（(63.18, 12, π)）；
- * 路径来源：{@link ParkMirrorYPathJsonData#buildPathBlueMirrorY()}
- * （Pedro pathParkMirrorY.pp.json 做中心对称 → Road Runner 场坐标）。
+ * <p>起点：{@link HypParams#startPoseBlueMirrorY}；两段均来自
+ * {@link ParkMirrorYPathJsonData} 的蓝方中心对称版本
+ * （{@code buildSeg1Blue()} / {@code buildSeg2Blue()}）。
+ *
+ * <p>本程序不做开局 HIVE 检测、不做自适应停靠：两段都是固定路径。
  */
+@Config
 @Autonomous(name = "AutoBlueParkOnlyMirrorY", group = "AutoRoutine")
 public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
 
@@ -40,13 +43,13 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
     /** 蓝队镜像起点 */
-    private final Pose2d startPose = ParkMirrorYPathJsonData.START_POSE_BLUE;
+    private final Pose2d startPose = ParkMirrorYPathJsonData.startPoseBlue();
     /** 蓝队镜像停靠位姿（仅作备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
-    /** 状态：IDLE 待机、PARKING 停靠、STOP 结束 */
-    private enum State { IDLE, PARKING, STOP }
-    private State state = State.IDLE;
+    /** 状态：RUN_SEG1 第一段行驶中、WAIT 段末待机、PARKING 第二段（停靠）行驶中、STOP 结束 */
+    private enum State { RUN_SEG1, WAIT, PARKING, STOP }
+    private State state = State.RUN_SEG1;
     private boolean parkScheduled = false;
 
     @Override
@@ -54,7 +57,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
@@ -63,7 +66,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
         telemetry.addData("Start Pose (MirrorY)", startPose);
-        telemetry.addData("Route", "idle -> park (last 3s)");
+        telemetry.addData("Route", "seg1 -> wait -> park (last 3s)");
         telemetry.update();
 
         waitForStart();
@@ -73,28 +76,35 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
         RobotStateStore.clear();
         ElapsedTime matchTime = new ElapsedTime();
 
+        // 开局立即走停靠路径的第 1 段；段末待机到比赛最后 3 s 再走最后一段
+        ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序段末不停顿
+        actionRunner.add(ParkMirrorYPathJsonData.buildSeg1Blue());
+
         while (opModeIsActive() && state != State.STOP) {
             RobotPosition.getInstance().update();
 
             long matchMs = (long) matchTime.milliseconds();
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
 
-            // 剩 3s → 调度停靠
+            // 剩 3s → 调度最后一段（停靠），会清掉未跑完的第 1 段
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
                 turretBig.stop();
                 turretSmall.stop();
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
-                // 按 pathParkMirrorY.pp.json 的蓝方中心对称路径停靠
-                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序终点不停顿
-                actionRunner.add(ParkMirrorYPathJsonData.buildPathBlueMirrorY());
+                // 停靠路径最后一段（蓝方中心对称）
+                ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
+                actionRunner.add(ParkMirrorYPathJsonData.buildSeg2Blue());
                 parkScheduled = true;
                 state = State.PARKING;
             }
 
             if (!actionRunner.isBusy()) {
-                if (state == State.PARKING) {
+                if (state == State.RUN_SEG1) {
+                    // 第一段跑完 → 原地待机，等最后 3 s
+                    state = State.WAIT;
+                } else if (state == State.PARKING) {
                     state = State.STOP;
                 }
             }

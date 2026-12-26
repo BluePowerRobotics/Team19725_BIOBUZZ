@@ -78,7 +78,7 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
     private Turret turretSmall;
 
     private final TeamColor teamColor = TeamColor.RED;
-    private final Pose2d startPose = Routine_PushGroundBall_PathJsonData.START_POSE;
+    private final Pose2d startPose = Routine_PushGroundBall_PathJsonData.startPose();
 
     private RoutineState currentState = RoutineState.START_SHOOT;
     private int shotsFired = 0;
@@ -92,7 +92,7 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
         Routine_PushGroundBall_PathJsonData.WAIT_AT_SEGMENT_END = false;
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, true);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
