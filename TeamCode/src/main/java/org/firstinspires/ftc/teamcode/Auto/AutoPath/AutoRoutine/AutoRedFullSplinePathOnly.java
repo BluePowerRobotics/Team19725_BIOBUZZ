@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -32,6 +33,7 @@ import java.util.List;
  * <p>路径 waypoint 与 {@link org.firstinspires.ftc.teamcode.Auto.AutoRoutine.AutoRedFullSpline}
  * 完全一致。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedFullSpline PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedFullSplinePathOnly extends LinearOpMode {

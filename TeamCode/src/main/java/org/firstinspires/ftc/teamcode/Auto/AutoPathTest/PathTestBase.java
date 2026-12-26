@@ -10,6 +10,7 @@ import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.Vector2d;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -51,6 +52,7 @@ import java.util.Locale;
  * 定位器由 {@code new MecanumDrive(hardwareMap, startPose)} 内部构造为
  * {@code PinpointLocalizer}，<b>不启用</b> Limelight / 视觉融合。
  */
+@Disabled
 @Config
 public abstract class PathTestBase extends LinearOpMode {
 

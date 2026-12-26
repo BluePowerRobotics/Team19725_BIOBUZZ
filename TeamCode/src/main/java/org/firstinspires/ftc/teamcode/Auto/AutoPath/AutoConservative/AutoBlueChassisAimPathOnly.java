@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -30,6 +31,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 原始「底盘辅助转向瞄准」的差异在 PathOnly 中被抹平（所有瞄准动作均跳过），
  * 本版本与第 1 组 PathOnly 版功能等价，但保留独立类以匹配原始命名体系。
  */
+@Disabled
 @Config
 @Autonomous(name = "ConservativeAutoBlueChassisAim PathOnly", group = "AutoPath/AutoConservative")
 public class AutoBlueChassisAimPathOnly extends LinearOpMode {

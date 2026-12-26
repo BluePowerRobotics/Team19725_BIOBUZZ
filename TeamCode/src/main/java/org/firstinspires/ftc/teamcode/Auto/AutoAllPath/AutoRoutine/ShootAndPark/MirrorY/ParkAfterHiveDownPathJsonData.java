@@ -23,19 +23,14 @@ import java.util.List;
  * <p><b>用途</b>：开局 7 s 未检测到 HIVE 时走 {@link HiveDownPathJsonData#buildFirstSegRed()} 下到
  * HIVE 下方并发射，之后用本路线回自家角落停靠（2 段、不含掉头）。
  *
- * <p><b>起点</b>：位置取生成文件 {@code points[0]} 经 {@link #toFieldFrame} 换算后的坐标，
- * 航向固定 {@link #START_HEADING_RAD}（红方 180°，即 {@link HiveDownPathJsonData} 的终点航向，
- * 蓝方沿中心对称取 0°），保证与上一条路线的终点位姿无缝衔接。
+ * <p><b>起点</b>：<b>由 {@link HiveDownPathJsonData} 的终点派生</b>（{@link HiveDownPathJsonData#hiveDownEndRed()} /
+ * {@link HiveDownPathJsonData#hiveDownEndBlue()}），避免两段之间出现 1.7 in 接缝
+ * ——生成文件 {@code pathParkAfterHiveDown_waypoints.points[0]} 仍写着 hiveDown 的旧终点
+ * {@code (-10.75,-57.85)}，与 hiveDown 现终点 {@code (-9.05,-57.85)} 相差 1.7 in，已超出
+ * {@link PathEngine#START_SNAP_TOLERANCE_IN} 吸附阈值，所以起点不再取自己的 {@code points[0]}。
+ * 航向沿用 hiveDown 的终点航向（红方 180°、蓝方 0°），保证与上一条路线的终点位姿无缝衔接。
  */
 public final class ParkAfterHiveDownPathJsonData extends RoutinePathDataBase {
-
-    /** MirrorY 组红方起点航向 (rad)：180°（= HiveDown 终点航向）；蓝方沿中心对称取 0°。 */
-    private static final double START_HEADING_RAD = Math.PI;
-
-    /** 红方起点（points[0] 位置 + 航向 180°） */
-    public static final Pose2d START_POSE = startPose();
-    /** 蓝方起点 = 红方起点中心对称（位置取反、航向 0°） */
-    public static final Pose2d START_POSE_BLUE = startPoseBlue();
 
     /** 停车路线轮速上限 (in/s)：横跨半场的长路径，走长路径档 */
     private static final double PARK_AFTER_HIVE_DOWN_MAX_VEL = LONG_PATH_MAX_VEL;
@@ -51,15 +46,17 @@ public final class ParkAfterHiveDownPathJsonData extends RoutinePathDataBase {
         return toFieldFrame(new pathParkAfterHiveDown_waypoints().points);
     }
 
-    /** 按<b>当前</b>坐标系开关实时计算的红方起点（航向固定 {@link #START_HEADING_RAD}）。 */
+    /**
+     * 按<b>当前</b>坐标系开关实时计算的红方起点：直接取 hiveDown 的终点位姿
+     * （位置 {@code (-9.05,-57.85)} → 实车帧 {@code (59.10,-10.30)}，航向 180°）。
+     */
     public static Pose2d startPose() {
-        Pose2d p = toFieldFrame(new pathParkAfterHiveDown_waypoints().points[0]);
-        return new Pose2d(p.position.x, p.position.y, START_HEADING_RAD);
+        return HiveDownPathJsonData.hiveDownEndRed();
     }
 
-    /** 按<b>当前</b>坐标系开关实时计算的蓝方起点（红方起点中心对称，航向随之为 0°）。 */
+    /** 按<b>当前</b>坐标系开关实时计算的蓝方起点 = hiveDown 蓝方终点（中心对称，航向 0°）。 */
     public static Pose2d startPoseBlue() {
-        return mirror(startPose());
+        return HiveDownPathJsonData.hiveDownEndBlue();
     }
 
     /**

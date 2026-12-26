@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -30,6 +31,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * <p>此文件剥离了所有 accessory 代码（Turret、Sweeper、发射、吃球），
  * 仅保留纯底盘运动和路径规划，方便在添加 accessory 前验证路线。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueRoutine PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoBlueRoutinePathOnly extends LinearOpMode {

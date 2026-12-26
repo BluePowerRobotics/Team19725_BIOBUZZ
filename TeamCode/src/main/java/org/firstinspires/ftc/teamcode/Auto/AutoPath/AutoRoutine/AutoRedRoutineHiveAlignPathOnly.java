@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -29,6 +30,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
 /**
  * 红队自动阶段 —— HiveAlign + PathOnly（非 MirrorY，有开局视觉复位）。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedRoutineHiveAlign PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedRoutineHiveAlignPathOnly extends LinearOpMode {

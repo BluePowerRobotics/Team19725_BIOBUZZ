@@ -65,15 +65,15 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
         return mirror(startPose());
     }
 
-    /** 红方终点位姿：waypoints[1] 位置 + 掉头后的航向 180°。 */
-    private static Pose2d endPoseRed() {
+    /** 红方 hiveDown 终点位姿（终点航向 = {@link #END_HEADING_RAD}）。 */
+    public static Pose2d hiveDownEndRed() {
         Pose2d p = p()[1];
         return new Pose2d(p.position.x, p.position.y, END_HEADING_RAD);
     }
 
-    /** 蓝方终点位姿 = 红方终点中心对称（位置取反、航向 +180° → 0°）。 */
-    private static Pose2d endPoseBlue() {
-        return mirror(endPoseRed());
+    /** 蓝方 hiveDown 终点位姿（红方中心对称）。 */
+    public static Pose2d hiveDownEndBlue() {
+        return mirror(hiveDownEndRed());
     }
 
     /**
@@ -115,12 +115,61 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
 
     /** 红方 HIVE 备用路线：以航向 0 直线下到 HIVE 下方 → 终点原地旋转到 π。 */
     public static Action buildPathRed() {
-        return buildRoute(startPose(), endPoseRed(), TRAVEL_HEADING_RAD);
+        return buildRoute(startPose(), hiveDownEndRed(), TRAVEL_HEADING_RAD);
     }
 
     /** 蓝方 HIVE 备用路线（红方中心对称）：以航向 π 直线下到 HIVE 下方 → 终点原地旋转到 0°。 */
     public static Action buildPathBlue() {
-        return buildRoute(startPoseBlue(), endPoseBlue(), TRAVEL_HEADING_RAD + Math.PI);
+        return buildRoute(startPoseBlue(), hiveDownEndBlue(), TRAVEL_HEADING_RAD + Math.PI);
+    }
+
+    /**
+     * 反向：从 hiveDown 终点走回起点（红方）；用于「已在 HIVE 下方发射点」的情形。
+     *
+     * <p>起点取 {@link #hiveDownEndRed()}（位置 + 掉头后的航向 π），沿该航向直线回到
+     * {@link #startPose()} 的位置（航向保持 π），末尾 {@code turnTo(START_HEADING_RAD = 0)}
+     * 转回起点朝向，与正向路线完全对称。
+     */
+    public static Action buildPathReversedRed() {
+        return buildReversedRoute(hiveDownEndRed(), startPose(), END_HEADING_RAD, START_HEADING_RAD);
+    }
+
+    /** 反向：从 hiveDown 终点走回起点（蓝方，红方中心对称）。 */
+    public static Action buildPathReversedBlue() {
+        return buildReversedRoute(hiveDownEndBlue(), startPoseBlue(),
+                END_HEADING_RAD + Math.PI, START_HEADING_RAD + Math.PI);
+    }
+
+    /** 根据 TeamColor 一键派发反向路线。 */
+    public static Action buildPathReversed(TeamColor teamColor) {
+        return teamColor == TeamColor.RED ? buildPathReversedRed() : buildPathReversedBlue();
+    }
+
+    /**
+     * 反向路线构建：{@code designStart}（hiveDown 终点）→ {@code endPose} 的位置，
+     * 全程按 {@code travelHeading} 行驶，到达后原地转到 {@code endHeading}。
+     *
+     * <p>起点沿用 {@link #buildRoute} 的「固定起点吸附」语义：当前位姿与设计起点平面距离超过
+     * {@link PathEngine#START_SNAP_TOLERANCE_IN} 时改用实际位姿，便于中途续跑。
+     */
+    private static Action buildReversedRoute(Pose2d designStart, Pose2d endPose,
+                                             double travelHeading, double endHeading) {
+        Pose2d current = RobotPosition.getInstance().getPose2d();
+        Pose2d start = designStart;
+        if (Math.hypot(current.position.x - designStart.position.x,
+                current.position.y - designStart.position.y) > PathEngine.START_SNAP_TOLERANCE_IN) {
+            start = current;
+        }
+        double travel = Math.IEEEremainder(travelHeading, 2.0 * Math.PI);
+        TrajectoryActionBuilder builder = RobotPosition.getInstance().getDrive()
+                .actionBuilder(start, 0.0, HIVE_DOWN_MAX_VEL)
+                .strafeToLinearHeading(endPose.position, Rotation2d.exp(travel));
+        double targetHeading = Math.IEEEremainder(endHeading, 2.0 * Math.PI);
+        double delta = Math.IEEEremainder(targetHeading - travel, 2.0 * Math.PI);
+        if (Math.abs(delta) > 1e-3) {
+            builder = builder.turnTo(targetHeading);
+        }
+        return builder.build();
     }
 
     /**

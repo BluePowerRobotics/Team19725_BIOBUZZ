@@ -233,14 +233,14 @@ const GPATHS = {
   },
   hiveDown: {
     file:'ShootAndPark/MirrorY/pathHiveDown.java + _waypoints.java',
-    points:[ [-8.75,61.430315,90], [-10.75,-57.85,90] ],
+    points:[ [-8.75,61.430315,90], [-9.05,-57.85,90] ],
     segs:[
       {call:'strafeToConstantHeading', kind:'strafe', m:'constant', i:1, tan:null, rev:false, wait:0}
     ]
   },
   parkAfterHiveDown: {
     file:'ShootAndPark/MirrorY/pathParkAfterHiveDown.java + _waypoints.java',
-    points:[ [-10.75,-57.85,90], [-47.95,-13.639607,90], [-61.91,47.25,0] ],
+    points:[ [-9.05,-57.85,90], [-47.95,-13.639607,90], [-61.91,47.25,0] ],
     segs:[
       {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,  rev:false, wait:0},
       {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:2, tan:110, rev:false, wait:0}
@@ -508,7 +508,7 @@ progA({
     {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
      act:'HiveDownPathJsonData.buildPath(RED) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
      note:'7 s 超时（HIVE_TAG_TIMEOUT_MS=7000）→ hiveDown 备用分支，起点与程序起点同一点；' +
-          'strafeToLinearHeading 行进航向固定 0°（终点 -12.00 处原地转 180° 后航向 180°）；' +
+          'strafeToLinearHeading 行进航向固定 0°（终点 (59.10, -10.30) 处原地转 180° 后航向 180°）；' +
           'ENABLE_HIVE_DOWN_ROUTE=false 时整条分支不再执行'},
     {turn:180, br:true, brc:'hiveDown', call:'turnTo(终点航向)', hRead:true,
      act:'HiveDownPathJsonData.buildPath(RED) · turnTo（终点原地转 180° → 末端航向 180°）',
@@ -519,7 +519,7 @@ progA({
                   '再由 DeferredAction(() -> ParkAfterHiveDownPathJsonData.buildPath(RED)) 接管')]},
     {p:'parkAfterHiveDown', l:0, br:true, brc:'hiveDown',
      act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[0]（splineTo，HeadingMode.TANGENT，tangent 90°→实车帧 180°）',
-     note:'起点 = 上一段终点 (59.10, -12.00) h180°（原地转 180° 后位姿）'},
+     note:'起点 = 上一段终点 (59.10, -10.30) h180°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndRed() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，tangent 110°→实车帧 200°）',
      st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
@@ -554,18 +554,18 @@ progA({
     {p:'hiveDown', l:0, br:true, restart:true, brc:'hiveDown',
      act:'HiveDownPathJsonData.buildPath(BLUE) · hiveDown[0]（hiveDown 分支：直线下到 HIVE 下方）',
      note:'7 s 超时 → buildPath(BLUE)（红方中心对称），起点与程序起点同一点；' +
-          'strafeToLinearHeading 行进航向固定 180°（端点 12.00 处原地转 180° 后航向归一为 0°）；' +
+          'strafeToLinearHeading 行进航向固定 180°（端点 (-59.10, 10.30) 处原地转 180° 后航向归一为 0°）；' +
           'ENABLE_HIVE_DOWN_ROUTE=false 时整条分支不再执行'},
     {turn:180, br:true, brc:'hiveDown', call:'turnTo(终点航向)', hRead:true,
      act:'HiveDownPathJsonData.buildPath(BLUE) · turnTo（终点原地转 180° → 末端航向 0°）',
      st:[S_branch('原地转 180° → 发射 HIVE_DOWN_START → 等待 3 s',
-                  '蓝方 endPoseBlue() = mirror(endPoseRed())：行进航向固定 180°，到达 (-59.10, 12.00) 后 turnTo(180° + 180° → 归一 0°)，' +
+                  '蓝方 hiveDownEndBlue() = mirror(hiveDownEndRed())：行进航向固定 180°，到达 (-59.10, 10.30) 后 turnTo(180° + 180° → 归一 0°)，' +
                   '航向差 > 1e-3 rad 才下发、旋转段无 waitSeconds，旋转后末端航向 = 0°；' +
                   '随后用 JsonPoint.HIVE_DOWN_START 开局连发，发射结束接 new SleepAction(HIVE_DOWN_WAIT_SEC = 3.0 s) 原地纯等待，' +
                   '再由 DeferredAction(() -> ParkAfterHiveDownPathJsonData.buildPath(BLUE)) 接管')]},
     {p:'parkAfterHiveDown', l:0, br:true, brc:'hiveDown',
      act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[0]（splineTo，HeadingMode.TANGENT，蓝方切线 0°）',
-     note:'起点 = 上一段终点 (-59.10, 12.00) h0°（原地转 180° 后位姿）'},
+     note:'起点 = 上一段终点 (-59.10, 10.30) h0°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndBlue() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，蓝方切线 20°）',
      st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +

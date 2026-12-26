@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.Vector2d;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -39,6 +40,7 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p><b>所有常量实机需标定</b>：默认值取 TeleOp 手动发射的默认
  * （{@code targetPitchBig/Small = 0.5}、飞轮转速取该发射器预载上限 {@code Params.preSpeedMax}）。
  */
+@Disabled
 @Config
 public class FixedShootAction implements Action {
 
@@ -80,7 +82,7 @@ public class FixedShootAction implements Action {
     }
 
     // JSON 族各发射点独立参数；默认沿用上面的通用值，实机按点分别标定。
-    public static int jsonRoutineStartBigSpeed = 0, jsonRoutineStartSmallSpeed = 1340;
+    public static int jsonRoutineStartBigSpeed = 0, jsonRoutineStartSmallSpeed = 1337;
     public static double jsonRoutineStartPitchBig = 0.3, jsonRoutineStartPitchSmall = 0.24;
     public static double jsonRoutineStartYawBig = 0.0, jsonRoutineStartYawSmall = -0.2;
 
@@ -88,8 +90,8 @@ public class FixedShootAction implements Action {
     public static double jsonGroundStartPitchBig = 0.3, jsonGroundStartPitchSmall = 0.23;
     public static double jsonGroundStartYawBig = 0.0, jsonGroundStartYawSmall = -0.4;
 
-    public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1340;
-    public static double jsonMirrorStartPitchBig = 0.3, jsonMirrorStartPitchSmall = 0.24;
+    public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1337;
+    public static double jsonMirrorStartPitchBig = 0.3, jsonMirrorStartPitchSmall = 0.25;
     public static double jsonMirrorStartYawBig = 0.0, jsonMirrorStartYawSmall = -0.2;
 
     // HIVE 备用路线终点：到达并原地转 180° 后发射。

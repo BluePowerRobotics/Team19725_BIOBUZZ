@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -27,6 +28,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
 /**
  * 红队 TakeGroundball MirrorY PathOnly —— 仅底盘路径规划。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedTakeGroundballMirrorY PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedTakeGroundballMirrorYPathOnly extends LinearOpMode {

@@ -18,7 +18,7 @@ public class pathHiveDown {
     /** The planned route as a single Road Runner action. */
     public static Action route(MecanumDrive drive) {
         return drive.actionBuilder(START_POSE)
-                .strafeTo(new Vector2d(-10.75, -57.85))
+                .strafeTo(new Vector2d(-9.05, -57.85))
                 .build();
     }
 }

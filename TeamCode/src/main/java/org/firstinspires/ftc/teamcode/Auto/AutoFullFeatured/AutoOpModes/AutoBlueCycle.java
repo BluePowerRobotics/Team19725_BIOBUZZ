@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.AutoAimA
 import java.util.ArrayList;
 import java.util.List;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -39,6 +40,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>其余逻辑（自适应停靠、盟友禁区守卫、状态收尾）与 {@link AutoBlue} 完全一致。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueCycle", group = "Auto")
 public class AutoBlueCycle extends LinearOpMode {
