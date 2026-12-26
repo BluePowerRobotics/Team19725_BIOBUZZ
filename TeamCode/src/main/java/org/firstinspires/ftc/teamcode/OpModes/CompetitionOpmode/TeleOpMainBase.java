@@ -66,7 +66,8 @@ import java.util.Locale;
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
  * 若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打）。启动时同理。
  *
- * <p><b>送球联动</b>：任一发射器释放扳机时，吃球器自动 {@code setGiveBallWithIntake()} 向炮台送球，
+ * <p><b>送球联动</b>：任一发射器释放扳机后先等待 {@link #fireFeedDelaySec}，
+ * 再自动 {@code setGiveBallWithIntake()} 向炮台送球（延迟期间集球器停转）；
  * 期间忽略一操的吃球/吐出指令；发射停止后恢复一操控制
  * （RB 吐出 &gt; LB 吃球 &gt; 均未按则停转）。
  */
@@ -184,6 +185,16 @@ public abstract class TeleOpMainBase extends LinearOpMode {
      * 初始为 false，因此按住 A 启动也不会立刻发射。
      */
     private boolean fireArmed = false;
+
+    // ==================== 发射送球延迟 ====================
+
+    /**
+     * 发射时先释放扳机，延迟该时长后再启动送球（秒）；<= 0 表示立即送球。
+     * 延迟期间集球器停转，避免扳机尚未完全打开时球就顶上来。
+     */
+    public static double fireFeedDelaySec = 0.3;
+    /** 本轮发射开始（扳机首次释放）时刻 (s)，基于 getRuntime()；< 0 表示当前未发射 */
+    private double fireStartTime = -1;
 
     /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
     private boolean lastEatHeld = false;
@@ -421,9 +432,20 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             boolean firing = autoAim
                     ? (turretBig.isFiring() || turretSmall.isFiring())
                     : (!assistHeld && fireKey);
+            // 发射时先开扳机，延迟 fireFeedDelaySec 后再开始送球；发射结束立即复位计时
+            double now = getRuntime();
+            boolean feeding;
+            if (firing) {
+                if (fireStartTime < 0) {
+                    fireStartTime = now;
+                }
+                feeding = (now - fireStartTime) >= Math.max(0.0, fireFeedDelaySec);
+            } else {
+                fireStartTime = -1;
+                feeding = false;
+            }
             // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
             // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
-            double now = getRuntime();
             boolean eatHeld = gamepad1.left_bumper;
             if (lastEatHeld && !eatHeld) {
                 // 停止时若 transfer 正在反转，退球阶段扣减已经反转的时长，避免反转叠加把球吐出
@@ -438,7 +460,11 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             }
             if (firing) {
                 eatEndRetractActive = false;   // 发射优先
-                sweeper.setGiveBallWithIntake();
+                if (feeding) {
+                    sweeper.setGiveBallWithIntake();
+                } else {
+                    sweeper.setStop();         // 扳机已开，等待延迟结束后再送球
+                }
             } else if (gamepad1.right_bumper) {
                 eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
