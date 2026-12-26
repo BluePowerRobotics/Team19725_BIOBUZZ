@@ -324,6 +324,11 @@ public class Turret {
         return (autoSolution != null) ? autoSolution.pitch : Double.NaN;
     }
 
+    /** @return 最近一次自动解算的射程（英寸，未叠加微调）；无解算结果时为 NaN */
+    public double getAutoRange() {
+        return (autoSolution != null) ? autoSolution.range : Double.NaN;
+    }
+
     /** 临时指定扳机保持时长（秒）；<= 0 恢复全局 fireHoldTime */
     public void setFireHoldTimeOverride(double seconds) {
         fireHoldTimeOverride = seconds > 0 ? seconds : -1;

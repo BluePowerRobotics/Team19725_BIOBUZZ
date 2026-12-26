@@ -13,16 +13,20 @@ import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Shooter;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
+import org.firstinspires.ftc.teamcode.OpModes.Tuning.TuningLogger;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.Drawing;
 import org.firstinspires.ftc.teamcode.utility.ActionRunner;
+import org.firstinspires.ftc.teamcode.utility.AimGeometry;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
+import org.firstinspires.ftc.teamcode.utility.Vector2D;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 比赛主程序（TeleOp）的公共骨架：底盘 + 吃球 + 炮台（自动瞄准 / 手动瞄准）。
@@ -153,6 +157,17 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     private final DpadStepper autoVertical = new DpadStepper();
     private final DpadStepper autoHorizontal = new DpadStepper();
 
+    // ==================== 发射参数 CSV 记录（子类按需开启） ====================
+
+    /** 发射记录 CSV 表头（列序与 {@link #recordShotIfTriggered} 输出严格一致） */
+    private static final String SHOT_LOG_HEADER =
+            "t_s,mode,fired_big,fired_small,pitch_big,pitch_small,speed_big,speed_small,range_big,range_small";
+    private final TuningLogger shotLogger = new TuningLogger();
+    private boolean shotLoggingActive = false;
+    private int shotRowCount = 0;
+    private boolean prevTriggerBig = false;
+    private boolean prevTriggerSmall = false;
+
     // ==================== 复位键运行时状态 ====================
 
     /** 复位键（P1 A）按住期间采集的有效视觉位姿；松开时取均值重设定位 */
@@ -229,6 +244,18 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         return false;
     }
 
+    /**
+     * 是否启用「每次发射参数 CSV 记录」（默认关闭）。
+     *
+     * <p>返回 true 时：启动校准结束后在 Robot Controller 外部存储创建
+     * {@code tuning/shots_<red|blue>_<时间戳>.csv}，每次任一侧扳机由关到开记录一行
+     * （时间、瞄准模式、两侧当前下发的俯仰/转速目标与射程），程序结束时刷盘关闭；
+     * 可在 Robot Controller 的 Files 或通过 {@code adb pull} 取出。
+     */
+    protected boolean logShotsToCsv() {
+        return false;
+    }
+
     @Override
     public void runOpMode() throws InterruptedException {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
@@ -251,6 +278,12 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
         // 子类可在此做一次启动校准（视觉均值 / 炮台零位），默认空
         onStartCalibration();
+
+        shotLoggingActive = logShotsToCsv();
+        if (shotLoggingActive) {
+            shotLogger.start(hardwareMap.appContext,
+                    "shots_" + (teamColor == TeamColor.BLUE ? "blue" : "red"), SHOT_LOG_HEADER);
+        }
 
         while (opModeIsActive()) {
             // ======== 球道计数方向：由 Sweeper 依据实际下发的电机指令自动设置 ========
@@ -376,6 +409,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 readyBig = ready[0];
                 readySmall = ready[1];
             }
+            if (shotLoggingActive) {
+                recordShotIfTriggered(autoAim);
+            }
 
             // ======== 送球联动：扳机释放 → 强制供球，发射期间忽略一操 ========
             // 自动瞄准以 Turret 实际释放状态为准：它含 fireHoldTime 的最短保持窗口，
@@ -461,6 +497,10 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                     ? "AUDIENCE_DOWN" : "AUDIENCE_UP");
             telemetry.addData("Fire ready big", readyBig);
             telemetry.addData("Fire ready small", readySmall);
+            if (shotLoggingActive) {
+                telemetry.addData("Shot CSV rows", shotRowCount);
+                telemetry.addData("Shot CSV path", shotLogger.getPath());
+            }
 
             //chassis.telemetry();
             //sweeper.setTelemetry();
@@ -507,6 +547,55 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         sweeper.update();
         turretBig.stop();
         turretSmall.stop();
+        if (shotLoggingActive) {
+            shotLogger.close();
+        }
+    }
+
+    /**
+     * 闸机检测：任一侧扳机由「关」变「开」时记录一行发射参数。
+     *
+     * <p>两侧同帧释放只写一行；若一侧先释放、另一侧随后释放，则各写一行，
+     * 由 {@code fired_big / fired_small} 标明本行对应的释放侧。
+     */
+    private void recordShotIfTriggered(boolean autoMode) {
+        boolean trigBig = turretBig.getShooter().isTriggerReleased();
+        boolean trigSmall = turretSmall.getShooter().isTriggerReleased();
+        boolean risingBig = trigBig && !prevTriggerBig;
+        boolean risingSmall = trigSmall && !prevTriggerSmall;
+        prevTriggerBig = trigBig;
+        prevTriggerSmall = trigSmall;
+        if (!risingBig && !risingSmall) {
+            return;
+        }
+        Shooter bigShot = turretBig.getShooter();
+        Shooter smallShot = turretSmall.getShooter();
+        double rangeBig = autoMode ? turretBig.getAutoRange() : manualGoalRange(Turret.RelPosBig);
+        double rangeSmall = autoMode ? turretSmall.getAutoRange() : manualGoalRange(Turret.RelPosSmall);
+        shotLogger.log(String.format(Locale.US, "%.3f,%s,%d,%d,%.3f,%.3f,%d,%d,%.2f,%.2f",
+                getRuntime(), autoMode ? "AUTO" : "MANUAL",
+                risingBig ? 1 : 0, risingSmall ? 1 : 0,
+                bigShot.getTargetPitch(), smallShot.getTargetPitch(),
+                bigShot.getTargetSpeed(), smallShot.getTargetSpeed(),
+                rangeBig, rangeSmall));
+        shotRowCount++;
+    }
+
+    /**
+     * 手动模式的射程口径：发射器地面投影到当前球门中心的直线距离。
+     * 自动模式下使用 {@link Turret#getAutoRange()}（模型实际使用的射程）。
+     */
+    private static double manualGoalRange(Vector2D relPos) {
+        RobotPosition robotPosition = RobotPosition.getInstanceOrNull();
+        if (robotPosition == null) {
+            return Double.NaN;
+        }
+        Pose2d pose = robotPosition.getPose2d();
+        Pose2d goal = robotPosition.getGoalPose();
+        if (pose == null || goal == null) {
+            return Double.NaN;
+        }
+        return AimGeometry.rangeTo(AimGeometry.shooterGroundPos(pose, relPos), goal);
     }
 
     /**
