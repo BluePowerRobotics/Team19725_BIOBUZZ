@@ -413,7 +413,7 @@ public class Shooter {
                 new double[]{73, 72, 69.5, 65.8, 62.4, 59.7, 56.0, 53.5, 50.9, 49.5, 49.2});
         SMALL_PARAMS.pitchInterp.setPitchPoints(
                 new double[]{0, 0.1, 0.2, 0.3, 0.4, 0.5},
-                new double[]{66.4, 62.8, 59.3, 56.3, 54.3, 53.4});
+                new double[]{67.7, 63.6, 60.1, 57.0, 55.3, 53.9});
 
         // 大球扳机位置：关闭 0.43 / 释放 0.2
         BIG_PARAMS.triggerOffPos = 0.43;
