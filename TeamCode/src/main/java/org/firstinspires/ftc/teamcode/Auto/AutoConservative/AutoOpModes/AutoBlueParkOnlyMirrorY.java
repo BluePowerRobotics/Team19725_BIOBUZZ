@@ -30,7 +30,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>本程序不做开局 HIVE 检测、不做自适应停靠：两段都是固定路径。
  */
 @Config
-@Autonomous(name = "AutoBlueParkOnlyMirrorY-C", group = "AutoRoutine")
+@Autonomous(name = "AutoBlueParkOnlyMirrorY-C", group = "AutoConservative")
 public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
 
     private ActionRunner actionRunner;

@@ -683,7 +683,8 @@ Action act = build(drive, B_BACK_FLOWER, B12);
 10. **自适应停靠**：`RoutinePathDataBase.smartPark(...)` —— 触发时若距 JSON 末段的**设计起点** ≤ 6 in，
     走固定末段；否则说明还在别的段上（例如 path3 往返途中），改用 `GoToStopPose + RoutineRoutes.outerLaneVia`
     沿外车道绕开 Hive 再停靠，避免固定控制点把车带出场外。
-11. **盟友活动区守卫**：`AutoParams.useAllyZoneGuardInAutoRoutine = false` —— 所有 `Auto/AutoRoutine` 与
-    `Auto/AutoPath/AutoRoutine` 程序默认**不启用**守卫（代码保留，改回 `true` 即恢复）。
+11. **盟友活动区守卫**：开关已下放到各程序内部的 `ENABLE_ALLY_ZONE_GUARD` 字段（`Auto/AutoRoutine` 与
+    `Auto/AutoPath/AutoRoutine` 的内联脱困守卫默认 `false`，`AllyZoneHoldAction` 暂停守卫默认 `true`），
+    因此可以只给需要的程序单独开启；`AutoParams.useAllyZones` 仍是禁区区域表总开关。
 12. **蓝方一律中心对称**：`(x,y)→(−x,−y)`、`heading→+180°`；不要写成 `heading→−heading`（那是关于 x 轴镜像，
     车头会差一个反号，实机表现为蓝方朝向不镜像）。`PathEngine.mirror` 与 `Seg#mirror` 均已按中心对称实现。

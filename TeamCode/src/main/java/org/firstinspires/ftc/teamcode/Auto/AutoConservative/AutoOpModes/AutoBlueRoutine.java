@@ -46,8 +46,14 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * （{@code EatPointTracker}）、就近发射区选择、行驶途中三等分点改道等自动规划功能；
  * 取球点 / 发射区域 / 停靠位姿全部为固定值。
  */
-@Autonomous(name = "AutoBlueRoutine", group = "AutoRoutine")
+@Autonomous(name = "AutoBlueRoutine-C", group = "AutoConservative")
 public class AutoBlueRoutine extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = true;
 
     /** 规定路线状态机 */
     private enum RoutineState {
@@ -160,7 +166,7 @@ public class AutoBlueRoutine extends LinearOpMode {
                                 sweeper),
                                 () -> new RoutineMoveAction(teamColor,
                                 fixedEatPose(round == 1 ? HypParams.EatPoint1Blue : HypParams.EatPoint2Blue),
-                                sweeper), matchTime));
+                                sweeper), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.EATING;
                         break;
 
@@ -196,7 +202,7 @@ public class AutoBlueRoutine extends LinearOpMode {
                         Pose2d shootPose = toFirst
                                 ? fixedShootPose(HypParams.ShootFirstAreaBlue)
                                 : fixedShootPose(HypParams.ShootSecondAreaBlue);
-                        actionRunner.add(new ApproachPreloadAction(new AllyZoneHoldAction(teamColor, drive, new RoutineMoveAction(teamColor, shootPose, null), () -> new RoutineMoveAction(teamColor, shootPose, null), matchTime), turretBig, turretSmall, shootPose));
+                        actionRunner.add(new ApproachPreloadAction(new AllyZoneHoldAction(teamColor, drive, new RoutineMoveAction(teamColor, shootPose, null), () -> new RoutineMoveAction(teamColor, shootPose, null), matchTime, ENABLE_ALLY_ZONE_GUARD), turretBig, turretSmall, shootPose));
                         currentState = RoutineState.AIM;
                         break;
 

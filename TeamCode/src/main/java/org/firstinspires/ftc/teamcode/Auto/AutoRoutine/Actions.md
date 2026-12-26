@@ -340,8 +340,8 @@ init 阶段遥测实时显示三项当前值；`AutoStartOptions.reset()` 每局
    `splineTo*` / `strafeTo*`；蓝方一律 `PathEngine.mirror(...)` 中心对称生成；
    不再做贝塞尔复刻或 4 in 采样；
 2. **停靠**：`smartPark()`（距末段设计起点 ≤ 6 in 走固定末段，否则 `GoToStopPose` 外车道绕 Hive）；
-3. **盟友活动区守卫默认关闭**：`AutoParams.useAllyZoneGuardInAutoRoutine = false`，
-   代码保留，改回 `true` 即恢复。
+3. **盟友活动区守卫开关下放到各程序**：每个程序自己的 `ENABLE_ALLY_ZONE_GUARD`，
+   默认关闭；把某个程序的该字段改成 `true` 即只对它恢复守卫。
 
 > 路径坐标换算、`route × headingMode → RR 调用` 映射表、与 Pedro 的具体差异见
 > [../PedroPaths.md](../PedroPaths.md)。

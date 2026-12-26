@@ -37,8 +37,14 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 起始位姿为 {@link HypParams#startPoseBlueMirrorY}（原起点关于 y 轴镜像，x 取反）。
  * 适用于从场地右上区域 (x=+41.3, y=+55) 出发、带地面吸球阶段的自动。
  */
-@Autonomous(name = "AutoBlueTakeGroundballMirrorY", group = "AutoRoutine")
+@Autonomous(name = "AutoBlueTakeGroundballMirrorY-C", group = "AutoConservative")
 public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = true;
 
     /** 规定路线状态机 */
     private enum RoutineState {
@@ -141,7 +147,7 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
                                 sweeper),
                                 () -> new RoutineMoveAction(teamColor,
                                 fixedEatPose(round == 1 ? HypParams.EatPoint1Blue : HypParams.EatPoint2Blue),
-                                sweeper), matchTime));
+                                sweeper), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.EATING;
                         break;
 
@@ -177,7 +183,7 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
                         Pose2d shootPose = toFirst
                                 ? fixedShootPose(HypParams.ShootFirstAreaBlue)
                                 : fixedShootPose(HypParams.ShootSecondAreaBlue);
-                        actionRunner.add(new ApproachPreloadAction(new AllyZoneHoldAction(teamColor, drive, new RoutineMoveAction(teamColor, shootPose, null), () -> new RoutineMoveAction(teamColor, shootPose, null), matchTime), turretBig, turretSmall, shootPose));
+                        actionRunner.add(new ApproachPreloadAction(new AllyZoneHoldAction(teamColor, drive, new RoutineMoveAction(teamColor, shootPose, null), () -> new RoutineMoveAction(teamColor, shootPose, null), matchTime, ENABLE_ALLY_ZONE_GUARD), turretBig, turretSmall, shootPose));
                         currentState = RoutineState.AIM;
                         break;
 
@@ -191,14 +197,14 @@ public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
                     case TO_SWEEP_START:
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 new RoutineMoveAction(teamColor, groundSweepStart, null),
-                                () -> new RoutineMoveAction(teamColor, groundSweepStart, null), matchTime));
+                                () -> new RoutineMoveAction(teamColor, groundSweepStart, null), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.SWEEPING;
                         break;
 
                     case SWEEPING:
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 new SweepMoveAction(teamColor, groundSweepEnd, sweeper),
-                                () -> new SweepMoveAction(teamColor, groundSweepEnd, sweeper), matchTime));
+                                () -> new SweepMoveAction(teamColor, groundSweepEnd, sweeper), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.PARKING;
                         break;
 

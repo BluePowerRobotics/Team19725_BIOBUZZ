@@ -48,6 +48,12 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 @Autonomous(name = "AutoBlueShootAndParkMirrorY-ManualFeed", group = "AutoRoutine")
 public class AutoBlueShootAndParkMirrorYManualFeed extends LinearOpMode {
 
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = false;
+
     /** 保留的 Dashboard 参数：本版触发条件改为「检测到 HIVE 标签即刻发射」，默认 0（不再参与判定）。 */
     public static long SHOOT_DELAY_MS = 0;
     /** 开局连续发射的发数（Dashboard 可调） */
@@ -217,7 +223,7 @@ public class AutoBlueShootAndParkMirrorYManualFeed extends LinearOpMode {
 
             // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !ENABLE_ALLY_ZONE_GUARD || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

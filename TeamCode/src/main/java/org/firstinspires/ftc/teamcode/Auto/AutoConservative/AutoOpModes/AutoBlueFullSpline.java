@@ -48,8 +48,14 @@ import java.util.List;
  */
 @Disabled
 @Config
-@Autonomous(name = "AutoBlueFullSpline", group = "AutoRoutine")
+@Autonomous(name = "AutoBlueFullSpline", group = "AutoConservative")
 public class AutoBlueFullSpline extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = true;
 
     /** 开局发射的发数 */
     public static int START_SHOTS = 4;
@@ -173,7 +179,7 @@ public class AutoBlueFullSpline extends LinearOpMode {
                                 SplineMoveAction.path(
                                         SplineMoveAction.Segment.of(WAYPOINT_1_X, WAYPOINT_1_Y, WAYPOINT_1_HEADING),
                                         SplineMoveAction.Segment.of(eat1Target.position.x, eat1Target.position.y, eat1Target.heading.toDouble())
-                                )), matchTime));
+                                )), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = State.EAT_1;
                         break;
 
@@ -193,7 +199,7 @@ public class AutoBlueFullSpline extends LinearOpMode {
                                 () -> new SplineMoveAction(shoot1Pose, null,
                                 SplineMoveAction.path(
                                         SplineMoveAction.Segment.of(SHOOT_1_X, SHOOT_1_Y, SHOOT_1_HEADING)
-                                )), matchTime));
+                                )), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = State.AIM_1;
                         break;
 
@@ -210,7 +216,7 @@ public class AutoBlueFullSpline extends LinearOpMode {
                         segs.add(SplineMoveAction.Segment.of(eat2Target.position.x, eat2Target.position.y, eat2Target.heading.toDouble()));
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 new SplineMoveAction(eat2Target, sweeper, segs),
-                                () -> new SplineMoveAction(eat2Target, sweeper, segs), matchTime));
+                                () -> new SplineMoveAction(eat2Target, sweeper, segs), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = State.EAT_2;
                         break;
 
@@ -230,7 +236,7 @@ public class AutoBlueFullSpline extends LinearOpMode {
                                 () -> new SplineMoveAction(shoot2Pose, null,
                                 SplineMoveAction.path(
                                         SplineMoveAction.Segment.of(SHOOT_2_X, SHOOT_2_Y, SHOOT_2_HEADING)
-                                )), matchTime));
+                                )), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = State.AIM_2;
                         break;
 

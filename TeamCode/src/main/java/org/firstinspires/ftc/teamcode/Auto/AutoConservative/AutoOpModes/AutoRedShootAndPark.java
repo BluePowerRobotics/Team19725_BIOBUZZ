@@ -30,7 +30,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>waitForStart 前按 <b>gamepad1.X</b> 关闭自动发射（直接跳过发射阶段，只剩停靠）。
  */
-@Autonomous(name = "AutoRedShootAndPark", group = "AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-C", group = "AutoConservative")
 public class AutoRedShootAndPark extends LinearOpMode {
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */

@@ -51,6 +51,14 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
         return HypParams.PARK_TIME_THRESHOLD_MS;
     }
 
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：默认关闭。
+     * 子类覆写为 true 即可单独为本程序启用，各程序互不影响。
+     */
+    protected boolean enableAllyZoneGuard() {
+        return false;
+    }
+
     /** 状态：IDLE 待机、PARKING 行驶中、STOP 结束 */
     private enum State { IDLE, PARKING, STOP }
 
@@ -97,9 +105,9 @@ public abstract class ShootAndParkPathOnlyBase extends LinearOpMode {
                 state = State.PARKING;
             }
 
-            // 盟友活动区守卫：AutoRoutine 组默认关闭（保留代码，useAllyZoneGuardInAutoRoutine = false）
+            // 盟友活动区守卫：由本程序（子类）自己的开关控制，默认关闭
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine
+            AutoParams.AllyZone conflict = !enableAllyZoneGuard()
                     || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor(), guardPose, matchMs);

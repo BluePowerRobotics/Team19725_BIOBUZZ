@@ -38,8 +38,14 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>路径数据集中在 {@link PathJsonData}；盟友禁区守卫、时间阈值停靠逻辑沿用旧版。
  */
-@Autonomous(name = "AutoRedRoutine", group = "AutoRoutine")
+@Autonomous(name = "AutoRedRoutine-C", group = "AutoConservative")
 public class AutoRedRoutine extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = true;
 
     /** 规定路线状态机 */
     private enum RoutineState {
@@ -152,7 +158,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 AutoRoutine_PathJsonData.buildPathToSecondShoot(),
-                                () -> AutoRoutine_PathJsonData.buildPathToSecondShoot(), matchTime));
+                                () -> AutoRoutine_PathJsonData.buildPathToSecondShoot(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.AIM_SHOOT_2;
                         break;
 
@@ -176,7 +182,7 @@ public class AutoRedRoutine extends LinearOpMode {
                         sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 AutoRoutine_PathJsonData.buildPath3ToFirstShoot(),
-                                () -> AutoRoutine_PathJsonData.buildPath3ToFirstShoot(), matchTime));
+                                () -> AutoRoutine_PathJsonData.buildPath3ToFirstShoot(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
 
@@ -190,14 +196,14 @@ public class AutoRedRoutine extends LinearOpMode {
                         sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 AutoRoutine_PathJsonData.buildPath3BackToSecondShoot(),
-                                () -> AutoRoutine_PathJsonData.buildPath3BackToSecondShoot(), matchTime));
+                                () -> AutoRoutine_PathJsonData.buildPath3BackToSecondShoot(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.PATH_CONTINUE;
                         break;
 
                     case PATH_CONTINUE:
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 AutoRoutine_PathJsonData.buildPathContinue(),
-                                () -> AutoRoutine_PathJsonData.buildPathContinue(), matchTime));
+                                () -> AutoRoutine_PathJsonData.buildPathContinue(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.PARKING;
                         break;
 

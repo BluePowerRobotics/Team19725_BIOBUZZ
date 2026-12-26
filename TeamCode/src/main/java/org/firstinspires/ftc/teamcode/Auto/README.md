@@ -157,7 +157,7 @@ Auto/
 | **停靠炮台回正** | 停靠一旦调度（`parkScheduled`），主循环**每帧**调用 `turret.updateStow()`：yaw 朝车头、两炮压到最低仰角、飞轮停转、扳机关闭。只发一帧无效——平转是位置闭环，随后 `turret.stop()` 会把功率归零 |
 | **停靠触发阈值** | 通用 `PARK_TIME_THRESHOLD_MS = 3000`；PushGroundBall / TakeGroundBall 停靠段较长，用 `PARK_TIME_THRESHOLD_LONG_MS = 4000` |
 | **自适应停靠** | `smartPark()`：距 JSON 末段设计起点 ≤ 6 in 走固定末段，否则改用 `GoToStopPose + outerLaneVia` 外车道绕 Hive，避免控制点把车带出场外 |
-| **盟友活动区守卫** | `AutoParams.useAllyZoneGuardInAutoRoutine = false`：**全部 AutoRoutine / AutoPath 程序默认不启用**（代码保留，改回 `true` 即恢复）；AutoFullFeatured / AutoConservative 仍由 `useAllyZones` 控制 |
+| **盟友活动区守卫** | 开关已**下放到各程序内部**：每个自动程序自己的 `ENABLE_ALLY_ZONE_GUARD` 字段（内联脱困守卫默认 `false`、`AllyZoneHoldAction` 暂停守卫默认 `true`），可部分程序开启、部分关闭；`AutoParams.useAllyZones` 仍是禁区区域表总开关 |
 | **定位** | 比赛程序：`RobotPosition` 单例（Pinpoint + Limelight + 自适应 EKF），`update()` 是唯一推进点，末尾统一 `DashboardFieldPublisher.publish()`；AutoTestBase 直接调 `drive.updatePoseEstimate()` 并每帧只发一个 TelemetryPacket |
 | **轨迹阶段限制** | 自动初始化 `MecanumDrive.useAutoProfile()`（60 / -60 / 60）；TeleOp 初始化 `useTeleOpProfile()`（80 / -80 / 80）。只影响 Road Runner 轨迹 |
 | **两轮循环** | 取球点 1 → 发射 → 取球点 2 → 发射 → 停靠；`round/cycleCount/cyclesDone` 计数 |

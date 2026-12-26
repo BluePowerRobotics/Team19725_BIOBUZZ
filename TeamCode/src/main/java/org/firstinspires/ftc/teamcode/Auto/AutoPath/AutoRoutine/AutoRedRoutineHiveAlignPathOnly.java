@@ -35,6 +35,12 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
 @Autonomous(name = "AutoRedRoutineHiveAlign PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedRoutineHiveAlignPathOnly extends LinearOpMode {
 
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = false;
+
     private enum RoutineState {
         START_SHOOT, TO_EAT, EATING, AIM, TO_SHOOT_2, PARKING, STOP
     }
@@ -97,7 +103,7 @@ public class AutoRedRoutineHiveAlignPathOnly extends LinearOpMode {
             }
 
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = !AutoParams.useAllyZoneGuardInAutoRoutine || parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !ENABLE_ALLY_ZONE_GUARD || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {

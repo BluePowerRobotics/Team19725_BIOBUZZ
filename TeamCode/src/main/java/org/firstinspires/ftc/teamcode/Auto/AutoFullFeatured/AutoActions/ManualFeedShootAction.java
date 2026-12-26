@@ -34,16 +34,15 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>大球全程只预载、扳机保持 false（与 {@link FixedShootAction} / {@link AutoAimAction} 一致）。
  * 每个阶段每帧都调用 {@link Sweeper#update()}。
  */
-@Disabled
 @Config
 public class ManualFeedShootAction implements Action {
 
     // ==================== 时序参数（Dashboard 可调） ====================
 
     /** 递球第 1 步：吸球 {@link Sweeper#setEat()} 持续时长 (s) */
-    public static double feedEatSec = 0.6;
+    public static double feedEatSec = 0.3;
     /** 递球第 2 步：吐球 {@link Sweeper#setOutput()} 持续时长 (s) */
-    public static double feedOutputSec = 0.3;
+    public static double feedOutputSec = 0.16;
     /** 递球第 3 步：扣扳机 + {@link Sweeper#setGiveBallWithIntake()} 保持时长 (s) */
     public static double holdSec = 3.0;
 

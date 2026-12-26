@@ -39,7 +39,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 如需精确 MirrorY 版本请在 Pedro Pathing 里单独绘制并再导一次。
  */
 @Config
-@Autonomous(name = "AutoRedShootAndPark-PushGroundBall", group = "AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-PushGroundBall-C", group = "AutoConservative")
 public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */

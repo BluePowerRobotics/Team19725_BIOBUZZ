@@ -64,15 +64,9 @@ public class AutoParams {
      */
     public static boolean useAllyZones = true;
 
-    /**
-     * <b>AutoRoutine 组（约定路线程序）是否启用盟友活动区守卫。</b>
-     *
-     * <p>按队伍要求，所有 {@code AutoRoutine} 类程序默认<b>不启用</b>该守卫：
-     * 守卫代码保留在各 OpMode 中，仅通过本开关关闭判定（恒返回 {@code null}）。
-     * 其他组（AutoConservative / AutoFullFeatured / AutoPath 下的非 AutoRoutine 包）
-     * 不受影响，仍由 {@link #useAllyZones} 控制。
-     */
-    public static boolean useAllyZoneGuardInAutoRoutine = false;
+    // 注意：盟友活动区「守卫」开关不再集中在本类，已下放到各自动程序内部
+    // （每个 OpMode 自己的 ENABLE_ALLY_ZONE_GUARD 字段），从而支持部分程序开启、
+    // 部分程序关闭。本类只保留上面的禁区区域表总开关 useAllyZones。
 
     /**
      * 禁区安全外扩量（英寸）：判定时把禁区向外扩张该距离，
@@ -114,11 +108,16 @@ public class AutoParams {
 
     /** 队友活动范围 1：红队起始区附近（0～6 s） */
     public static AllyZone ALLY_ZONE_1 = new AllyZone(
-            "AllyRange1-StartCorner", 0, 3000, placeholderZone());
+            "AllyRange1-StartCorner",26000, 28000,
+            new ConvexPolygon(
+                    new Vector2D(-24,-24),
+                    new Vector2D(-48,-24),
+                    new Vector2D(-24,-72),
+                    new Vector2D(-48,-72)));
 
     /** 队友活动范围 2：中路偏左（3～12 s） */
     public static AllyZone ALLY_ZONE_2 = new AllyZone(
-            "AllyRange2-MidLeft", 3000, 6000, placeholderZone());
+            "AllyRange2-MidLeft", 21000, 27000, placeholderZone());
 
     /** 队友活动范围 3：右侧起始区（0～9 s） */
     public static AllyZone ALLY_ZONE_3 = new AllyZone(

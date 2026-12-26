@@ -41,8 +41,14 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * </pre>
  */
 @Config
-@Autonomous(name = "AutoRedRoutine-PushGroundBall", group = "AutoRoutine")
+@Autonomous(name = "AutoRedRoutine-PushGroundBall-C", group = "AutoConservative")
 public class AutoRedRoutinePushGroundBall extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = true;
 
     private enum RoutineState {
         /** 起点原地瞄准发射 */
@@ -174,7 +180,7 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
                         sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 Routine_PushGroundBall_PathJsonData.buildPath3ToFirstShoot(),
-                                () -> Routine_PushGroundBall_PathJsonData.buildPath3ToFirstShoot(), matchTime));
+                                () -> Routine_PushGroundBall_PathJsonData.buildPath3ToFirstShoot(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.AIM_SHOOT_1;
                         break;
 
@@ -187,14 +193,14 @@ public class AutoRedRoutinePushGroundBall extends LinearOpMode {
                         sweeper.raiseShovelIfNotUp();  // 前往发射点途中抬铲（已抬起则不改变）
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 Routine_PushGroundBall_PathJsonData.buildPath3BackToSecondShoot(),
-                                () -> Routine_PushGroundBall_PathJsonData.buildPath3BackToSecondShoot(), matchTime));
+                                () -> Routine_PushGroundBall_PathJsonData.buildPath3BackToSecondShoot(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.PATH_CONTINUE;
                         break;
 
                     case PATH_CONTINUE:
                         actionRunner.add(new AllyZoneHoldAction(teamColor, drive,
                                 Routine_PushGroundBall_PathJsonData.buildPathContinue(),
-                                () -> Routine_PushGroundBall_PathJsonData.buildPathContinue(), matchTime));
+                                () -> Routine_PushGroundBall_PathJsonData.buildPathContinue(), matchTime, ENABLE_ALLY_ZONE_GUARD));
                         currentState = RoutineState.PARKING;
                         break;
 

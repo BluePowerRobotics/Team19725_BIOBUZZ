@@ -36,10 +36,10 @@ import java.util.function.Supplier;
  * （{@link AutoParams.AllyZone#distanceTo(double, double)} 已给出点到多边形边界的距离，
  * 区域内部为 0，因此「已在禁区里」也一定会触发暂停）。
  *
- * <p><b>开关</b>：{@link AutoParams#useAllyZones} 为 false 时本类退化为「直接透传 inner」。
- * {@link #respectAutoRoutineGuardSwitch} 为 true 时还会同时受
- * {@link AutoParams#useAllyZoneGuardInAutoRoutine} 约束（那是 AutoRoutine 组专用开关，
- * 按 {@link AutoParams} 的说明，AutoConservative 组默认不受其影响）。
+ * <p><b>开关</b>：守卫由<b>各程序自己的开关</b>决定 —— 构造时传入 {@code guardEnabled}
+ * （各 OpMode 把自己类里的 {@code ENABLE_ALLY_ZONE_GUARD} 传进来），再与禁区总开关
+ * {@link AutoParams#useAllyZones} 取与：两者同时为 true 才真正启用暂停守卫。
+ * 因此每个程序都能单独开启 / 关闭本程序的禁区守卫，互不影响。
  */
 public class AllyZoneHoldAction implements Action {
 
@@ -49,11 +49,8 @@ public class AllyZoneHoldAction implements Action {
      */
     public static double HoldClearanceIn = 5.0;
 
-    /**
-     * 是否同时受 {@link AutoParams#useAllyZoneGuardInAutoRoutine} 约束。
-     * 默认 false：AutoConservative 组只看 {@link AutoParams#useAllyZones}。
-     */
-    public static boolean respectAutoRoutineGuardSwitch = false;
+    /** 本实例是否启用暂停守卫（由各程序自己的 {@code ENABLE_ALLY_ZONE_GUARD} 传入）。 */
+    private final boolean guardEnabled;
 
     /** 未显式传入计时器时使用的全场时间源（默认恒 0 ms，即只按 0 ms 时刻的生效窗口判定）。 */
     private static final LongSupplier DEFAULT_MATCH_MS = () -> 0L;
@@ -78,7 +75,7 @@ public class AllyZoneHoldAction implements Action {
      */
     public AllyZoneHoldAction(TeamColor team, MecanumDrive drive, Action inner,
                               Supplier<Action> resumeBuilder) {
-        this(team, drive, inner, resumeBuilder, DEFAULT_MATCH_MS);
+        this(team, drive, inner, resumeBuilder, DEFAULT_MATCH_MS, true);
     }
 
     /**
@@ -88,22 +85,34 @@ public class AllyZoneHoldAction implements Action {
     public AllyZoneHoldAction(TeamColor team, MecanumDrive drive, Action inner,
                               Supplier<Action> resumeBuilder, ElapsedTime matchTime) {
         this(team, drive, inner, resumeBuilder,
-                matchTime == null ? DEFAULT_MATCH_MS : () -> (long) matchTime.milliseconds());
+                matchTime == null ? DEFAULT_MATCH_MS : () -> (long) matchTime.milliseconds(), true);
+    }
+
+    /**
+     * 带<b>本程序专属守卫开关</b>的版本：各 OpMode 传入自己的
+     * {@code ENABLE_ALLY_ZONE_GUARD}，即可在程序内单独开启 / 关闭禁区守卫。
+     */
+    public AllyZoneHoldAction(TeamColor team, MecanumDrive drive, Action inner,
+                              Supplier<Action> resumeBuilder, ElapsedTime matchTime,
+                              boolean guardEnabled) {
+        this(team, drive, inner, resumeBuilder,
+                matchTime == null ? DEFAULT_MATCH_MS : () -> (long) matchTime.milliseconds(), guardEnabled);
     }
 
     private AllyZoneHoldAction(TeamColor team, MecanumDrive drive, Action inner,
-                               Supplier<Action> resumeBuilder, LongSupplier matchMs) {
+                               Supplier<Action> resumeBuilder, LongSupplier matchMs, boolean guardEnabled) {
         this.teamColor = team;
         this.drive = drive;
         this.current = inner;
         this.resumeBuilder = resumeBuilder;
         this.matchMs = (matchMs == null) ? DEFAULT_MATCH_MS : matchMs;
+        this.guardEnabled = guardEnabled;
     }
 
     @Override
     public boolean run(@NonNull TelemetryPacket packet) {
         // 守卫关闭：等价于没有包裹，直接透传
-        if (!guardEnabled()) {
+        if (!isGuardActive()) {
             holding = false;
             return current.run(packet);
         }
@@ -149,9 +158,8 @@ public class AllyZoneHoldAction implements Action {
         return false;
     }
 
-    /** 守卫是否生效（禁区总开关 + 可选的 AutoRoutine 组专用开关）。 */
-    private static boolean guardEnabled() {
-        return AutoParams.useAllyZones
-                && (!respectAutoRoutineGuardSwitch || AutoParams.useAllyZoneGuardInAutoRoutine);
+    /** 守卫是否生效（本程序专属开关 + 禁区总开关）。 */
+    private boolean isGuardActive() {
+        return guardEnabled && AutoParams.useAllyZones;
     }
 }

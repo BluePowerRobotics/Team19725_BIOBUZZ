@@ -42,7 +42,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * </pre>
  */
 @Config
-@Autonomous(name = "AutoRedShootAndPark-TakeGroundBall", group = "AutoRoutine")
+@Autonomous(name = "AutoRedShootAndPark-TakeGroundBall-C", group = "AutoConservative")
 public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
