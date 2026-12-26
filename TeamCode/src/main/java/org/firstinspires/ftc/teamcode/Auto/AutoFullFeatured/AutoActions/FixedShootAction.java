@@ -82,30 +82,30 @@ public class FixedShootAction implements Action {
 
     // JSON 族各发射点独立参数；默认沿用上面的通用值，实机按点分别标定。
     public static int jsonRoutineStartBigSpeed = 0, jsonRoutineStartSmallSpeed = 1337;
-    public static double jsonRoutineStartPitchBig = 0.3, jsonRoutineStartPitchSmall = 0.24;
+    public static double jsonRoutineStartPitchBig = 0.25, jsonRoutineStartPitchSmall = 0.24;
     public static double jsonRoutineStartYawBig = 0.0, jsonRoutineStartYawSmall = -0.2;
 
     public static int jsonGroundStartBigSpeed = 0, jsonGroundStartSmallSpeed = 1340;
-    public static double jsonGroundStartPitchBig = 0.3, jsonGroundStartPitchSmall = 0.23;
+    public static double jsonGroundStartPitchBig = 0.25, jsonGroundStartPitchSmall = 0.23;
     public static double jsonGroundStartYawBig = 0.0, jsonGroundStartYawSmall = -0.4;
 
-    public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1337;
-    public static double jsonMirrorStartPitchBig = 0.3, jsonMirrorStartPitchSmall = 0.25;
-    public static double jsonMirrorStartYawBig = 0.0, jsonMirrorStartYawSmall = -0.2;
+    public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1345;
+    public static double jsonMirrorStartPitchBig = 0.25, jsonMirrorStartPitchSmall = 0.13;
+    public static double jsonMirrorStartYawBig = 0.0, jsonMirrorStartYawSmall = -0.26;
 
     // HIVE 备用路线终点：到达并原地转 180° 后发射。
     // 默认值先取与 MIRROR_Y_START 相同（未标定时不改变既有行为）；
     // 该点需实机单独标定——终点相对起点已掉头 180°，炮台相对车体的偏转角要重新测量。
-    public static int jsonHiveDownStartBigSpeed = 0, jsonHiveDownStartSmallSpeed = 1347;
-    public static double jsonHiveDownStartPitchBig = 0.3, jsonHiveDownStartPitchSmall = 0.24;
-    public static double jsonHiveDownStartYawBig = 0.0, jsonHiveDownStartYawSmall = -0.2;
+    public static int jsonHiveDownStartBigSpeed = 0, jsonHiveDownStartSmallSpeed = 1344;
+    public static double jsonHiveDownStartPitchBig = 0.25, jsonHiveDownStartPitchSmall = 0.18;
+    public static double jsonHiveDownStartYawBig = 0.0, jsonHiveDownStartYawSmall = -0.26;
 
     public static int jsonSecondShootBigSpeed = 0, jsonSecondShootSmallSpeed = 1347;
-    public static double jsonSecondShootPitchBig = 0.3, jsonSecondShootPitchSmall = 0.282;
+    public static double jsonSecondShootPitchBig = 0.25, jsonSecondShootPitchSmall = 0.282;
     public static double jsonSecondShootYawBig = 0.0, jsonSecondShootYawSmall = -0.15;
 
     public static int jsonFirstShootBigSpeed = 0, jsonFirstShootSmallSpeed = 1345;
-    public static double jsonFirstShootPitchBig = 0.3, jsonFirstShootPitchSmall = 0.266;
+    public static double jsonFirstShootPitchBig = 0.25, jsonFirstShootPitchSmall = 0.266;
     public static double jsonFirstShootYawBig = 0.0, jsonFirstShootYawSmall = 0.15;
 
     // ==================== 时序参数（Dashboard 可调） ====================
