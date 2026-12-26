@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -33,6 +34,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>保留原始 OpMode 的特殊 TO_SHOOT_AREA 逻辑：默认前往「最近发射区域」，
  * 第二次循环且启用 secondCycleFirstArea 时改去第一发射区域。
  */
+@Disabled
 @Config
 @Autonomous(name = "ConservativeAutoBlueChassisAimViaHive PathOnly", group = "AutoPath/AutoConservative")
 public class AutoBlueChassisAimViaHivePathOnly extends LinearOpMode {

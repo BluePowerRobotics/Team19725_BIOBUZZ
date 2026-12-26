@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -31,6 +32,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p><b>差异</b>：第一条路线中只有 <b>line[0] 推球段</b>沿切线向前
  * （{@code buildPathToSecondShootTangential()}）；line[1]、line[2] 及其余各段与正式版相同。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedRoutine-PushGroundBall PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedRoutinePushGroundBallPathOnly extends LinearOpMode {

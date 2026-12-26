@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -25,6 +26,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>PathOnly 模式：跳过所有发射动作，仅剩待机到最后 3s 然后前往停靠位姿。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedShootAndPark PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedShootAndParkPathOnly extends LinearOpMode {

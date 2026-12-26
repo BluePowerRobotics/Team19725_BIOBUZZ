@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -24,6 +25,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 /**
  * 蓝队极简自动 PathOnly —— MirrorY 起点，原地待机 + 最后 3s 停靠。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueShootAndParkMirrorY PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoBlueShootAndParkMirrorYPathOnly extends LinearOpMode {

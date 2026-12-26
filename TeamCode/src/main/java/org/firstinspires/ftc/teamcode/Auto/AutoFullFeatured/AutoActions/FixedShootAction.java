@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.Vector2d;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -39,6 +40,7 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p><b>所有常量实机需标定</b>：默认值取 TeleOp 手动发射的默认
  * （{@code targetPitchBig/Small = 0.5}、飞轮转速取该发射器预载上限 {@code Params.preSpeedMax}）。
  */
+@Disabled
 @Config
 public class FixedShootAction implements Action {
 

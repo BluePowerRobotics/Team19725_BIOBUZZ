@@ -124,6 +124,55 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
     }
 
     /**
+     * 反向：从 hiveDown 终点走回起点（红方）；用于「已在 HIVE 下方发射点」的情形。
+     *
+     * <p>起点取 {@link #hiveDownEndRed()}（位置 + 掉头后的航向 π），沿该航向直线回到
+     * {@link #startPose()} 的位置（航向保持 π），末尾 {@code turnTo(START_HEADING_RAD = 0)}
+     * 转回起点朝向，与正向路线完全对称。
+     */
+    public static Action buildPathReversedRed() {
+        return buildReversedRoute(hiveDownEndRed(), startPose(), END_HEADING_RAD, START_HEADING_RAD);
+    }
+
+    /** 反向：从 hiveDown 终点走回起点（蓝方，红方中心对称）。 */
+    public static Action buildPathReversedBlue() {
+        return buildReversedRoute(hiveDownEndBlue(), startPoseBlue(),
+                END_HEADING_RAD + Math.PI, START_HEADING_RAD + Math.PI);
+    }
+
+    /** 根据 TeamColor 一键派发反向路线。 */
+    public static Action buildPathReversed(TeamColor teamColor) {
+        return teamColor == TeamColor.RED ? buildPathReversedRed() : buildPathReversedBlue();
+    }
+
+    /**
+     * 反向路线构建：{@code designStart}（hiveDown 终点）→ {@code endPose} 的位置，
+     * 全程按 {@code travelHeading} 行驶，到达后原地转到 {@code endHeading}。
+     *
+     * <p>起点沿用 {@link #buildRoute} 的「固定起点吸附」语义：当前位姿与设计起点平面距离超过
+     * {@link PathEngine#START_SNAP_TOLERANCE_IN} 时改用实际位姿，便于中途续跑。
+     */
+    private static Action buildReversedRoute(Pose2d designStart, Pose2d endPose,
+                                             double travelHeading, double endHeading) {
+        Pose2d current = RobotPosition.getInstance().getPose2d();
+        Pose2d start = designStart;
+        if (Math.hypot(current.position.x - designStart.position.x,
+                current.position.y - designStart.position.y) > PathEngine.START_SNAP_TOLERANCE_IN) {
+            start = current;
+        }
+        double travel = Math.IEEEremainder(travelHeading, 2.0 * Math.PI);
+        TrajectoryActionBuilder builder = RobotPosition.getInstance().getDrive()
+                .actionBuilder(start, 0.0, HIVE_DOWN_MAX_VEL)
+                .strafeToLinearHeading(endPose.position, Rotation2d.exp(travel));
+        double targetHeading = Math.IEEEremainder(endHeading, 2.0 * Math.PI);
+        double delta = Math.IEEEremainder(targetHeading - travel, 2.0 * Math.PI);
+        if (Math.abs(delta) > 1e-3) {
+            builder = builder.turnTo(targetHeading);
+        }
+        return builder.build();
+    }
+
+    /**
      * 第一段（仅直线，不含原地掉头）：红方。
      *
      * <p>用于「开局先下到 HIVE 下方、段末待机、最后 3 s 再走停靠路径」的程序，

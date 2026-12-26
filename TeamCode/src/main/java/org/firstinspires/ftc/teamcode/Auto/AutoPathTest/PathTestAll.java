@@ -4,6 +4,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 
@@ -13,6 +14,7 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  *
  * <p>五条路径各自闭环回到起点，串联无位姿跳变。总里程约 409 in。
  */
+@Disabled
 @Config
 @Autonomous(name = "PathTest: All", group = "PathTest")
 public class PathTestAll extends PathTestBase {

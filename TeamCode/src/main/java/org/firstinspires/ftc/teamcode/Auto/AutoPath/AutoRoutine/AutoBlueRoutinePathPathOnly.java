@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -29,6 +30,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * （= {@code AutoRedRoutine} 的中心对称）完全一致，所有发射动作跳过。
  * 每段路径终点停顿（WAIT_AT_SEGMENT_END=true）便于观察。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueRoutine-Path PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoBlueRoutinePathPathOnly extends LinearOpMode {

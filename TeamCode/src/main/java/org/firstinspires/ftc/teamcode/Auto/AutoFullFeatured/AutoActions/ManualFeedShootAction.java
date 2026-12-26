@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.Vector2d;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -33,6 +34,7 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>大球全程只预载、扳机保持 false（与 {@link FixedShootAction} / {@link AutoAimAction} 一致）。
  * 每个阶段每帧都调用 {@link Sweeper#update()}。
  */
+@Disabled
 @Config
 public class ManualFeedShootAction implements Action {
 

@@ -13,6 +13,7 @@ import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.PoseVelocity2dDual;
 import com.acmerobotics.roadrunner.Time;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -79,6 +80,7 @@ import java.util.Locale;
 public class AutomaticChassisCalibration extends LinearOpMode {
 
     /** 标定参数（FTC Dashboard 可调、可保存）。 */
+    @Disabled
     @Config
     public static class Cal {
         /** 底盘参数存储文件中的单位换算：每 tick 英寸数（只读，用于约束折算） */

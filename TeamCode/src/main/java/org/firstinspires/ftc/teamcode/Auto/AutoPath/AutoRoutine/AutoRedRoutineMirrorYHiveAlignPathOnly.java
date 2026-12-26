@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -31,6 +32,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *
  * <p>保留 Hive 侧对齐逻辑（GoToNearestShootAreaViaHiveAction），sweeper 传 null。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedRoutineMirrorYHiveAlign PathOnly", group = "AutoPath/AutoRoutine")
 public class AutoRedRoutineMirrorYHiveAlignPathOnly extends LinearOpMode {

@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -30,6 +31,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 原始 {@code AutoCycleAction} 内部组合了吃球与瞄准发射，PathOnly 版本将其拆解为
  * 两个独立的移动 Action：先绕开 Hive 去取球点，再经 Hive 正下方去发射区域。
  */
+@Disabled
 @Config
 @Autonomous(name = "ConservativeAutoBlueCycle PathOnly", group = "AutoPath/AutoConservative")
 public class AutoBlueCyclePathOnly extends LinearOpMode {
