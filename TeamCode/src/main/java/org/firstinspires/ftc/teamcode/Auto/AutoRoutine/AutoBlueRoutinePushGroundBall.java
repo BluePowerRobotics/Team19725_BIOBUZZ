@@ -37,7 +37,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>路线同红方，路径数据由 {@link Routine_PushGroundBall_PathJsonData}
  * 的 {@code *Blue} 系列方法提供（RR 坐标原点中心对称）。
  */
-@Disabled
+
 @Config
 @Autonomous(name = "AutoBlueRoutine-PushGroundBall", group = "AutoRoutine")
 public class AutoBlueRoutinePushGroundBall extends LinearOpMode {

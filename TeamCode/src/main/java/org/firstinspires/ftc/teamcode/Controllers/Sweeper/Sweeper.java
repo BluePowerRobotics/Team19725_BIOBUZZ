@@ -179,7 +179,7 @@ public class Sweeper {
     public static int ForRTransfer = 0;
 
     /** 铲子抬起时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
-    public static double ShovelUpPosL = 0.25;
+    public static double ShovelUpPosL = 0.2;
     /** 铲子放下时的左铲子舵机位置 [0,1]（todo: 实机标定）；右铲子由约束推导 */
     public static double ShovelDownPosL = 0.73;
 
