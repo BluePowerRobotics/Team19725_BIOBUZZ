@@ -166,8 +166,8 @@ public class Chassis {
         this.telemetry = telemetry;
         this.brakeServoL = hardwareMap.get(Servo.class, BRAKE_SERVO_L_NAME);
         this.brakeServoR = hardwareMap.get(Servo.class, BRAKE_SERVO_R_NAME);
-        // 上电默认抬起刹车，等待上层显式 stop(true) 放下
-        applyBrake(false);
+        // init 阶段不向刹车舵机下发位置，避免初始化时部件动作；
+        // 首次 update()/stop 时按上层请求下发刹车状态（默认抬起）
         // 只有正式 TeleOp 需要功率限制：自动轨迹与标定 OpMode 走同一个构造器时 isTeleOp=false，
         // 不创建电压闸门，天然不受限；纯调参（ChassisCompTuner）显式传 enablePowerLimit=false，
         // 同样跳过电压闸门，避免调参结果被限速污染

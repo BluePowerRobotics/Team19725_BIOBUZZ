@@ -280,8 +280,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
         turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
-        turretBig.stop();
-        turretSmall.stop();
+        // init 阶段不下发任何舵机/电机指令：炮台状态由构造器复位，首次 update 才开始驱动
 
         telemetry.setMsTransmissionInterval(20);
 
