@@ -105,7 +105,7 @@ public class FixedShootAction implements Action {
     public static double jsonSecondShootYawBig = 0.0, jsonSecondShootYawSmall = -0.15;
 
     public static int jsonFirstShootBigSpeed = 0, jsonFirstShootSmallSpeed = 1345;
-    public static double jsonFirstShootPitchBig = 0.25, jsonFirstShootPitchSmall = 0.266;
+    public static double jsonFirstShootPitchBig = 0.25, jsonFirstShootPitchSmall = 0.22;
     public static double jsonFirstShootYawBig = 0.0, jsonFirstShootYawSmall = 0.15;
 
     // ==================== 时序参数（Dashboard 可调） ====================

@@ -45,7 +45,6 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *   line[2] 停靠段 waitAfterMs=0
  * </pre>
  */
-@Disabled
 @Config
 @Autonomous(name = "AutoRedShootAndPark-TakeGroundBall", group = "AutoRoutine")
 public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {

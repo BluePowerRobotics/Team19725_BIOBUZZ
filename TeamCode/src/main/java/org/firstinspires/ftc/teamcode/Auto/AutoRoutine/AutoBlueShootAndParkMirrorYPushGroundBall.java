@@ -31,14 +31,13 @@ import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队 "推地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 4s 按
- * pathShootAndPark-PushGroundBall.pp.json 红方路径的中心对称版停靠</b>。
+ * 蓝队 "推地球" 自动（JSON 起点）—— <b>开局原地发射 → 等 1 s → 第 1+2 段合并连续推球
+ * → 第 2 段终点立即走第 3 段停靠</b>。
  *
  * <p>起点：{@link PushGroundBallPathJsonData#START_POSE_BLUE}（RR (-63.18, 13, 0°)）；
  * 路径来源：{@link PushGroundBallPathJsonData#buildPathBlue()}
  * （红方 Pedro 路径做原点中心对称 → Road Runner 场坐标）。
  */
-@Disabled
 @Config
 @Autonomous(name = "AutoBlueShootAndPark-PushGroundBall", group = "AutoRoutine")
 public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
@@ -50,9 +49,11 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
     public static boolean ENABLE_ALLY_ZONE_GUARD = false;
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
-    public static long SHOOT_DELAY_MS = 5000;
+    public static long SHOOT_DELAY_MS = 0;
     /** 开局连续发射的发数（Dashboard 可调） */
     public static int START_SHOTS = 4;
+    /** 发射结束后原地等待多少秒再出发走推球路线（Dashboard 可调） */
+    public static double POST_SHOOT_DELAY_SEC = 1.3;
 
     private ActionRunner actionRunner;
     private MecanumDrive drive;
@@ -68,8 +69,10 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
     /** 蓝队 MirrorY 专用停靠位姿（备用参考，实际走 JSON 路径） */
     private final Pose2d stopPose = HypParams.StopPoseBlueMirrorY;
 
-    /** 状态：IDLE 待机、SHOOTING 发射中、PARKING 停靠、STOP 结束 */
-    private enum State { IDLE, SHOOTING, PARKING, STOP }
+    /**
+     * 状态：IDLE 待机、SHOOTING 发射中、PUSH 第 1+2 段推球、PARKING 第 3 段停靠、STOP 结束
+     */
+    private enum State { IDLE, SHOOTING, PUSH, PARKING, STOP }
     private State state = State.IDLE;
     private int shotsFired = 0;
     private boolean parkScheduled = false;
@@ -91,7 +94,7 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
         telemetry.addData("Team", teamColor);
         telemetry.addData("Start Pose (JSON)", startPose);
         telemetry.addData("Shoot Delay (ms)", SHOOT_DELAY_MS);
-        telemetry.addData("Route", "idle -> shoot -> idle -> park (PushGroundBall JSON)");
+        telemetry.addData("Route", "shoot -> wait -> push(seg1+2) -> park(seg3)");
         telemetry.update();
 
         AutoStartOptions.reset();
@@ -112,25 +115,6 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
 
             long matchMs = (long) matchTime.milliseconds();
             long remainingMs = HypParams.AUTONOMOUS_DURATION_MS - matchMs;
-
-            // 剩 3s → 按 pathShootAndPark-PushGroundBall.pp.json 的蓝方中心对称路径停靠
-            if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_LONG_MS) {
-                turretBig.stop();
-                turretSmall.stop();
-                sweeper.setStop();
-                sweeper.update();
-                actionRunner.clear();
-                PushGroundBallPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序 line[0] 终点不停顿
-                // 推球段：不放铲、不开吸球；段末直接进入停靠段，该段开跑 1 s 后再抬铲
-                actionRunner.add(new SequentialAction(
-                        new DeferredAction(() -> PushGroundBallPathJsonData.buildPushSegOnly(teamColor)),
-                        new ParallelAction(
-                                new DeferredAction(() -> PushGroundBallPathJsonData.buildAfterPush(teamColor)),
-                                new SequentialAction(new SleepAction(1.0),
-                                        new InstantAction(() -> sweeper.raiseShovelIfNotUp())))));
-                parkScheduled = true;
-                state = State.PARKING;
-            }
 
             // ===== 盟友活动区守卫：闯入即中断当前动作并脱困 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
@@ -155,15 +139,35 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
             if (!actionRunner.isBusy() && !zoneEscapeActive) {
                 switch (state) {
                     case IDLE:
-                        if (doShoot && shotsFired < START_SHOTS && matchMs >= SHOOT_DELAY_MS) {
-                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.GROUND_START));
-                            shotsFired = START_SHOTS;
+                        // SHOOT_DELAY_MS 到点：按需发射，随后进入「等 1 s → 走第 1+2 段」流程
+                        if (matchMs >= SHOOT_DELAY_MS) {
+                            if (doShoot && shotsFired < START_SHOTS) {
+                                actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.GROUND_START));
+                                shotsFired = START_SHOTS;
+                            }
                             state = State.SHOOTING;
                         }
                         break;
 
                     case SHOOTING:
-                        state = State.IDLE;
+                        // 发射结束 → 原地等 POST_SHOOT_DELAY_SEC 秒，随即跑第 1+2 段（合并成一条轨迹，
+                        // 段间不停顿）；推球段不放铲、不开吸球，开跑 1 s 后抬铲（抬铲与行驶并行，不打断路径）
+                        actionRunner.add(new ParallelAction(
+                                new SequentialAction(
+                                        new SleepAction(POST_SHOOT_DELAY_SEC),
+                                        new DeferredAction(() -> PushGroundBallPathJsonData.buildPushTwoSegs(teamColor))),
+                                new SequentialAction(
+                                        new SleepAction(POST_SHOOT_DELAY_SEC + 1.0),
+                                        new InstantAction(() -> sweeper.raiseShovelIfNotUp()))));
+                        state = State.PUSH;
+                        break;
+
+                    case PUSH:
+                        // 第 2 段终点到达后立即走第 3 段（停靠路线），中间不停顿
+                        actionRunner.add(new DeferredAction(
+                                () -> PushGroundBallPathJsonData.buildParkSeg(teamColor)));
+                        parkScheduled = true;
+                        state = State.PARKING;
                         break;
 
                     case PARKING:
@@ -180,7 +184,8 @@ public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {
 
             actionRunner.update();
 
-            if (parkScheduled) {
+            // 出发行驶后（推球段 + 停靠段）每帧把炮台拉回手动起始姿态
+            if (state == State.PUSH || parkScheduled) {
                 turretBig.updateManualStartPose();
                 turretSmall.updateManualStartPose();
             }

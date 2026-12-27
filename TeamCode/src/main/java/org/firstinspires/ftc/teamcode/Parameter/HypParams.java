@@ -45,9 +45,13 @@ public class HypParams {
     public static Pose2d startPoseRedMirrorY = new Pose2d(-(72 - 8.81968504), -12, 0);
 
     /**
-     * 蓝队起始姿态的 y 轴镜像（x 取反、heading→π-heading）。
-     * <p>场地右侧起点：(72-L, 12, π) ≈ (63.18, 12, π)。
-     * 适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
+     * 蓝队 MirrorY 起始姿态 = {@link #startPoseRedMirrorY} 的原点<b>中心对称</b>：
+     * {@code (x,y) ↦ (-x,-y)}、{@code heading ↦ heading+π}，
+     * 即 {@code (-(-(72-L)), -(-12), 0+π) = (72-L, 12, π)} ≈ (63.18, 12, π)。
+     *
+     * <p><b>不是</b>「y 轴镜像（x 取反、y 不变、heading↦π-heading）」：那样会得到
+     * {@code (63.18, -12, π)}，与 {@link #startPoseRedMirrorY} 差 24 in，红蓝不成对。
+     * <p>场地右侧起点，适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
      */
     public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 8.81968504, 12, Math.PI);
 
