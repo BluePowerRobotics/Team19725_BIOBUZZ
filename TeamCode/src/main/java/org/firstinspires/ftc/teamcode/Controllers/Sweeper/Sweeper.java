@@ -209,9 +209,9 @@ public class Sweeper {
             m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
-        // 上电默认铲子抬起，等待操控/自动切换（右侧由约束推导）
+        // 上电默认铲子抬起，只设置内部目标、不向舵机下发位置，避免 init 阶段铲子动作；
+        // 首次 update() 开始后才下发舵机位置
         setShovelUp();
-        applyShovelPositions();
     }
 
     /** 下发左右铲子舵机位置（保持 {@code posL + posR = SHOVEL_POS_SUM}） */

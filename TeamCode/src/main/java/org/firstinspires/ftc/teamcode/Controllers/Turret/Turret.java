@@ -128,7 +128,8 @@ public class Turret {
                     SMALL_MOTOR, SMALL_PITCH_SERVO, SMALL_TRIGGER_SERVO, Shooter.SMALL_PARAMS);
         }
         this.yawController = new YawController(hardwareMap, telemetry, this.side);
-        stop();
+        // 初始化只复位内部状态，不向舵机/电机下发指令，避免 init 阶段炮台动作
+        resetState();
     }
 
     public Side getSide() {
@@ -610,6 +611,11 @@ public class Turret {
     public void stop() {
         yawController.stop();
         shooter.stop();
+        resetState();
+    }
+
+    /** 仅复位内部状态，不向任何硬件下发指令（供初始化与 {@link #stop()} 共用） */
+    private void resetState() {
         fireHoldTimeOverride = -1;
 
         aimSource = AimSource.NONE;
