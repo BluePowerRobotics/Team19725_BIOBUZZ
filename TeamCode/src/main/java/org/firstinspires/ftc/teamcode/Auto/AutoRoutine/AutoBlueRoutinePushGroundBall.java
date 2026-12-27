@@ -9,6 +9,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.SequentialAction;
 import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -36,6 +37,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>路线同红方，路径数据由 {@link Routine_PushGroundBall_PathJsonData}
  * 的 {@code *Blue} 系列方法提供（RR 坐标原点中心对称）。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueRoutine-PushGroundBall", group = "AutoRoutine")
 public class AutoBlueRoutinePushGroundBall extends LinearOpMode {

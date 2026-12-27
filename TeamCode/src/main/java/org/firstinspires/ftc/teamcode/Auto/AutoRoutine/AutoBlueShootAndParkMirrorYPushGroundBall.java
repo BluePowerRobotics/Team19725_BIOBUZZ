@@ -9,6 +9,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.SequentialAction;
 import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -37,6 +38,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * 路径来源：{@link PushGroundBallPathJsonData#buildPathBlue()}
  * （红方 Pedro 路径做原点中心对称 → Road Runner 场坐标）。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoBlueShootAndPark-PushGroundBall", group = "AutoRoutine")
 public class AutoBlueShootAndParkMirrorYPushGroundBall extends LinearOpMode {

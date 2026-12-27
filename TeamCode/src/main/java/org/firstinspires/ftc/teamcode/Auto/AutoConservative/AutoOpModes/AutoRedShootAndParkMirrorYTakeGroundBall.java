@@ -9,6 +9,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.SequentialAction;
 import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -41,6 +42,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *   line[2] 停靠段 waitAfterMs=0
  * </pre>
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedShootAndPark-TakeGroundBall-C", group = "AutoConservative")
 public class AutoRedShootAndParkMirrorYTakeGroundBall extends LinearOpMode {

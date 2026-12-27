@@ -9,6 +9,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.SequentialAction;
 import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -42,6 +43,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *                            → path3.pp.json 原路返回 → line[3]+[4] → line[5] 停靠
  * </pre>
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedRoutine-PushGroundBall", group = "AutoRoutine")
 public class AutoRedRoutinePushGroundBall extends LinearOpMode {

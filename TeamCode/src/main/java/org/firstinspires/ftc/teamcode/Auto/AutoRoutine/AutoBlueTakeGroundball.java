@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -48,6 +49,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * （{@code EatPointTracker}）、就近发射区选择、行驶途中三等分点改道等自动规划功能；
  * 取球点 / 发射区域 / 吸球起终点 / 停靠位姿全部为固定值。
  */
+@Disabled
 @Autonomous(name = "AutoBlueTakeGroundball", group = "AutoRoutine")
 public class AutoBlueTakeGroundball extends LinearOpMode {
 

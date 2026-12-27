@@ -7,6 +7,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -37,6 +38,7 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * 起始位姿为 {@link HypParams#startPoseBlueMirrorY}（原起点关于 y 轴镜像，x 取反）。
  * 适用于从场地右上区域 (x=+41.3, y=+55) 出发、带地面吸球阶段的自动。
  */
+@Disabled
 @Autonomous(name = "AutoBlueTakeGroundballMirrorY-C", group = "AutoConservative")
 public class AutoBlueTakeGroundballMirrorY extends LinearOpMode {
 

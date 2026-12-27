@@ -18,8 +18,8 @@ public class pathParkAfterHiveDown {
     /** The planned route as a single Road Runner action. */
     public static Action route(MecanumDrive drive) {
         return drive.actionBuilder(START_POSE)
-                .splineTo(new Vector2d(-47.95, -13.639607), Math.toRadians(90.0))
-                .splineToSplineHeading(new Pose2d(-61.91, 47.25, Math.toRadians(0.0)), Math.toRadians(110.0))
+                .splineTo(new Vector2d(-47.95, -30.05), Math.toRadians(90.0))
+                .splineToSplineHeading(new Pose2d(-61.91, 25.25, Math.toRadians(0.0)), Math.toRadians(110.0))
                 .build();
     }
 }

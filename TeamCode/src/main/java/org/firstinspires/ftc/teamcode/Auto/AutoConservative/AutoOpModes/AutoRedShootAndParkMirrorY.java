@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.FixedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.ManualFeedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.HiveDownPathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ParkAfterHiveDownPathJsonData;
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.ShootAndPark.MirrorY.ShootAndParkMirrorYPathJsonData;
@@ -37,6 +38,11 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * <p>与 {@link AutoRedShootAndPark} 行为完全一致，唯一区别是起始位姿为
  * {@link HypParams#startPoseRedMirrorY}（(41.3, -55, π)，原起点 x 取反）。
  *
+ * <p><b>发射机制</b>（与 {@link AutoRedShootAndParkMirrorYManualFeed} 完全一致）：使用
+ * {@link ManualFeedShootAction}，递球链路与 TeleOp 手动阶段一致（吸球 → 吐球 → 扣扳机 + 发射送球）；
+ * 一旦 HIVE 的 Apriltag 解算成功（{@code hiveEstimated}）就立刻投递发射动作预载飞轮，
+ * 达速后立刻扣扳机，不再按固定延时触发。
+ *
  * <p><b>HIVE 抬升侧分支</b>：START 后 7 s 内确认机器处于 HIVE 抬升侧
  * （MT1 解算成功且状态非 MIDDLE / UNKNOWN）→ 不移动，按原逻辑原地发射；
  * 超时未确认 → 先跑 {@link HiveDownPathJsonData}（直线下到 HIVE 下方 + 原地转 180°），
@@ -53,8 +59,8 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
      */
     public static boolean ENABLE_ALLY_ZONE_GUARD = false;
 
-    /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
-    public static long SHOOT_DELAY_MS = 5000;
+    /** 保留的 Dashboard 参数：本版触发条件改为「检测到 HIVE 标签即刻发射」，默认 0（不再参与判定）。 */
+    public static long SHOOT_DELAY_MS = 0;
     /** 开局连续发射的发数（Dashboard 可调） */
     public static int START_SHOTS = 4;
     /** 开局 HIVE 抬升侧检测超时 (ms)：超时仍未确认 → 走 HiveDown 备用路线（Dashboard 可调） */
@@ -64,11 +70,12 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
     /**
      * 是否启用 HiveDown + ParkAfterHiveDown 备用路线（Dashboard 可调）。
      *
-     * <p>true（默认）：7 s 未检测到 HIVE 抬升侧 → 走 pathHiveDown → 发射 → 等待
-     * {@link #HIVE_DOWN_WAIT_SEC} → 走 pathParkAfterHiveDown 停车。<br>
-     * false：7 s 未检测到也**不移动**，按 normal 逻辑原地发射，最后 3 s 仍走普通停车路径。
+     * <p>false（默认）：7 s 未检测到 HIVE 抬升侧也**不移动**，按 normal 逻辑原地发射，
+     * 最后 3 s 仍走普通停车路径。<br>
+     * true：7 s 未检测到 HIVE 抬升侧 → 走 pathHiveDown → 发射 → 等待
+     * {@link #HIVE_DOWN_WAIT_SEC} → 走 pathParkAfterHiveDown 停车。
      */
-    public static boolean ENABLE_HIVE_DOWN_ROUTE = true;
+    public static boolean ENABLE_HIVE_DOWN_ROUTE = false;
 
     private ActionRunner actionRunner;
     private MecanumDrive drive;
@@ -130,7 +137,7 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
         telemetry.addData("Team", teamColor);
         telemetry.addData("Start Pose (MirrorY)", startPose);
         telemetry.addData("Shoot Delay (ms)", SHOOT_DELAY_MS);
-        telemetry.addData("Route", "hive detect -> shoot -> idle -> park");
+        telemetry.addData("Route", "hive tag -> shoot(manual feed) -> idle -> park");
         telemetry.update();
 
         AutoStartOptions.reset();
@@ -243,8 +250,9 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
                         break;
 
                     case IDLE:
-                        if (doShoot && shotsFired < START_SHOTS && matchMs >= SHOOT_DELAY_MS) {
-                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.MIRROR_Y_START));
+                        // 检测到 HIVE 标签即刻投递（立刻预载飞轮，达速即扣扳机发射），不再等 SHOOT_DELAY_MS
+                        if (doShoot && shotsFired < START_SHOTS && hiveEstimated) {
+                            actionRunner.add(ManualFeedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.MIRROR_Y_START));
                             shotsFired = START_SHOTS;
                             state = State.SHOOTING;
                         }
@@ -253,7 +261,7 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
                     case HIVE_DOWN:
                         // 备用路线（含终点原地转 180°）已执行完 → 用该点的固定参数发射
                         if (doShoot) {
-                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.HIVE_DOWN_START));
+                            actionRunner.add(ManualFeedShootAction.opening(drive, turretBig, turretSmall, sweeper, FixedShootAction.JsonPoint.HIVE_DOWN_START));
                             shotsFired = START_SHOTS;   // 与开局发射共用发数上限，避免 IDLE 再补射
                             state = State.SHOOTING;
                         } else {

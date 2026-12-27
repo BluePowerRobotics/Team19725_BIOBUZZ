@@ -51,6 +51,9 @@
   footer table { max-width:1100px; }
   .st { font-size:10px; color:#cbd5e1; }
   .seg-h { font-size:10.5px; color:#9fb6e0; }
+  .simbar { display:flex; align-items:center; gap:7px; margin:5px 0 4px; }
+  .simbar input[type=range] { flex:1; min-width:150px; height:15px; accent-color:#4f7ddb; }
+  .simbar span { font-size:10.5px; color:#b9c9e6; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -99,6 +102,29 @@
         <button class="act mini" id="bDensAll">显示全部端点</button>
       </div>
     </div>
+    <div class="panel">
+      <h2>模拟运行 · 几何运动模型（30 in/s）</h2>
+      <div class="row">
+        <button class="act" id="bSimPlay">▶ 播放</button>
+        <button class="act" id="bSimPause">⏸ 暂停</button>
+        <button class="act" id="bSimReset">⟲ 复位</button>
+      </div>
+      <div class="row" id="simSpeed">
+        <button class="act mini" data-spd="0.25">0.25×</button>
+        <button class="act mini" data-spd="0.5">0.5×</button>
+        <button class="act mini on" data-spd="1">1×</button>
+        <button class="act mini" data-spd="2">2×</button>
+        <button class="act mini" data-spd="4">4×</button>
+      </div>
+      <div class="simbar">
+        <input type="range" id="simSeek" min="0" max="1000" step="1" value="0">
+        <span id="simTime">0.00 / 0.00 s</span>
+      </div>
+      <div class="note" id="simStatus">当前状态：—</div>
+      <p class="note">按侧栏（程序列表）顺序串行模拟当前勾选的全部程序，红/蓝视角与 <code>useGeneratedFrameAsIs</code> 沿用上方设置；
+        机器人按 17.6 × 17.1 in 矩形绘制，段内 30 in/s 匀速沿折线推进，段末停顿取 <code>wait</code> 与源码 <code>waitSrc</code> 的较大值，
+        段与段之间不额外停顿；勾选 / 视角 / 坐标系变化时自动复位。</p>
+    </div>
     <div class="panel"><h2>程序 · A 类（JSON 族 · 12 个）</h2><div id="listA"></div></div>
     <div class="panel"><h2>程序 · B 类（状态机族 · 15 个）</h2><div id="listB"></div></div>
     <div class="panel"><h2>状态图例</h2><div class="legend" id="legendState"></div>
@@ -120,7 +146,7 @@
         <code>MIRROR_Y_START</code> 相同，需实机单独标定。</p>
       <p class="note">hiveDown 备用分支参数（<code>AutoRedShootAndParkMirrorY</code> /
         <code>AutoBlueShootAndParkMirrorY</code>，均为 Dashboard 可调）：<br>
-        <code>ENABLE_HIVE_DOWN_ROUTE = true</code>（关闭 → 7 s 未检测到也不移动，按 normal 原地发射并以普通停车路径收尾）·
+        <code>ENABLE_HIVE_DOWN_ROUTE = false</code>（默认关闭 → 7 s 未检测到也不移动，按 normal 原地发射并以普通停车路径收尾；置 true 才走 hiveDown 分支）·
         <code>HIVE_TAG_TIMEOUT_MS = 7000</code> ·
         <code>HIVE_DOWN_WAIT_SEC = 3.0</code></p>
     </div>
@@ -240,7 +266,7 @@ const GPATHS = {
   },
   parkAfterHiveDown: {
     file:'ShootAndPark/MirrorY/pathParkAfterHiveDown.java + _waypoints.java',
-    points:[ [-9.05,-57.85,90], [-47.95,-13.639607,90], [-61.91,47.25,0] ],
+    points:[ [-9.05,-57.85,90], [-47.95,-30.05,90], [-61.91,25.25,0] ],
     segs:[
       {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,  rev:false, wait:0},
       {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:2, tan:110, rev:false, wait:0}
@@ -522,8 +548,8 @@ progA({
      note:'起点 = 上一段终点 (59.10, -10.30) h180°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndRed() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，tangent 110°→实车帧 200°）',
-     st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
-                 '不再走普通停车路径 pathParkMirrorY；末段终点 (-46.00, -63.16) h90°（切线 200° 不是航向）')]}
+     st:[S_park('停靠 (-24.00, -63.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
+                 '不再走普通停车路径 pathParkMirrorY；末段终点 (-24.00, -63.16) h90°（切线 200° 不是航向）')]}
   ]
 });
 progA({
@@ -568,8 +594,8 @@ progA({
      note:'起点 = 上一段终点 (-59.10, 10.30) h0°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndBlue() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，蓝方切线 20°）',
-     st:[S_park('停靠（parkAfterHiveDown）', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +
-                 '末段终点 (46.00, 63.16) h-90°（切线 20° 不是航向）')]}
+     st:[S_park('停靠 (24.00, 63.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +
+                 '末段终点 (24.00, 63.16) h-90°（切线 20° 不是航向）')]}
   ]
 });
 progA({
@@ -1327,6 +1353,7 @@ function draw(){
       }
     }
   }
+  drawSim();
 }
 function trim(s, n){ return s.length <= n ? s : s.slice(0, Math.max(3,n-1)) + '…'; }
 /* 粗略文字宽度（无 ctx.measureText 的无头环境下也能算）：CJK 按 cjkPx、其余按 latPx */
@@ -1480,7 +1507,280 @@ function validate(){
 function rebuild(){
   built = [];
   for (const p of PROGRAMS) if (selected.has(p.id)) built.push(Object.assign({prog:p}, buildProgram(p, viewTeam)));
+  SIM.reset();                       // 勾选 / 视角 / 坐标系变化 → 模拟自动复位
   draw(); segTable(); validate();
+}
+
+/* =====================================================================================
+   十一·五、模拟运行（独立 SIM 对象，不写入任何既有数据结构）
+     · 运动模型：段内沿折线等距推进，基础线速度 SIM_SPEED_IN_S（倍率由 SIM.speed 缩放）；
+       段末停顿 = max(seg.wait, seg.waitSrc)；段与段之间不额外停顿。
+     · 时间轴：勾选的程序按侧栏（PROGRAMS）顺序串行，进度条 = 全部程序的总进度。
+     · 端点气泡：到达 seg.from / seg.to 且该点有状态标注时弹出，标签文案沿用现有标注，
+       停顿期间保持，离开端点后 SIM_BUBBLE_FADE_S 内淡出。
+   ===================================================================================== */
+const SIM_SPEED_IN_S = 30;                  // 基础线速度 in/s
+const SIM_TRAIL_IN   = 40;                  // 尾迹长度 in
+const SIM_BUBBLE_FADE_S = 0.8;              // 离开端点后气泡淡出时长 s
+const SIM_RECT_L = 17.6, SIM_RECT_W = 17.1; // 机器人矩形 in（与场地图元同比例）
+const SIM_EPS = 1e-9;
+
+/* 段末停顿：wait = 程序实际下发值（WAIT_AT_SEGMENT_END=false 时 0），waitSrc = 源码 waitSeconds 原值 */
+function segPause(s){ return Math.max(+s.wait || 0, +s.waitSrc || 0); }
+function simArc(pts){
+  const arc = [0];
+  for (let i=1;i<pts.length;i++) arc.push(arc[i-1] + Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y));
+  return arc;
+}
+/* 气泡文案：现有标注短标签 + 关键参数（发射 JsonPoint 三参数 / 吃球秒数 / 其余仅短标签） */
+function simStateText(s){
+  if (s.k === 'shoot'){
+    const m = /JsonPoint\.([A-Z_]+)/.exec(s.detail || '');
+    const p = m ? SHOOT_JSON[m[1]] : null;
+    if (p) return `${s.short} ${m[1]} ${p.small}/${p.ps}/${p.ys}`;
+    const lg = SHOOT_JSON.LEGACY;
+    return `${s.short} 通用 ${lg.small}/${lg.ps}/${lg.ys}`;
+  }
+  if (s.k === 'eat'){
+    const m = /([\d.]+)\s*s\b/.exec(s.detail || '');
+    return m ? `${s.short} ${m[1]} s` : s.short;
+  }
+  return s.short;
+}
+function simBubbleText(states){
+  const seen = new Set(), out = [];
+  for (const s of (states || [])){
+    const t = simStateText(s);
+    if (seen.has(t)) continue;
+    seen.add(t); out.push(t);
+  }
+  return out.join(' / ');
+}
+/* 时间轴：每程序 = phases（move / pause 相）+ check（端点气泡事件） */
+function buildSimTimeline(){
+  const plans = []; let total = 0;
+  built.forEach((b, pi) => {
+    const segs = b.segs, phases = [], check = [];
+    let t = 0;
+    if (!segs.length) return;
+    check.push({t:0, segIndex:1, pos:{x:segs[0].from.x, y:segs[0].from.y}, h:segs[0].fromH,
+                text:simBubbleText(segs[0].sf), pause:0});
+    segs.forEach((s, i) => {
+      const dur = s.len / SIM_SPEED_IN_S;
+      if (dur > SIM_EPS){
+        phases.push({type:'move', segIndex:i+1, seg:s, arc:simArc(s.pts), t0:t, t1:t+dur, dur});
+        t += dur;
+      }
+      const pause = segPause(s);
+      const tArrive = t;                      /* 到达端点时刻（停顿开始） */
+      if (pause > SIM_EPS){
+        phases.push({type:'pause', segIndex:i+1, seg:s, t0:t, t1:t+pause, dur:pause});
+        t += pause;
+      }
+      const next = segs[i+1];
+      check.push({t:tArrive, segIndex:i+1, pos:{x:s.to.x, y:s.to.y}, h:normDeg(s.toH),
+                  text:simBubbleText((s.st || []).concat(next ? (next.sf || []) : [])), pause});
+    });
+    plans.push({prog:b.prog, progIndex:pi, b, segs, phases, check, dur:t, offset:total});
+    total += t;
+  });
+  return {plans, total};
+}
+/* 程序内位置（tl = 该程序的本地时间）：先按相查找 move / pause，再按弧长在折线上插值 */
+function simPosInPlan(plan, tl){
+  const segs = plan.segs;
+  if (!segs.length) return null;
+  if (tl <= 0 || !plan.phases.length)
+    return {pos:{x:segs[0].from.x, y:segs[0].from.y}, h:normDeg(segs[0].fromH), segIndex:1, pause:false, done:false};
+  if (tl >= plan.dur - SIM_EPS){
+    const z = segs[segs.length-1];
+    return {pos:{x:z.to.x, y:z.to.y}, h:normDeg(z.toH), segIndex:segs.length, pause:false, done:true};
+  }
+  const ph = plan.phases;
+  let lo = 0, hi = ph.length-1, k = 0;
+  while (lo <= hi){ const mid = (lo+hi) >> 1; if (ph[mid].t0 <= tl){ k = mid; lo = mid+1; } else hi = mid-1; }
+  const p = ph[k];
+  if (p.type === 'pause')
+    return {pos:{x:p.seg.to.x, y:p.seg.to.y}, h:normDeg(p.seg.toH), segIndex:p.segIndex, pause:true, done:false};
+  const f = Math.min(1, Math.max(0, (tl - p.t0) / p.dur));
+  const pts = p.seg.pts, arc = p.arc;
+  let pos;
+  if (pts.length < 2) pos = {x:pts[0].x, y:pts[0].y};
+  else {
+    const target = f * arc[arc.length-1];
+    let j = 0;
+    while (j < arc.length-2 && arc[j+1] < target) j++;
+    const span = (arc[j+1] - arc[j]) || 1;
+    const u = Math.min(1, Math.max(0, (target - arc[j]) / span));
+    pos = {x:pts[j].x + (pts[j+1].x - pts[j].x)*u, y:pts[j].y + (pts[j+1].y - pts[j].y)*u};
+  }
+  /* 航向：段起点航向 → 段终点航向线性插值 */
+  return {pos, h:normDeg(p.seg.fromH + normDeg(p.seg.toH - p.seg.fromH)*f), segIndex:p.segIndex, pause:false, done:false};
+}
+function simLocate(t){
+  const plans = SIM.plans;
+  if (!plans.length) return null;
+  const tt = Math.max(0, Math.min(SIM.total, t));
+  let pi = 0;
+  for (let i=0;i<plans.length;i++) if (plans[i].offset <= tt + SIM_EPS) pi = i;
+  const plan = plans[pi];
+  const local = Math.min(plan.dur, Math.max(0, tt - plan.offset));
+  const r = simPosInPlan(plan, local);
+  if (!r) return null;
+  return Object.assign({plan, progIndex:pi, prog:plan.prog, progCount:plans.length, local}, r);
+}
+function simBubble(plan, tl){
+  const ck = plan.check;
+  let c = null;
+  for (const q of ck) if (q.t <= tl + 1e-6) c = q;
+  if (!c || !c.text) return null;
+  const last = (c === ck[ck.length-1]);
+  const age = tl - c.t, hold = c.pause || 0;
+  if (!last && age > hold + SIM_BUBBLE_FADE_S) return null;
+  const alpha = last ? 1 : (age <= hold ? 1 : Math.max(0, 1 - (age - hold)/SIM_BUBBLE_FADE_S));
+  return {text:c.text, segIndex:c.segIndex, alpha, pos:{x:c.pos.x, y:c.pos.y}};
+}
+function simState(){
+  const loc = simLocate(SIM.t);
+  const base = {progIndex:-1, progNo:0, progCount:SIM.plans.length, progId:'', progName:'',
+                segIndex:0, segIndex0:-1, segCount:0,
+                t:SIM.t, total:SIM.total, pos:null, headingDeg:0,
+                bubble:null, paused:false, done:false, playing:!!SIM.playing, speed:SIM.speed};
+  if (!loc) return base;
+  const bub = simBubble(loc.plan, loc.local);
+  return Object.assign(base, {
+    progIndex:loc.progIndex, progNo:loc.progIndex+1, progId:loc.prog.id, progName:loc.prog.name,
+    segIndex:loc.segIndex, segIndex0:loc.segIndex-1, segCount:loc.plan.segs.length,
+    pos:{x:loc.pos.x, y:loc.pos.y}, headingDeg:loc.h,
+    paused:!!loc.pause, done:!!loc.done,
+    bubble: bub ? {text:bub.text, alpha:bub.alpha, pos:bub.pos, segIndex:bub.segIndex} : null
+  });
+}
+
+const SIM = {
+  playing:false, t:0, speed:1, plans:[], total:0,
+  reset(){
+    const r = buildSimTimeline();
+    this.plans = r.plans; this.total = r.total;
+    this.t = 0; this.playing = false;
+    simSyncUI();
+    return this;
+  },
+  play(){
+    if (!this.total) return this;
+    if (this.t >= this.total - 1e-6) this.t = 0;
+    this.playing = true; simSyncUI(); simLoop();
+    return this;
+  },
+  pause(){ this.playing = false; simSyncUI(); return this; },
+  /* 进度条拖动跳转：u ∈ [0,1] 为总进度 */
+  seek(u){
+    this.t = Math.max(0, Math.min(1, +u || 0)) * this.total;
+    simSyncUI(); draw();
+    return this.t;
+  },
+  /* 无头驱动与 rAF 共用：dtMs = 真实毫秒，按 speed 缩放后推进（与 playing 无关） */
+  tick(dtMs){
+    if (!this.plans.length) this.reset();
+    const dt = Math.max(0, +dtMs || 0) / 1000 * (this.speed || 1);
+    this.t = Math.min(this.total, this.t + dt);
+    if (this.total > 0 && this.t >= this.total - 1e-9){ this.t = this.total; this.playing = false; }
+    simSyncUI();
+    return simState();
+  },
+  state(){ return simState(); }
+};
+
+function simSyncUI(){
+  const st = simState();
+  const seek = $('simSeek'), tm = $('simTime'), ss = $('simStatus'),
+        bp = $('bSimPlay'), bs = $('bSimPause');
+  if (seek) seek.value = String(SIM.total > 0 ? Math.round(SIM.t / SIM.total * 1000) : 0);
+  if (tm) tm.textContent = `${SIM.t.toFixed(2)} / ${SIM.total.toFixed(2)} s`;
+  if (bp && bp.classList) bp.classList.toggle('on', !!SIM.playing);
+  if (bs && bs.classList) bs.classList.toggle('on', !SIM.playing && SIM.t > 0 && SIM.t < SIM.total);
+  if (ss){
+    if (!st.progName) ss.textContent = '当前状态：未选择程序';
+    else {
+      const txt = (st.bubble && st.bubble.alpha > 0.02) ? st.bubble.text
+                : (st.done ? '程序结束' : (st.paused ? '段末停顿' : '行驶中'));
+      ss.textContent = `当前状态：${st.progName} · 段 ${st.segIndex}/${st.segCount} · ${txt}`;
+    }
+  }
+}
+
+/* 播放循环：requestAnimationFrame + 真实时间推进（无 rAF 的环境自动不启动） */
+let simRAF = 0, simPrev = 0;
+function simLoop(){
+  if (typeof requestAnimationFrame !== 'function') return;
+  const step = ts => {
+    if (!SIM.playing){ simRAF = 0; simPrev = 0; return; }
+    const now = (typeof ts === 'number' && isFinite(ts)) ? ts : Date.now();
+    const dt = simPrev ? Math.max(0, Math.min(120, now - simPrev)) : 16;
+    simPrev = now;
+    SIM.tick(dt);
+    draw();
+    if (SIM.playing) simRAF = requestAnimationFrame(step);
+    else { simRAF = 0; simPrev = 0; }
+  };
+  if (!simRAF) simRAF = requestAnimationFrame(step);
+}
+
+/* 机器人标记 + 尾迹 + 端点气泡（画在既有图层之上，不改动任何既有绘制） */
+function drawSim(){
+  if (!SIM.plans.length) return;
+  const st = simState();
+  if (!st || !st.pos) return;
+  const col = (st.prog && st.prog.color) || '#e2e8f0';
+  /* 尾迹：最近 SIM_TRAIL_IN 英寸（程序时间 1 in = 1/30 s） */
+  const span = SIM_TRAIL_IN / SIM_SPEED_IN_S, N = 24;
+  const t0 = Math.max(0, SIM.t - span);
+  ctx.save();
+  ctx.strokeStyle = col; ctx.globalAlpha = .9; ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  let started = false, prev = null;
+  for (let i=0;i<=N;i++){
+    const loc = simLocate(t0 + (SIM.t - t0)*(i/N));
+    if (!loc) continue;
+    const X = sx(loc.pos.x), Y = sy(loc.pos.y);
+    if (!started){ ctx.moveTo(X, Y); started = true; }
+    else if (prev && Math.hypot(loc.pos.x - prev.x, loc.pos.y - prev.y) > 6){   /* 跨程序断线 */
+      ctx.stroke(); ctx.beginPath(); ctx.moveTo(X, Y);
+    } else ctx.lineTo(X, Y);
+    prev = loc.pos;
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  const X = sx(st.pos.x), Y = sy(st.pos.y);
+  const hl = SIM_RECT_L/2*S, hw = SIM_RECT_W/2*S;
+  ctx.save();
+  ctx.translate(X, Y); ctx.rotate(-D2R(st.headingDeg));
+  ctx.globalAlpha = .94; ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 2;
+  roundRect(-hl, -hw, hl*2, hw*2, 3); ctx.fill(); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(hl + 5, 0); ctx.lineTo(hl - 4, -5); ctx.lineTo(hl - 4, 5);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-hl + 2, 0); ctx.lineTo(hl - 2, 0); ctx.stroke();
+  ctx.restore();
+
+  if (st.bubble && st.bubble.alpha > 0.02){
+    const text = st.bubble.text;
+    const w = Math.min(258, textW(text, 9.5, 5.4) + 16), h = 17;
+    let bx = Math.max(4, Math.min(W - 4 - w, X - w/2));
+    let by = Math.max(4, Y - hw - h - 12);
+    ctx.save();
+    ctx.globalAlpha = st.bubble.alpha;
+    ctx.fillStyle = '#0b1220f2';
+    roundRect(bx, by, w, h, 4); ctx.fill();
+    ctx.strokeStyle = '#93c5fddd'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X, Y - hw - 1); ctx.lineTo(bx + w/2, by + h); ctx.stroke();
+    ctx.fillStyle = '#e6edf7'; ctx.font = '9.5px "Microsoft YaHei",sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(trim(text, Math.floor((w - 14)/6.2)), bx + 7, by + 11.7);
+    ctx.restore();
+  }
 }
 
 /* =====================================================================================
@@ -1550,6 +1850,24 @@ bind('bDensStatus', () => { density = 'status'; $('bDensStatus').classList.add('
 bind('bDensAll',    () => { density = 'all';    $('bDensAll').classList.add('on'); $('bDensStatus').classList.remove('on'); rebuild(); });
 ['cGrid','cShape','cEnd','cHead','cAnn','cWait'].forEach(id => { const el = $(id); if (el) el.onchange = draw; });
 
+/* 模拟控制 */
+bind('bSimPlay',  () => { SIM.play();  draw(); });
+bind('bSimPause', () => { SIM.pause(); });
+bind('bSimReset', () => { SIM.reset(); draw(); });
+const simSpeedBox = $('simSpeed');
+if (simSpeedBox && typeof simSpeedBox.querySelectorAll === 'function'){
+  const spdBtns = Array.prototype.slice.call(simSpeedBox.querySelectorAll('button'));
+  spdBtns.forEach(btn => {
+    btn.onclick = () => {
+      SIM.speed = parseFloat(btn.dataset.spd) || 1;
+      spdBtns.forEach(b => b.classList.toggle('on', b === btn));
+      simSyncUI();
+    };
+  });
+}
+const simSeekEl = $('simSeek');
+if (simSeekEl) simSeekEl.oninput = () => SIM.seek((+simSeekEl.value || 0) / 1000);
+
 /* 悬停读数 */
 const tip = $('tip');
 function onMove(e){
@@ -1601,7 +1919,32 @@ const API = {
   get frame(){ return frameAsIs; },
   get view(){ return viewTeam; },
   get labelBoxes(){ return labelHits.map(l => ({x:l.x, y:l.y, w:l.w, h:l.h, text:l.ann.text, prog:l.prog.name})); },
-  get canvasSize(){ return {W:W, H:H}; }
+  get canvasSize(){ return {W:W, H:H}; },
+  /* 模拟运行（几何模型）：无头驱动用 reset() / tick(dtMs) / state() */
+  SIM_SPEED_IN_S, segPause,
+  sim: {
+    reset: () => { SIM.reset(); return simState(); },
+    play:  () => { SIM.play();  return simState(); },
+    pause: () => { SIM.pause(); return simState(); },
+    /* 无头环境不重绘：只改时间 */
+    seek:  (u) => { SIM.t = Math.max(0, Math.min(1, +u || 0)) * SIM.total; simSyncUI(); return simState(); },
+    tick:  (dtMs) => SIM.tick(dtMs),
+    state: () => simState(),
+    get total(){ return SIM.total; },
+    get t(){ return SIM.t; },
+    get speed(){ return SIM.speed; },
+    set speed(v){ SIM.speed = +v || 1; },
+    /* 时间轴明细：每程序每段 len / pause / dur，用于核对总时长 */
+    get plans(){
+      return SIM.plans.map(p => ({
+        prog: p.prog.id, offset: p.offset, dur: p.dur,
+        segs: p.segs.map((s, i) => {
+          const pause = segPause(s);
+          return {i:i+1, len:s.len, pause, dur:s.len/SIM_SPEED_IN_S + pause};
+        })
+      }));
+    }
+  }
 };
 if (typeof globalThis !== 'undefined') globalThis.__VIEWER__ = API;
 if (typeof window !== 'undefined') window.__VIEWER__ = API;

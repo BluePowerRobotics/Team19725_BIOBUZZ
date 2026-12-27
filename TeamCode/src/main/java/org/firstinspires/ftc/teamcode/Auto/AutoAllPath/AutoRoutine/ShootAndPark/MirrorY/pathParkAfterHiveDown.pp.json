@@ -1,11 +1,11 @@
 {
   "version": "3.0.0",
-  "timestamp": "2026-12-26T03:21:05.721Z",
+  "timestamp": "2026-12-26T23:50:15.891Z",
   "startPoint": {
     "x": 60,
     "y": 12.9,
-    "headingDeg": 90,
-    "locked": false
+    "locked": false,
+    "headingDeg": 90
   },
   "lines": [
     {
@@ -22,28 +22,28 @@
       "headingMode": "tangent",
       "endPoint": {
         "x": 22.8,
-        "y": 57.110393319288484,
+        "y": 40.7,
         "headingDeg": 90
       },
       "endTangentDeg": 90
     },
     {
-      "kind": "atomic",
       "id": "line-my3uothw-q94d6e",
-      "route": "splineTo",
-      "headingMode": "spline",
-      "endPoint": {
-        "x": 8.84,
-        "y": 118,
-        "headingDeg": 0,
-        "locked": false
-      },
       "color": "#f28e2b",
+      "name": "",
       "locked": false,
       "waitBeforeMs": 0,
       "waitAfterMs": 0,
       "waitBeforeName": "",
       "waitAfterName": "",
+      "kind": "atomic",
+      "route": "splineTo",
+      "headingMode": "spline",
+      "endPoint": {
+        "x": 8.84,
+        "y": 96,
+        "headingDeg": 0
+      },
       "endTangentDeg": 110
     }
   ],

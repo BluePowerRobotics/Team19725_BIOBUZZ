@@ -9,6 +9,7 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.SequentialAction;
 import com.acmerobotics.roadrunner.SleepAction;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -38,6 +39,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  * MirrorY 起点下路径几何会与正常起点版本不同（从当前位姿构建 Action），
  * 如需精确 MirrorY 版本请在 Pedro Pathing 里单独绘制并再导一次。
  */
+@Disabled
 @Config
 @Autonomous(name = "AutoRedShootAndPark-PushGroundBall-C", group = "AutoConservative")
 public class AutoRedShootAndParkMirrorYPushGroundBall extends LinearOpMode {

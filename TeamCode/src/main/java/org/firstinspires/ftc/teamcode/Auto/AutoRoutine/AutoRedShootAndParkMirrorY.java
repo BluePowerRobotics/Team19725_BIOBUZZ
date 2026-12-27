@@ -64,11 +64,12 @@ public class AutoRedShootAndParkMirrorY extends LinearOpMode {
     /**
      * 是否启用 HiveDown + ParkAfterHiveDown 备用路线（Dashboard 可调）。
      *
-     * <p>true（默认）：7 s 未检测到 HIVE 抬升侧 → 走 pathHiveDown → 发射 → 等待
-     * {@link #HIVE_DOWN_WAIT_SEC} → 走 pathParkAfterHiveDown 停车。<br>
-     * false：7 s 未检测到也**不移动**，按 normal 逻辑原地发射，最后 3 s 仍走普通停车路径。
+     * <p>false（默认）：7 s 未检测到 HIVE 抬升侧也**不移动**，按 normal 逻辑原地发射，
+     * 最后 3 s 仍走普通停车路径。<br>
+     * true：7 s 未检测到 HIVE 抬升侧 → 走 pathHiveDown → 发射 → 等待
+     * {@link #HIVE_DOWN_WAIT_SEC} → 走 pathParkAfterHiveDown 停车。
      */
-    public static boolean ENABLE_HIVE_DOWN_ROUTE = true;
+    public static boolean ENABLE_HIVE_DOWN_ROUTE = false;
 
     private ActionRunner actionRunner;
     private MecanumDrive drive;

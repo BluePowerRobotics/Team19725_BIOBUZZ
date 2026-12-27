@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -31,6 +32,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *
  * <p>waitForStart 前按 <b>gamepad1.X</b> 关闭自动发射。
  */
+@Disabled
 @Autonomous(name = "AutoBlueShootAndPark", group = "AutoRoutine")
 public class AutoBlueShootAndPark extends LinearOpMode {
 

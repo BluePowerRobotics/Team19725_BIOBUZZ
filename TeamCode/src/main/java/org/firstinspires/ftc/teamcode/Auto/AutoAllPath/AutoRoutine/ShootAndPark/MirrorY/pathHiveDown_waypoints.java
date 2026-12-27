@@ -7,7 +7,8 @@ public class pathHiveDown_waypoints {
     // Start pose, then each segment's effective end pose.
     // Field coordinates: centered 144 in field (inches), headings in radians.
     Pose2d[] points = new Pose2d[] {
-            new Pose2d(-8.75, 61.430315, Math.toRadians(90.0)),
-            new Pose2d(-9.05, -57.85, Math.toRadians(90.0)),
+            new Pose2d(-10.75, -57.85, Math.toRadians(90.0)),
+            new Pose2d(-47.95, -30.05, Math.toRadians(90.0)),
+            new Pose2d(-61.91, 25.25, Math.toRadians(0.0)),
     };
 }
