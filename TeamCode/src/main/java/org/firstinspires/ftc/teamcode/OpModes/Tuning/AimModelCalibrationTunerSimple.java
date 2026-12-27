@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -74,6 +76,7 @@ import java.util.Locale;
  * 本 OpMode 运行期间四项补偿（trim、低频漂移、平移航向保持、松杆回正）全部开启，结束时恢复进入前的开关状态。
  */
 @Config
+@Disabled
 @TeleOp(name = "AimModelCalibrationSimple", group = "Tuning")
 public class AimModelCalibrationTunerSimple extends LinearOpMode {
 

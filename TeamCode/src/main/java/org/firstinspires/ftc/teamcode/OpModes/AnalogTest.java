@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -25,6 +27,7 @@ import org.firstinspires.ftc.teamcode.utility.filter.EMA;
  *         未配置的端口会在遥测中显示 MISSING，不影响其余端口读取。
  */
 @Config
+@Disabled
 @TeleOp(name = "AnalogTest", group = "Tests")
 public class AnalogTest extends LinearOpMode {
 

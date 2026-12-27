@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.CompetitionOpmode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
@@ -27,6 +29,7 @@ import java.util.Locale;
  *   <li>采样窗口内无任何有效帧时提示重按 A；校准返回后进入正常 TeleOp 循环。</li>
  * </ol>
  */
+@Disabled
 @TeleOp(name = "TeleOpRedCalibrated", group = "TeleOp")
 public class TeleOpRedCalibrated extends TeleOpMainBase {
 

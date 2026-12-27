@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import org.firstinspires.ftc.teamcode.utility.DpadStepper;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -34,6 +36,7 @@ import org.firstinspires.ftc.teamcode.Controllers.Turret.Shooter;
  * 加入 plot，观察阶跃响应。
  */
 @Config
+@Disabled
 @TeleOp(name = "FlywheelTest", group = "Tests")
 public class FlywheelTest extends LinearOpMode {
 

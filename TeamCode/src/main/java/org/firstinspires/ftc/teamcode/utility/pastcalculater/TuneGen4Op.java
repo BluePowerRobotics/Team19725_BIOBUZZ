@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.utility.pastcalculater;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -27,6 +29,7 @@ import java.util.Locale;
  * ③{@code |∫| < 0.04/ki}；④跌幅 270~290、恢复中位 {@code ≤ 0.43 s}、过冲 {@code ≤ +20}；
  * ⑤稳态 0.1 s 内 settled、恢复期 false。①{@code kp×quantStep ≤ 0.05} 在报告里直接算。
  */
+@Disabled
 @TeleOp(name = "TuneGen4 闭环验收", group = "PastCompare")
 public class TuneGen4Op extends LinearOpMode {
 

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import org.firstinspires.ftc.teamcode.utility.DpadStepper;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -64,6 +66,7 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
  * 的返回值，即该侧当前是否具备发射条件（飞轮转速 + 俯仰 + 平转均到位）。
  */
 @Config
+@Disabled
 @TeleOp(name = "TurretManualTest", group = "Tests")
 public class TurretManualTest extends LinearOpMode {
 

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -36,6 +38,7 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
  * powerStep / maxPower / positionStep / minPosition / maxPosition。
  */
 @Config
+@Disabled
 @TeleOp(name = "MotorServoTest", group = "Tests")
 public class MotorServoTest extends LinearOpMode {
 

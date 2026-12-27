@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -50,6 +52,7 @@ import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelParams;
  * </ul>
  */
 @Config
+@Disabled
 @TeleOp(name = "Tune6.6 VelocityFilter", group = "Tuning")
 public class VelocityFilterTuner extends LinearOpMode {
 

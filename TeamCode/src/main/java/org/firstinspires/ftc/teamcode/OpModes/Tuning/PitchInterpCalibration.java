@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -36,6 +38,7 @@ import java.util.Locale;
  * <p>安全：全程飞轮转速 0、扳机不释放，只动俯仰舵机。
  */
 @Config
+@Disabled
 @TeleOp(name = "PitchInterpCalibration", group = "Tuning")
 public class PitchInterpCalibration extends LinearOpMode {
 

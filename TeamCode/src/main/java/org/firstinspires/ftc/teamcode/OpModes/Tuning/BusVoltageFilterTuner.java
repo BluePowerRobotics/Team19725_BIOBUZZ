@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -35,6 +37,7 @@ import org.firstinspires.ftc.teamcode.utility.Shooter.FlywheelParams;
  * <p><b>操作</b>：A = 稳态测量；B = 扰动记录（先按 B 再立刻发射）；X = 停转。
  */
 @Config
+@Disabled
 @TeleOp(name = "Tune6.7 BusVoltageFilter", group = "Tuning")
 public class BusVoltageFilterTuner extends LinearOpMode {
 

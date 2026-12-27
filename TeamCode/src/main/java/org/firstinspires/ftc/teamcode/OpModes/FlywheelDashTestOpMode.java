@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -30,6 +32,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * 因此 Dashboard 会自动认到它，不需要额外配置。
  */
 @Config
+@Disabled
 @TeleOp(name = "FlywheelDashTest (Sim)", group = "Tests")
 public class FlywheelDashTestOpMode extends LinearOpMode {
 

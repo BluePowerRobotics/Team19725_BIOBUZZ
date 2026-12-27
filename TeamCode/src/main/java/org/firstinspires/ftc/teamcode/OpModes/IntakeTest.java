@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -32,6 +34,7 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
  * 注意光电门"未遮挡 = 高电压、遮挡 = 低电压"，滤波电压<b>低于</b>阈值判定为遮挡。
  */
 @Config
+@Disabled
 @TeleOp(name = "IntakeTest", group = "Tests")
 public class IntakeTest extends LinearOpMode {
 

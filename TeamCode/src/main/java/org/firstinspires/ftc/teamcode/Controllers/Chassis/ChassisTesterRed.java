@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Controllers.Chassis;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -42,6 +44,7 @@ import java.util.List;
  * 因此校准与可视化均以 {@code isValid() && isHiveEstimated()} 作为可用判据。
  */
 @Config
+@Disabled
 @TeleOp(name = "ChassisTesterRed", group = "Test")
 public class ChassisTesterRed extends LinearOpMode {
 

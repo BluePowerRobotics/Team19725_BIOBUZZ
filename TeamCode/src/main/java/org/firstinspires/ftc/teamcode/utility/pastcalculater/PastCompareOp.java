@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.utility.pastcalculater;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -31,6 +33,7 @@ import java.util.List;
  * <p>按键：A → {@link #aVelocity}，B → {@link #bVelocity}，十字键上下 ±{@link #velocityStep}
  * （按住连调），X → 停（目标 0 并清积分），Y → 切换当前代（并复位三代滤波器）。
  */
+@Disabled
 @TeleOp(name = "PastCompare 多代对比", group = "PastCompare")
 public class PastCompareOp extends LinearOpMode {
 

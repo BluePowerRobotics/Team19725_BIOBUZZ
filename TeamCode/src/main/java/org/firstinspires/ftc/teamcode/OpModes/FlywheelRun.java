@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -44,6 +46,7 @@ import java.util.Locale;
  * <p>常规遥测为飞轮统一列表（5 行）：目标转速 / 当前转速 / power(占空比) / 电流 / 电压。
  */
 @Config
+@Disabled
 @TeleOp(name = "FlywheelRun", group = "Tests")
 public class FlywheelRun extends LinearOpMode {
 

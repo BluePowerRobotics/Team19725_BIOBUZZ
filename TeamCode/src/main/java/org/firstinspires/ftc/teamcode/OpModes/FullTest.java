@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import org.firstinspires.ftc.teamcode.utility.DpadStepper;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -60,6 +62,7 @@ import java.util.List;
  * 「定位漂移」来自融合链路还是 Pinpoint 本身。
  */
 @Config
+@Disabled
 @TeleOp(name = "FullTest", group = "Tests")
 public class FullTest extends LinearOpMode {
 

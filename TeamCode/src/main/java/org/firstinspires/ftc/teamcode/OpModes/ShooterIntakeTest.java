@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -46,6 +48,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * 步长 / 两路 PIDF / 舵机两个位置；把 target 与 current 加入 plot 观察闭环响应。
  */
 @Config
+@Disabled
 @TeleOp(name = "ShooterIntakeTest", group = "Tests")
 public class ShooterIntakeTest extends LinearOpMode {
 

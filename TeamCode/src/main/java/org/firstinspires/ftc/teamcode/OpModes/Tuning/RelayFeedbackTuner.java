@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -36,6 +38,7 @@ import org.firstinspires.ftc.teamcode.Controllers.Shooter.PrototypeShooter.Proto
  * 为 0 时 err=0 会保持上一拍输出，故并非严格理想继电器）。
  */
 @Config
+@Disabled
 @TeleOp(name = "Tune6.3 RelayFeedback", group = "Tuning")
 public class RelayFeedbackTuner extends LinearOpMode {
 

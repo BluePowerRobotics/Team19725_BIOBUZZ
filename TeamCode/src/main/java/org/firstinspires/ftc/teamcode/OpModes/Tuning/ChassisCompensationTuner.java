@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -52,6 +54,7 @@ import org.firstinspires.ftc.teamcode.utility.DashboardFieldPublisher;
  * 所有参数都在 Dashboard → Config → {@code ChassisCompensationTuner} 中可调。
  */
 @Config
+@Disabled
 @TeleOp(name = "ChassisCompTuner", group = "Tuning")
 public class ChassisCompensationTuner extends LinearOpMode {
 

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Controllers.Chassis;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -35,6 +37,7 @@ import java.util.List;
  * (参照 FusionTestOpMode)，随后进入手柄驾驶。
  */
 @Config
+@Disabled
 @TeleOp(name = "ChassisTesterBlue", group = "Test")
 public class ChassisTesterBlue extends LinearOpMode {
 

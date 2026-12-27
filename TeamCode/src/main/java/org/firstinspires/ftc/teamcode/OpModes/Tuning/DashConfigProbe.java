@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.DashboardCore;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.Mutex;
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ul>
  */
 @Config
+@Disabled
 @TeleOp(name = "DashConfigProbe", group = "Tuning")
 public class DashConfigProbe extends OpMode {
 

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.utility.pastcalculater;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -26,6 +28,7 @@ import java.util.Locale;
  *       恢复时间比目标慢就按比例加大 kBoost（遥测给建议值，不自动写回）。</li>
  * </ol>
  */
+@Disabled
 @TeleOp(name = "TuneGen3 Boost 整定", group = "PastCompare")
 public class TuneGen3Op extends LinearOpMode {
 

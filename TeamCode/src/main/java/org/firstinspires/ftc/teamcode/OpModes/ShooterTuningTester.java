@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -42,6 +44,7 @@ import java.util.Locale;
  * <p>整定完成后按规范将结果硬编码回 {@link PrototypeShooter} 的静态字段。
  */
 @Config
+@Disabled
 @TeleOp(name = "ShooterTuningTester", group = "Tests")
 public class ShooterTuningTester extends LinearOpMode {
 

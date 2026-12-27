@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -29,6 +31,7 @@ import org.firstinspires.ftc.teamcode.Controllers.Shooter.PrototypeShooter.Proto
  * <p>目标转速被限幅在 ±{@link #MaxTargetVelocity} 内，该值需按电机实际最大转速设置（tick/s）。
  */
 @Config
+@Disabled
 @TeleOp(name = "PrototypeShooterTest", group = "Tests")
 public class PrototypeShooterTest extends LinearOpMode {
 
