@@ -23,7 +23,7 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队极简自动 —— <b>原地发射 + 待机 + 最后 3.5s 停靠</b>。
+ * 蓝队极简自动 —— <b>原地发射 + 待机 + 最后 4s 停靠</b>。
  *
  * <p>起始位姿：{@link HypParams#startPoseBlue}。
  * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link FixedShootAction}，

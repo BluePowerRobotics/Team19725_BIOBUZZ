@@ -48,6 +48,20 @@ public final class HiveRoutePlanner {
     /** 中转途经点统一采用的航向（弧度）：面向 +x，使底盘外接矩形轴对齐 */
     public static final double TRANSIT_HEADING = 0.0;
 
+    /**
+     * 队伍对应的<b>中转途经点航向</b>：红方 {@link #TRANSIT_HEADING}（0，面向 +x），
+     * 蓝方 {@code TRANSIT_HEADING + π}（面向 -x）。
+     *
+     * <p><b>为什么要按队伍取</b>：项目约定「蓝方路径 = 红方路径绕场地中心 180° 旋转」
+     * （{@code (x,y) ↦ (-x,-y)}、航向 / 切线 {@code ↦ +180°}）。中转途经点的
+     * <b>位置</b>已按 {@code ySign}/{@code side} 生成成中心对称，若航向仍两侧都用 0，
+     * 蓝方的中转航向就少了 180°，同一条绕行路线两侧的航向剖面不一致（非严格对称）。
+     * 面向 +x 与面向 -x 都使底盘外接矩形轴对齐，因此换成 +π 不影响车道的避让结论。
+     */
+    public static double transitHeading(TeamColor team) {
+        return team == TeamColor.RED ? TRANSIT_HEADING : TRANSIT_HEADING + Math.PI;
+    }
+
     private HiveRoutePlanner() {
     }
 
@@ -355,13 +369,13 @@ public final class HiveRoutePlanner {
 
         List<Pose2d> wps = new ArrayList<>();
         if (throughHive) {
-            wps.add(new Pose2d(approachX(team, startSide), hy, TRANSIT_HEADING));
-            wps.add(new Pose2d(0.0, hy, TRANSIT_HEADING));
-            wps.add(new Pose2d(approachX(team, finalSide), hy, TRANSIT_HEADING));
+            wps.add(new Pose2d(approachX(team, startSide), hy, transitHeading(team)));
+            wps.add(new Pose2d(0.0, hy, transitHeading(team)));
+            wps.add(new Pose2d(approachX(team, finalSide), hy, transitHeading(team)));
             wps.add(new Pose2d(approachX(team, finalSide), finalPose.position.y, finalHeading));
         } else {
-            wps.add(new Pose2d(approachX(team, startSide), outerY, TRANSIT_HEADING));
-            wps.add(new Pose2d(approachX(team, finalSide), outerY, TRANSIT_HEADING));
+            wps.add(new Pose2d(approachX(team, startSide), outerY, transitHeading(team)));
+            wps.add(new Pose2d(approachX(team, finalSide), outerY, transitHeading(team)));
             wps.add(new Pose2d(approachX(team, finalSide), finalPose.position.y, finalHeading));
         }
         wps.add(finalPose);

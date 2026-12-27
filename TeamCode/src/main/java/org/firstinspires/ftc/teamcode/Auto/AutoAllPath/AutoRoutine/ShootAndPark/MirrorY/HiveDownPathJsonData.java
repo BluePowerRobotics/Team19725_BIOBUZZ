@@ -175,7 +175,7 @@ public final class HiveDownPathJsonData extends RoutinePathDataBase {
     /**
      * 第一段（仅直线，不含原地掉头）：红方。
      *
-     * <p>用于「开局先下到 HIVE 下方、段末待机、最后 3.5 s 再走停靠路径」的程序，
+     * <p>用于「开局先下到 HIVE 下方、段末待机、最后 4 s 再走停靠路径」的程序，
      * 与 {@link #buildPathRed()} 的唯一区别是不追加 {@code turnTo}。
      */
     public static Action buildFirstSegRed() {

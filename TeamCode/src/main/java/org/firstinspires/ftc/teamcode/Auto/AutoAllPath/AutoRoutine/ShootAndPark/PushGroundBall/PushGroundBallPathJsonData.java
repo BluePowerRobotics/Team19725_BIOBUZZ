@@ -9,6 +9,7 @@ import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.PathBuild.Pat
 import org.firstinspires.ftc.teamcode.Auto.AutoAllPath.AutoRoutine.Routine.RoutineBasicPath.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -104,5 +105,42 @@ public final class PushGroundBallPathJsonData extends RoutinePathDataBase {
         return teamColor == TeamColor.RED
                 ? run(MAX_VEL, segs)
                 : run(MAX_VEL, PathEngine.mirror(segs));
+    }
+
+    /**
+     * 第 1+2 段合并：推球入口 → 推球结束，一条轨迹连续跑完，<b>段间不停顿</b>
+     * （不读 {@link #WAIT_AT_SEGMENT_END}，生成文件里的 {@code waitSeconds(2.5)} 一律忽略）。
+     *
+     * <p>首段仍做「固定起点 1 in 吸附」，与 {@link #buildPushSegOnly(TeamColor)} 一致。
+     */
+    public static Action buildPushTwoSegs(TeamColor teamColor) {
+        List<Seg> segs = segsNoWait(0, 2);
+        return teamColor == TeamColor.RED
+                ? run(MAX_VEL, segs, p()[0])
+                : run(MAX_VEL, PathEngine.mirror(segs), startPoseBlue());
+    }
+
+    /**
+     * 第 3 段（停靠路线）：推球结束 → 停靠点。
+     *
+     * <p>起点取机器人<b>当前位姿</b>（即第 2 段终点），因此不与前一段拼接、也不做起点吸附，
+     * 由调用方在第 2 段跑完后立即投递。
+     */
+    public static Action buildParkSeg(TeamColor teamColor) {
+        List<Seg> segs = segsNoWait(2, 3);
+        return teamColor == TeamColor.RED
+                ? run(MAX_VEL, segs)
+                : run(MAX_VEL, PathEngine.mirror(segs));
+    }
+
+    /** 取 {@code [from, to)} 段，并去掉段末停顿（段间不停顿）。 */
+    private static List<Seg> segsNoWait(int from, int to) {
+        List<Seg> all = segs();
+        List<Seg> out = new ArrayList<>(to - from);
+        for (int i = from; i < to; i++) {
+            Seg seg = all.get(i);
+            out.add(seg.waitAfterSec > 0 ? seg.waitAfter(0.0) : seg);
+        }
+        return out;
     }
 }

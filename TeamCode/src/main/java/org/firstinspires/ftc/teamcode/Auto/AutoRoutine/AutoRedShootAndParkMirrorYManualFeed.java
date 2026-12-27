@@ -33,7 +33,7 @@ import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队极简自动（<b>手动递球发射版</b>）—— <b>HIVE 检测 → 立刻预载发射 / 备用路线发射 + 待机 + 最后 3.5s 停靠</b>（y 轴镜像起点）。
+ * 红队极简自动（<b>手动递球发射版</b>）—— <b>HIVE 检测 → 立刻预载发射 / 备用路线发射 + 待机 + 最后 4s 停靠</b>（y 轴镜像起点）。
  *
  * <p>与 {@link AutoRedShootAndParkMirrorY} 的差集只有两处：
  * <ul>
@@ -66,7 +66,7 @@ public class AutoRedShootAndParkMirrorYManualFeed extends LinearOpMode {
      * 是否启用 HiveDown + ParkAfterHiveDown 备用路线（Dashboard 可调）。
      *
      * <p>false（默认）：7 s 未检测到 HIVE 抬升侧也**不移动**，按 normal 逻辑原地发射，
-     * 最后 3.5 s 仍走普通停车路径。<br>
+     * 最后 4 s 仍走普通停车路径。<br>
      * true：7 s 未检测到 HIVE 抬升侧 → 走 pathHiveDown → 发射 → 等待
      * {@link #HIVE_DOWN_WAIT_SEC} → 走 pathParkAfterHiveDown 停车。
      */
@@ -88,7 +88,7 @@ public class AutoRedShootAndParkMirrorYManualFeed extends LinearOpMode {
 
     /**
      * 状态：HIVE_WAIT 开局检测抬升侧、IDLE 待机、HIVE_DOWN 备用路线行驶中、
-     * SHOOTING 发射中、PARK_WAIT 第一段已跑完、在停靠点等待最后 3.5 s、
+     * SHOOTING 发射中、PARK_WAIT 第一段已跑完、在停靠点等待最后 4 s、
      * PARK_BY_HIVE_DOWN 备用分支专用停车路线行驶中、
      * PARKING 停靠、STOP 结束
      */
@@ -273,7 +273,7 @@ public class AutoRedShootAndParkMirrorYManualFeed extends LinearOpMode {
                             scheduleParkAfterHiveDown();
                             state = State.PARK_BY_HIVE_DOWN;
                         } else {
-                            // 只走 pathParkMirrorY 的第 1 段（停在停靠格外），最后 3.5 s 再走末段进位
+                            // 只走 pathParkMirrorY 的第 1 段（停在停靠格外），最后 4 s 再走末段进位
                             ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false;
                             actionRunner.add(ParkMirrorYPathJsonData.buildSeg1Red());
                             state = State.PARK_WAIT;
@@ -281,7 +281,7 @@ public class AutoRedShootAndParkMirrorYManualFeed extends LinearOpMode {
                         break;
 
                     case PARK_WAIT:
-                        // 第一段行驶中 / 已到停靠点：只等最后 3.5 s，不投递任何动作
+                        // 第一段行驶中 / 已到停靠点：只等最后 4 s，不投递任何动作
                         break;
 
                     case PARK_BY_HIVE_DOWN:

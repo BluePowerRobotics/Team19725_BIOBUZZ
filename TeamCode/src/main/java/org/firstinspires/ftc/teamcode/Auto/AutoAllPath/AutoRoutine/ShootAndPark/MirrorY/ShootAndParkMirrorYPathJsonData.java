@@ -62,14 +62,19 @@ public final class ShootAndParkMirrorYPathJsonData extends RoutinePathDataBase {
      * 停靠段。
      *
      * <pre>
-     *   setReversed(true); splineToSplineHeading(p[1], tan -180°)
+     *   splineToSplineHeading(p[1], tan -180°)
      * </pre>
+     *
+     * <p><b>不能加 {@code .reversed()}</b>（生成文件里有）：RR 的 {@code setReversed(true)} 等价于
+     * {@code setTangent(当前终点航向 + 180°)}，只改下一段的起始切线；本类把起点航向强制成
+     * {@link #START_HEADING_RAD} = 0°（红）/ 180°（蓝），再叠 {@code reversed} 会把起始切线
+     * 再翻 180°，样条前半段贴到墙侧 FLOWER（红 Scoring-Side、蓝 Audience-Side）上。
+     * 详见 {@code ParkMirrorYPathJsonData#segsMirrorY()}。
      */
     private static List<Seg> segsMirrorY() {
         return Collections.singletonList(
                 Seg.splineTo(HeadingMode.SPLINE, p()[1],
-                                toFieldFrameAngle(Math.toRadians(-180.0)))
-                        .reversed());
+                        toFieldFrameAngle(Math.toRadians(-180.0))));
     }
 
     /** 红方 MirrorY 单段停靠路径。 */

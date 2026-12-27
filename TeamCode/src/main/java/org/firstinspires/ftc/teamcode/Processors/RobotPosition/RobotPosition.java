@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.hardware.NormalizedRGBA;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
+import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
@@ -403,6 +404,9 @@ public class RobotPosition {
         // --- 每帧发布 FTC Dashboard Field overlay + 速度遥测 ---
         // 所有 OpMode 都在主循环里调用一次本方法，因此这一行即覆盖全部自动/手动 OpMode
         DashboardFieldPublisher.publish(currentPose, currentVelocity2d, getVx(), getVy());
+
+        // 铲子舵机软件斜坡：自动程序不每帧调 Sweeper.update()，这里统一按真实时间推进
+        Sweeper.tickActiveServos();
 
         return currentPose;
     }

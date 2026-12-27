@@ -190,7 +190,36 @@ public class Sweeper {
      * <p>因此只需标定左侧的「抬起 / 放下」两档，右侧由约束推导，
      * 避免两侧参数各自漂移导致机构不同步。
      */
-    public static final double SHOVEL_POS_SUM = 1.0;
+    public static double SHOVEL_POS_SUM = 1.0;
+
+    /**
+     * 铲子舵机位置变化速率（每秒位置单位；0 = 关闭斜坡，直接跳到目标）。
+     *
+     * <p>FTC 位置舵机没有「设置转速」的接口，只能用<b>每帧小幅推进下发位置</b>的方式限速。
+     * 抬/放行程 0.48，默认 0.8 → 约 0.6 s 走完。速率越慢，两侧位置误差越小、
+     * 出力越接近，越不容易因为两侧快慢不同把铲子别住。
+     */
+    public static double ShovelSlewPerSec = 0.8;
+
+    /**
+     * 右铲子斜坡速率相对左铲子的倍率（微调两侧同步）。
+     *
+     * <p>1.0 = 两侧同速；右侧实际偏慢（负载大 / 型号不同）时调大（如 1.15），
+     * 让右侧指令跑得稍靠前，用更大的位置误差换更大出力，从而跟上左侧。
+     */
+    public static double ShovelSlewTrimR = 1.0;
+
+    /** 所有已构造的实例：供 {@link #tickActiveServos()} 每帧统一推进铲子斜坡 */
+    private static final java.util.List<Sweeper> ACTIVE = new java.util.ArrayList<>();
+
+    /** 当前实际下发给左右舵机的位置（斜坡过程量，非目标） */
+    private double cmdShovelPosL = 0;
+    private double cmdShovelPosR = 1.0;
+    /** 斜坡起点（左侧位置）与起始时刻（nanoTime） */
+    private double rampFromL = 0;
+    private long rampStartNanos = 0;
+    /** 是否正在斜坡中 */
+    private boolean rampActive = false;
 
     /** 当前左铲子舵机目标位置（[0,1]） */
     private double targetShovelPosL = 0;
@@ -212,12 +241,70 @@ public class Sweeper {
         // 上电默认铲子抬起，只设置内部目标、不向舵机下发位置，避免 init 阶段铲子动作；
         // 首次 update() 开始后才下发舵机位置
         setShovelUp();
+        // init 阶段不动作：斜坡直接停在「抬起」档
+        cmdShovelPosL = targetShovelPosL;
+        cmdShovelPosR = targetShovelPosR;
+        rampActive = false;
+        ACTIVE.add(this);
     }
 
-    /** 下发左右铲子舵机位置（保持 {@code posL + posR = SHOVEL_POS_SUM}） */
+    /** 下发左右铲子舵机位置（斜坡过程量，保持 {@code posL + posR = SHOVEL_POS_SUM} 的镜像关系） */
     private void applyShovelPositions() {
-        shovelServoL.setPosition(targetShovelPosL);
-        shovelServoR.setPosition(targetShovelPosR);
+        shovelServoL.setPosition(cmdShovelPosL);
+        shovelServoR.setPosition(cmdShovelPosR);
+    }
+
+    /**
+     * 推进铲子舵机的软件斜坡（时间基准，每帧可重复调用，结果只取决于经过的时间）。
+     *
+     * <p>两侧按各自速率从斜坡起点向目标插值：左侧 {@link #ShovelSlewPerSec}，
+     * 右侧再乘 {@link #ShovelSlewTrimR}；任一侧到位后就停在目标，两侧都到位则斜坡结束。
+     * 因为舵机是位置闭环，这条斜坡真正控制的是「每帧下发的位置差」——差值越小，
+     * 舵机自身走的速度越接近、出力越接近，从而避免两端快慢不一致把铲子别住。
+     */
+    public void tickServos() {
+        if (!rampActive) {
+            return;
+        }
+        double dt = (System.nanoTime() - rampStartNanos) / 1e9;
+        double maxStepL = ShovelSlewPerSec * dt;
+        double l = rampFromL + clampStep(targetShovelPosL - rampFromL, maxStepL);
+        double fromR = SHOVEL_POS_SUM - rampFromL;
+        double r = fromR + clampStep(targetShovelPosR - fromR, maxStepL * ShovelSlewTrimR);
+        boolean doneL = Math.abs(l - targetShovelPosL) < 1e-6;
+        boolean doneR = Math.abs(r - targetShovelPosR) < 1e-6;
+        cmdShovelPosL = doneL ? targetShovelPosL : l;
+        cmdShovelPosR = doneR ? targetShovelPosR : r;
+        if (doneL && doneR) {
+            rampActive = false;
+        }
+        shovelServoL.setPosition(cmdShovelPosL);
+        shovelServoR.setPosition(cmdShovelPosR);
+    }
+
+    /** 把增量钳到 ±limit */
+    private static double clampStep(double delta, double limit) {
+        if (limit < 0) {
+            limit = 0;
+        }
+        return Math.max(-limit, Math.min(limit, delta));
+    }
+
+    /**
+     * 由 {@code RobotPosition.update()} 每帧调用：推进所有存活实例的铲子斜坡。
+     *
+     * <p>自动程序并不每帧调用 {@link #update()}，所以斜坡另挂在这里，保证
+     * 「剩余时间 ÷ 速率」的插值永远按真实时间推进。硬件已释放（opmode 结束）时
+     * 写舵机会抛异常，捕获后把该实例从列表剔除。
+     */
+    public static void tickActiveServos() {
+        for (int i = ACTIVE.size() - 1; i >= 0; i--) {
+            try {
+                ACTIVE.get(i).tickServos();
+            } catch (RuntimeException e) {
+                ACTIVE.remove(i);
+            }
+        }
     }
 
     /** 设置两台电机的方向（接线反了改 {@link #ForR} / {@link #ForRTransfer}） */
@@ -367,6 +454,16 @@ public class Sweeper {
         double l = Math.max(0.0, Math.min(1.0, posL));
         targetShovelPosL = l;
         targetShovelPosR = SHOVEL_POS_SUM - l;
+        // 启动斜坡：从当前下发位置出发，按 ShovelSlewPerSec 逐帧逼近新目标
+        rampFromL = cmdShovelPosL;
+        rampStartNanos = System.nanoTime();
+        rampActive = ShovelSlewPerSec > 0
+                && (Math.abs(targetShovelPosL - cmdShovelPosL) > 1e-6
+                || Math.abs(targetShovelPosR - cmdShovelPosR) > 1e-6);
+        if (!rampActive) {
+            cmdShovelPosL = targetShovelPosL;
+            cmdShovelPosR = targetShovelPosR;
+        }
     }
 
     /**
@@ -421,7 +518,9 @@ public class Sweeper {
         eatCommand = false;
         giveCommand = false;
         outputCommand = false;
-        // 舵机保持位置：每帧刷新，保证 Dashboard 上改铲子预设位置后即时生效
+        // 舵机保持位置：每帧刷新，保证 Dashboard 上改铲子预设位置后即时生效；
+        // 斜坡进行中由 tickServos() 逐帧推进下发位置
+        tickServos();
         applyShovelPositions();
         // 本帧唯一的硬件采样点：功率 / 转速 / 电流全部缓存，getter 与遥测只读缓存
         cachedIntakePower = intakeMotor.getPower();

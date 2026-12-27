@@ -86,9 +86,9 @@ public final class RoutineRoutes {
 
         List<Pose2d> via = new ArrayList<>();
         if (toSide != fromSide) {
-            via.add(new Pose2d(36.0 * fromSide, outerY, HiveRoutePlanner.TRANSIT_HEADING));
+            via.add(new Pose2d(36.0 * fromSide, outerY, HiveRoutePlanner.transitHeading(team)));
         }
-        via.add(new Pose2d(24.0 * toSide, sideY * 44.28, HiveRoutePlanner.TRANSIT_HEADING));
+        via.add(new Pose2d(24.0 * toSide, sideY * 44.28, HiveRoutePlanner.transitHeading(team)));
         via.add(new Pose2d(18.0 * toSide, sideY * 54.0, to.heading.toDouble()));
         return via;
     }
@@ -110,9 +110,9 @@ public final class RoutineRoutes {
         int toSide = to.position.x >= 0 ? 1 : -1;
 
         List<Pose2d> via = new ArrayList<>();
-        via.add(new Pose2d(approachAbsX() * fromSide, hy, HiveRoutePlanner.TRANSIT_HEADING));
-        via.add(new Pose2d(0.0, hy, HiveRoutePlanner.TRANSIT_HEADING));
-        via.add(new Pose2d(approachAbsX() * toSide, hy, HiveRoutePlanner.TRANSIT_HEADING));
+        via.add(new Pose2d(approachAbsX() * fromSide, hy, HiveRoutePlanner.transitHeading(team)));
+        via.add(new Pose2d(0.0, hy, HiveRoutePlanner.transitHeading(team)));
+        via.add(new Pose2d(approachAbsX() * toSide, hy, HiveRoutePlanner.transitHeading(team)));
         via.add(new Pose2d(approachAbsX() * toSide, to.position.y, to.heading.toDouble()));
         return via;
     }

@@ -23,7 +23,7 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队极简自动 PathOnly —— MirrorY 起点，原地待机 + 最后 3.5s 停靠。
+ * 红队极简自动 PathOnly —— MirrorY 起点，原地待机 + 最后 4s 停靠。
  */
 @Disabled
 @Config

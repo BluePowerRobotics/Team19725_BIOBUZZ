@@ -31,7 +31,7 @@ import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队 "推地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3.5s 按
+ * 蓝队 "推地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 4s 按
  * pathShootAndPark-PushGroundBall.pp.json 红方路径的中心对称版停靠</b>。
  *
  * <p>起点：{@link PushGroundBallPathJsonData#START_POSE_BLUE}（RR (-63.18, 13, 0°)）；

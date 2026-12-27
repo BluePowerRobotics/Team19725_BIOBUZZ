@@ -28,7 +28,7 @@ import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队 "拿地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3.5s 按
+ * 红队 "拿地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 4s 按
  * pathShootAndPark-TakeGroundBall.pp.json 三段路径（推球→发射点→停靠）</b>。
  *
  * <p>起点：{@link TakeGroundBallPathJsonData#START_POSE}（RR (63.18, -13, 180°)）；

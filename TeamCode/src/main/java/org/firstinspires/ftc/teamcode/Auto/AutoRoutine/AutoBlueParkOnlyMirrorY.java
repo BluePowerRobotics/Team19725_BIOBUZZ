@@ -21,7 +21,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
  * 蓝队「只停靠」自动（MirrorY 起点）—— <b>开局立即走停靠路径第 1 段，
- * 段末待机到比赛最后 3.5 s，再走最后一段</b>。
+ * 段末待机到比赛最后 4 s，再走最后一段</b>。
  *
  * <p>起点：{@link HypParams#startPoseBlueMirrorY}；两段均来自
  * {@link ParkMirrorYPathJsonData} 的蓝方中心对称版本
@@ -76,7 +76,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
         RobotStateStore.clear();
         ElapsedTime matchTime = new ElapsedTime();
 
-        // 开局立即走停靠路径的第 1 段；段末待机到比赛最后 3.5 s 再走最后一段
+        // 开局立即走停靠路径的第 1 段；段末待机到比赛最后 4 s 再走最后一段
         ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序段末不停顿
         actionRunner.add(ParkMirrorYPathJsonData.buildSeg1Blue());
 
@@ -102,7 +102,7 @@ public class AutoBlueParkOnlyMirrorY extends LinearOpMode {
 
             if (!actionRunner.isBusy()) {
                 if (state == State.RUN_SEG1) {
-                    // 第一段跑完 → 原地待机，等最后 3.5 s
+                    // 第一段跑完 → 原地待机，等最后 4 s
                     state = State.WAIT;
                 } else if (state == State.PARKING) {
                     state = State.STOP;

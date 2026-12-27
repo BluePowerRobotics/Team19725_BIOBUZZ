@@ -22,6 +22,10 @@ import java.util.List;
  * {@link pathParkMirrorY_waypoints#POINTS}（0 = 起点，i = 第 i 段终点），
  * 不再出现任何坐标字面量。
  *
+ * <p><b>唯一例外</b>：第 1 段<b>不</b>下发 {@code setReversed(true)}（生成文件里有）。
+ * 原因是本类把起点航向强制成 0°（红）/ 180°（蓝），与生成文件的 180°（红）相反，
+ * 再叠 {@code reversed} 会让起始切线翻 180°、扫到墙侧 FLOWER，详见 {@link #segsMirrorY()}。
+ *
  * <p><b>蓝方</b>：由红方段列表经 {@link PathEngine#mirror(List)} 中心对称得到
  * （{@code (x,y) ↦ (-x,-y)}，航向 / 切线 {@code ↦ +180°}，{@code setReversed} 不变）。
  *
@@ -70,16 +74,28 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
      * 红方 MirrorY 停靠段。
      *
      * <pre>
-     *   setReversed(true); [1] splineToSplineHeading(p[1], tan -180°)   wait 2.5
+     *   [1] splineToSplineHeading(p[1], tan -180°)   wait 2.5
      *   [2] strafeToConstantHeading(p[2])
      * </pre>
+     *
+     * <p><b>第 1 段不能加 {@code .reversed()}</b>：Road Runner 的 {@code setReversed(true)} 等价于
+     * {@code setTangent(当前终点航向 + 180°)}，它只改<b>下一段的起始切线</b>。生成文件
+     * {@code pathParkMirrorY.java} 的起点航向是 90°（Pedro）→ 180°（实车帧），带 {@code reversed}
+     * 时起始切线 = 0°，即「背对墙、朝场地内侧倒车」；而本类把起点航向强制成
+     * {@link #START_HEADING_RAD} = 0°（红）/ 180°（蓝），再叠 {@code reversed} 会把起始切线
+     * 再翻 180°（红 180° / 蓝 0°），样条前半段直接扫向墙侧 FLOWER
+     * （红方 Scoring-Side FLOWER、蓝方 Audience-Side FLOWER），实机会撞场地图元。
+     *
+     * <p>去掉 {@code reversed} 后起始切线 = 起点航向（红 0° / 蓝 180°，都朝场地内侧），
+     * 与生成文件预览的几何一致；红蓝仍由 {@code PathEngine.mirror} 严格中心对称
+     * （{@code reversed} 恒为 {@code null}，两侧都不下发）。
      */
     private static List<Seg> segsMirrorY() {
         Pose2d[] p = p();
         return Arrays.asList(
                 Seg.splineTo(HeadingMode.SPLINE, p[1],
                                 toFieldFrameAngle(Math.toRadians(-180.0)))
-                        .reversed().waitAfter(WAIT_AT_SEGMENT_END ? 2.5 : 0.0),
+                        .waitAfter(WAIT_AT_SEGMENT_END ? 2.5 : 0.0),
                 Seg.strafeTo(HeadingMode.CONSTANT, p[2], p[2].heading.toDouble()));
     }
 
@@ -109,7 +125,7 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
     /**
      * 只跑第 1 段（{@code splineToSplineHeading} → p[1]）。
      *
-     * <p>供「开局立即走第一段、段末待机、比赛最后 3.5 s 再走第 2 段」的程序使用：
+     * <p>供「开局立即走第一段、段末待机、比赛最后 4 s 再走第 2 段」的程序使用：
      * 段序列与 {@link #buildPathRedMirrorY()} 完全相同，只是截断到第 1 段。
      */
     public static Action buildSeg1Red() {
@@ -134,7 +150,7 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
     /**
      * 最后一段（第 2 段），从当前实际位姿出发；若车已站在停靠点 0.5 in 内则返回空动作。
      *
-     * <p>供「发射后先跑 pathShootAndParkMirrorY 到停靠点等待、最后 3.5 s 才补走末段」的程序使用：
+     * <p>供「发射后先跑 pathShootAndParkMirrorY 到停靠点等待、最后 4 s 才补走末段」的程序使用：
      * 此时车通常已停在停靠点，直接构建会得到零长度轨迹（Road Runner 会抛异常），故先做距离判定。
      */
     public static Action buildLastSegRed() {

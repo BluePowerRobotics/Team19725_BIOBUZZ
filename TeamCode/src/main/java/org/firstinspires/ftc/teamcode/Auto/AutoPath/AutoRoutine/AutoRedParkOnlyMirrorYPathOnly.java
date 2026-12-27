@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.utility.ActionRunner;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队 ParkOnly MirrorY PathOnly —— 原地待机到最后 3.5s 然后停靠。
+ * 红队 ParkOnly MirrorY PathOnly —— 原地待机到最后 4s 然后停靠。
  */
 @Disabled
 @Config
