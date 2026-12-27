@@ -22,7 +22,7 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队极简自动 PathOnly —— 原地待机 + 最后 3s 停靠。
+ * 蓝队极简自动 PathOnly —— 原地待机 + 最后 3.5s 停靠。
  */
 @Disabled
 @Config

@@ -254,9 +254,9 @@ public class AutoBlueTakeGroundball extends LinearOpMode {
                         break;
 
                     case PARKING:
-                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turretBig.updateStow();
-                        turretSmall.updateStow();
+                        // 停靠阶段炮台复位到手动起始姿态：yaw 朝车头 (0 rad)、俯仰 0.5、飞轮停、扳机关
+                        turretBig.updateManualStartPose();
+                        turretSmall.updateManualStartPose();
                         if (!parkScheduled) {
                             startParking();
                         } else {
@@ -272,13 +272,13 @@ public class AutoBlueTakeGroundball extends LinearOpMode {
 
             actionRunner.update();
 
-            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态。
+            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台拉回手动起始姿态。
             // 只在 PARKING 状态里下发一帧是无效的——停靠行驶全程炮台会保持瞄准位姿，
             // 而最后一帧的回正又会立刻被收尾的 turretBig/turretSmall.stop() / 循环退出吞掉
             // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();

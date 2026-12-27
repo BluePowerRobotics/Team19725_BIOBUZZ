@@ -31,7 +31,7 @@ import org.firstinspires.ftc.teamcode.utility.DeferredAction;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队 "拿地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3s 按
+ * 蓝队 "拿地球" 极简自动（JSON 起点）—— <b>原地发射 + 待机 + 最后 3.5s 按
  * pathShootAndPark-TakeGroundBall.pp.json 红方路径的中心对称版行驶</b>。
  *
  * <p>起点：{@link TakeGroundBallPathJsonData#START_POSE_BLUE}（RR (-63.18, 13, 0°)）；
@@ -169,8 +169,8 @@ public class AutoBlueShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
                         break;
 
                     case PARKING:
-                        turretBig.updateStow();
-                        turretSmall.updateStow();
+                        turretBig.updateManualStartPose();
+                        turretSmall.updateManualStartPose();
                         state = State.STOP;
                         break;
 
@@ -183,8 +183,8 @@ public class AutoBlueShootAndParkMirrorYTakeGroundBall extends LinearOpMode {
             actionRunner.update();
 
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();

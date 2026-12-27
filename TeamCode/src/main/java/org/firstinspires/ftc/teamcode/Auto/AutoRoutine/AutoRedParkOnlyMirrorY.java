@@ -21,7 +21,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
  * 红队「只停靠」自动（MirrorY 起点）—— <b>开局立即走停靠路径第 1 段，
- * 段末待机到比赛最后 3 s，再走最后一段</b>。
+ * 段末待机到比赛最后 3.5 s，再走最后一段</b>。
  *
  * <p>起点：{@link HypParams#startPoseRedMirrorY}；两段均来自
  * {@link ParkMirrorYPathJsonData}（第 1 段 {@code buildSeg1Red()}、
@@ -77,7 +77,7 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
         RobotStateStore.clear();
         ElapsedTime matchTime = new ElapsedTime();
 
-        // 开局立即走停靠路径的第 1 段；段末待机到比赛最后 3 s 再走最后一段
+        // 开局立即走停靠路径的第 1 段；段末待机到比赛最后 3.5 s 再走最后一段
         ParkMirrorYPathJsonData.WAIT_AT_SEGMENT_END = false; // 实际程序段末不停顿
         actionRunner.add(ParkMirrorYPathJsonData.buildSeg1Red());
 
@@ -103,7 +103,7 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
 
             if (!actionRunner.isBusy()) {
                 if (state == State.RUN_SEG1) {
-                    // 第一段跑完 → 原地待机，等最后 3 s
+                    // 第一段跑完 → 原地待机，等最后 3.5 s
                     state = State.WAIT;
                 } else if (state == State.PARKING) {
                     state = State.STOP;
@@ -112,10 +112,10 @@ public class AutoRedParkOnlyMirrorY extends LinearOpMode {
 
             actionRunner.update();
 
-            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态
+            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台拉回手动起始姿态
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();

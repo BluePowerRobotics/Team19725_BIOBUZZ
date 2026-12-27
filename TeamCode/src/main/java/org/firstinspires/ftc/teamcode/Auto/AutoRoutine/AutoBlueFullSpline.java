@@ -224,8 +224,8 @@ public class AutoBlueFullSpline extends LinearOpMode {
                         // 发射 Action 跑完后（队列空）才收炮台并停靠：
                         // 若与发射动作同帧置 parkScheduled，每帧的 updateStow 会把发射指令覆盖掉
                         if (!parkScheduled) {
-                            turretBig.updateStow();
-                            turretSmall.updateStow();
+                            turretBig.updateManualStartPose();
+                            turretSmall.updateManualStartPose();
                             actionRunner.add(new GoToStopPose(teamColor, drive, stopPose,
                                     RoutineRoutes.outerLaneVia(teamColor, RobotPosition.getInstance().getPose2d(), stopPose)));
                             parkScheduled = true;
@@ -241,8 +241,8 @@ public class AutoBlueFullSpline extends LinearOpMode {
             actionRunner.update();
 
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             telemetry.addData("State", currentState);

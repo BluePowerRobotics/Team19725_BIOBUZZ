@@ -24,7 +24,7 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队极简自动 —— <b>原地发射 + 待机 + 最后 3s 停靠</b>。
+ * 红队极简自动 —— <b>原地发射 + 待机 + 最后 3.5s 停靠</b>。
  *
  * <p>起始位姿：{@link HypParams#startPoseRed}。
  * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link FixedShootAction}，
@@ -156,16 +156,16 @@ public class AutoRedShootAndPark extends LinearOpMode {
                         // 发射完成，回到 IDLE（继续等待下一发或剩 3s 自动 park）
                         // 连续发射模式下：shotsFired < START_SHOTS 会再次进入 IDLE 下一个循环
                         if (shotsFired >= START_SHOTS) {
-                            state = State.IDLE;  // 发完所有球 → 待机到最后 3s
+                            state = State.IDLE;  // 发完所有球 → 待机到最后 3.5s
                         } else {
                             state = State.IDLE;  // 单发完成 → 回 IDLE 立刻发下一发
                         }
                         break;
 
                     case PARKING:
-                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turretBig.updateStow();
-                        turretSmall.updateStow();
+                        // 停靠阶段炮台复位到手动起始姿态：yaw 朝车头 (0 rad)、俯仰 0.5、飞轮停、扳机关
+                        turretBig.updateManualStartPose();
+                        turretSmall.updateManualStartPose();
                         // GoToStopPose 完成后结束
                         state = State.STOP;
                         break;
@@ -178,13 +178,13 @@ public class AutoRedShootAndPark extends LinearOpMode {
 
             actionRunner.update();
 
-            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态。
+            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台拉回手动起始姿态。
             // 只在 PARKING 状态里下发一帧是无效的——停靠行驶全程炮台会保持瞄准位姿，
             // 而最后一帧的回正又会立刻被收尾的 turretBig/turretSmall.stop() / 循环退出吞掉
             // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();

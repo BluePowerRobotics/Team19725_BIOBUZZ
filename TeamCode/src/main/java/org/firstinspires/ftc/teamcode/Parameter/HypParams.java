@@ -283,7 +283,7 @@ public class HypParams {
      * todo:停车时间阈值（单位：毫秒）
      * 自动阶段剩余时间小于此值时执行停车
      */
-    public static long PARK_TIME_THRESHOLD_MS = 3000;
+    public static long PARK_TIME_THRESHOLD_MS = 3500;
 
     /**
      * todo:停车时间阈值（长路径专用，单位：毫秒）
@@ -291,7 +291,7 @@ public class HypParams {
      * <p>仅供「停靠段本身较长、或停靠前还要走完多段路径」的程序使用
      * （目前为 ShootAndPark 系列 PushGroundBall / TakeGroundBall：
      * 三段总长约 155 in，54 in/s 档纯行驶约 2.9 s，加启停与转头约 4 s）。
-     * 其余程序仍用 {@link #PARK_TIME_THRESHOLD_MS}（3 s）。
+     * 其余程序仍用 {@link #PARK_TIME_THRESHOLD_MS}（3.5 s）。
      */
     public static long PARK_TIME_THRESHOLD_LONG_MS = 4000;
 

@@ -176,6 +176,24 @@ public class Turret {
     }
 
     /**
+     * 手动阶段起始姿态的俯仰舵机位置：与 {@code TeleOpMainBase} 里
+     * {@code targetPitchBig / targetPitchSmall} 的初值 0.5 一致（松杆不动时炮台就停在这里）。
+     */
+    public static double MANUAL_START_PITCH = 0.5;
+
+    /**
+     * 复位到<b>手动阶段起始姿态</b>：平转朝车头 0 rad、俯仰回到
+     * {@link #MANUAL_START_PITCH}（超出该侧机械行程时钳到 {@code pitchMax}）、飞轮停转、扳机关闭。
+     *
+     * <p>与 {@link #updateStow()} 的区别只在俯仰：收纳姿态压到行程最低（大球 1.0），
+     * 本姿态停在手动开局的中位（0.5），便于比赛结束瞬间切到 TeleOp 时手感与姿态一致。
+     */
+    public boolean updateManualStartPose() {
+        double pitch = Math.min(MANUAL_START_PITCH, shooter.getParams().pitchMax);
+        return update(0.0, pitch, 0, false);
+    }
+
+    /**
      * 自动瞄准（单侧）：按平分线解算平转，按规则驱动机构与扳机。
      *
      * @param allowFire   是否允许发射（否则按预载规则驱动机构）

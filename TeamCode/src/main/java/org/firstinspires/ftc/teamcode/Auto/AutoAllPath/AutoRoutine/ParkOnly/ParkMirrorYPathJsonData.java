@@ -109,7 +109,7 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
     /**
      * 只跑第 1 段（{@code splineToSplineHeading} → p[1]）。
      *
-     * <p>供「开局立即走第一段、段末待机、比赛最后 3 s 再走第 2 段」的程序使用：
+     * <p>供「开局立即走第一段、段末待机、比赛最后 3.5 s 再走第 2 段」的程序使用：
      * 段序列与 {@link #buildPathRedMirrorY()} 完全相同，只是截断到第 1 段。
      */
     public static Action buildSeg1Red() {
@@ -134,7 +134,7 @@ public final class ParkMirrorYPathJsonData extends RoutinePathDataBase {
     /**
      * 最后一段（第 2 段），从当前实际位姿出发；若车已站在停靠点 0.5 in 内则返回空动作。
      *
-     * <p>供「发射后先跑 pathShootAndParkMirrorY 到停靠点等待、最后 3 s 才补走末段」的程序使用：
+     * <p>供「发射后先跑 pathShootAndParkMirrorY 到停靠点等待、最后 3.5 s 才补走末段」的程序使用：
      * 此时车通常已停在停靠点，直接构建会得到零长度轨迹（Road Runner 会抛异常），故先做距离判定。
      */
     public static Action buildLastSegRed() {

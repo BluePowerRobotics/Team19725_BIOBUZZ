@@ -225,8 +225,8 @@ public class AutoBlueRoutinePath extends LinearOpMode {
             actionRunner.update();
 
             if (parkScheduled) {
-                turretBig.updateStow();
-                turretSmall.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();

@@ -22,9 +22,9 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 红队极简自动 PathOnly —— <b>原地待机 + 最后 3s 停靠</b>。
+ * 红队极简自动 PathOnly —— <b>原地待机 + 最后 3.5s 停靠</b>。
  *
- * <p>PathOnly 模式：跳过所有发射动作，仅剩待机到最后 3s 然后前往停靠位姿。
+ * <p>PathOnly 模式：跳过所有发射动作，仅剩待机到最后 3.5s 然后前往停靠位姿。
  */
 @Disabled
 @Config
