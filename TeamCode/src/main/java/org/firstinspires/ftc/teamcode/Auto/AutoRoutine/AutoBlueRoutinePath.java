@@ -36,7 +36,7 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
  *       ├─ 检测到 HIVE 抬升侧 → 原地瞄准发射 → path[2-4]
  *       └─ 未检测到抬升侧 → path3new 去蓝方第一发射点 (-51, 27) → 原地瞄准发射
  *                            → path3new 原路返回 → path[2-4]
- *     → 停靠（蓝方停靠终点 (24, 63.16, 270°)）
+ *     → 停靠（蓝方停靠终点 (24, 59.16, 270°)）
  * </pre>
  *
  * <p>中心对称变换：{@code (x,y) ↦ (-x,-y)}，{@code heading / tangent ↦ +180°}。

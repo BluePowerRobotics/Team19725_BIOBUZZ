@@ -56,31 +56,32 @@ public class HypParams {
      * <p>实机标定（2026-12）：Robot Centered，1/3 底盘入 Zone 1 计分。
      * <ul>
      *   <li>x = -(36 - {@link #chassisHalfLengthIn}) ≈ -27.18：底盘前沿在 Zone1Red 右边界 x=-36</li>
-     *   <li>y = -(72 - {@link #chassisHalfWidthIn} - 1) ≈ -64.46：底盘底边距场地底 y=-72 留 1 in 余量</li>
+     *   <li>y = -(72 - {@link #chassisHalfWidthIn} - 5) ≈ -58.46：底盘底边距场地底 y=-72 留 5 in 余量
+     *       （2026-12 调整：停靠点 y 绝对值整体减小 4 in，往里挪）</li>
      *   <li>heading = π：朝左，驶入红方停靠区</li>
      * </ul>
      */
-    public static Pose2d StopPoseRed = new Pose2d(-(36 - 8.81968504), -(72 - 8.54330709 - 1), Math.PI);
+    public static Pose2d StopPoseRed = new Pose2d(-(36 - 8.81968504), -(72 - 8.54330709 - 5), Math.PI);
 
     /**
      * 蓝队自动停靠位姿：{@link #StopPoseRed} 的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
-     * 推导：(36-L, 72-W-1, 0) ≈ (27.18, 64.46, 0)，朝右驶入蓝方停靠区。
+     * 推导：(36-L, 72-W-5, 0) ≈ (27.18, 58.46, 0)，朝右驶入蓝方停靠区。
      */
-    public static Pose2d StopPoseBlue = new Pose2d(36 - 8.81968504, 72 - 8.54330709 - 1, 0);
+    public static Pose2d StopPoseBlue = new Pose2d(36 - 8.81968504, 72 - 8.54330709 - 5, 0);
 
     /**
      * MirrorY 红队专用停靠位姿（与起点同侧）：
      * <p>x = -(72 - 24 - 9) = -39：底盘中心 x=-39，前沿 (x - L) ≈ -47.82 进入停靠区左侧。
-     * <p>y = -(72 - chassisHalfLengthIn) = -63.18：底盘后缘贴场地底 y=-72。
+     * <p>y = -(72 - chassisHalfLengthIn - 4) = -59.18：比贴边（-63.18）往里挪 4 in。
      * <p>heading = π：朝左驶入红方停靠区。
      */
-    public static Pose2d StopPoseRedMirrorY = new Pose2d(-(72 - 24 - 9), -(72 - 8.81968504), Math.PI);
+    public static Pose2d StopPoseRedMirrorY = new Pose2d(-(72 - 24 - 9), -(72 - 8.81968504 - 4), Math.PI);
 
     /**
      * MirrorY 蓝队专用停靠位姿：{@link #StopPoseRedMirrorY} 的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
-     * 推导：(39, 63.18, 0)，朝右驶入蓝方停靠区。
+     * 推导：(39, 59.18, 0)，朝右驶入蓝方停靠区。
      */
-    public static Pose2d StopPoseBlueMirrorY = new Pose2d(72 - 24 - 9, 72 - 8.81968504, 0);
+    public static Pose2d StopPoseBlueMirrorY = new Pose2d(72 - 24 - 9, 72 - 8.81968504 - 4, 0);
     /**
      * 红队首个自动发射区域（单位：英寸，凸多边形顶点）。
      * 顶点：(24,-12)、(48,-30)、(48,-3)、(72,-30)、(72,-3)。

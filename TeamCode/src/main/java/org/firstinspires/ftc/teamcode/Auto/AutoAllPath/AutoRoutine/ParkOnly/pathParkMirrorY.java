@@ -21,7 +21,7 @@ public class pathParkMirrorY {
                 .setReversed(true)
                 .splineToSplineHeading(new Pose2d(-61.85, 55.35, Math.toRadians(0.0)), Math.toRadians(-180.0))
                 .waitSeconds(2.5)
-                .strafeToConstantHeading(new Vector2d(-61.91, 47.25))
+                .strafeToConstantHeading(new Vector2d(-57.91, 47.25))
                 .build();
     }
 }

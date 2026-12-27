@@ -10,6 +10,6 @@ public class pathParkMirrorY_waypoints {
     public static final Pose2d[] POINTS = new Pose2d[] {
             new Pose2d(-8.75, 61.430315, Math.toRadians(90.0)),
             new Pose2d(-61.85, 55.35, Math.toRadians(0.0)),
-            new Pose2d(-61.91, 47.25, Math.toRadians(0.0)),
+            new Pose2d(-57.91, 47.25, Math.toRadians(0.0)),
     };
 }

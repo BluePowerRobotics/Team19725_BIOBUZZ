@@ -219,7 +219,7 @@ const GPATHS = {
   path1: {
     file:'Routine/Routine/path1.java + path1_waypoints.java',
     points:[ [-18.75,-61.930315,90], [-54.534661,-26.75,180], [-34.05,51.35,-70],
-             [-24.75,56.85,90], [-11.05,46.25,-75], [-61.91,25.25,0] ],
+             [-24.75,56.85,90], [-11.05,46.25,-75], [-57.91,25.25,0] ],
     segs:[
       {call:'splineToLinearHeading',  kind:'spline', m:'linear', i:1, tan:180,  rev:false, wait:2.5},
       {call:'strafeToSplineHeading',  kind:'strafe', m:'spline', i:2, tan:null, rev:false, wait:3.0},
@@ -239,7 +239,7 @@ const GPATHS = {
   routinePush: {
     file:'Routine/PushGroundBall/pathAutoRoutine_PushGroundBall.java + _waypoints.java',
     points:[ [-11.75,-61.930315,90], [-9.05,-47.25,90], [-57.64,-56.85,-90], [-57.64,-22.75,180],
-             [-34.05,51.35,-70], [-24.75,56.85,-70], [-10.93,46.25,-75], [-61.91,25.25,0] ],
+             [-34.05,51.35,-70], [-24.75,56.85,-70], [-10.93,46.25,-75], [-57.91,25.25,0] ],
     segs:[
       {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:1, tan:90,  rev:false, wait:0},
       {call:'splineTo',                kind:'spline', m:'tangent', i:2, tan:-90, rev:false, wait:0},
@@ -252,7 +252,7 @@ const GPATHS = {
   },
   spMirror: {
     file:'ShootAndPark/MirrorY/pathShootAndParkMirrorY.java + _waypoints.java',
-    points:[ [-8.75,61.430315,90], [-61.91,47.25,0] ],
+    points:[ [-8.75,61.430315,90], [-57.91,47.25,0] ],
     segs:[
       {call:'splineToSplineHeading', kind:'spline', m:'spline', i:1, tan:-180, rev:true, wait:0}
     ]
@@ -266,7 +266,7 @@ const GPATHS = {
   },
   parkAfterHiveDown: {
     file:'ShootAndPark/MirrorY/pathParkAfterHiveDown.java + _waypoints.java',
-    points:[ [-9.05,-57.85,90], [-47.95,-30.05,90], [-61.91,25.25,0] ],
+    points:[ [-9.05,-57.85,90], [-47.95,-30.05,90], [-57.91,25.25,0] ],
     segs:[
       {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,  rev:false, wait:0},
       {call:'splineToSplineHeading', kind:'spline', m:'spline',  i:2, tan:110, rev:false, wait:0}
@@ -283,7 +283,7 @@ const GPATHS = {
   },
   spTake: {
     file:'ShootAndPark/TakeGroundBall/pathShootAndPark_TakeGroundBall.java + _waypoints.java',
-    points:[ [-11.75,-61.930315,90], [-10.35,-45.45,90], [-53.55,-60.75,-90], [-34.75,49.25,-70], [-61.91,25.25,0] ],
+    points:[ [-11.75,-61.930315,90], [-10.35,-45.45,90], [-53.55,-60.75,-90], [-34.75,49.25,-70], [-57.91,25.25,0] ],
     segs:[
       {call:'splineTo',              kind:'spline', m:'tangent', i:1, tan:90,      rev:false, wait:0},
       {call:'splineTo',              kind:'spline', m:'tangent', i:2, tan:-909090, rev:false, wait:1.5},
@@ -293,7 +293,7 @@ const GPATHS = {
   },
   parkMirror: {
     file:'ParkOnly/pathParkMirrorY.java + _waypoints.java',
-    points:[ [-8.75,61.430315,90], [-61.85,55.35,0], [-61.91,47.25,0] ],
+    points:[ [-8.75,61.430315,90], [-61.85,55.35,0], [-57.91,47.25,0] ],
     segs:[
       {call:'splineToSplineHeading',   kind:'spline', m:'spline',  i:1, tan:-180, rev:true,  wait:2.5},
       {call:'strafeToConstantHeading', kind:'strafe', m:'constant',i:2, tan:null, rev:false, wait:0}
@@ -364,7 +364,7 @@ function S_sweepEnd(){
 }
 function S_park(short, detail){
   return {k:'park', short: short || '停靠 + 收炮台',
-    detail: detail || 'GoToStopPose / buildPathParkingSmart → PARKING：停靠到位后 turretBig/turretSmall.updateStow() 收炮台'};
+    detail: detail || 'GoToStopPose / buildPathParkingSmart → PARKING：停靠到位后 turretBig/turretSmall.updateManualStartPose() 收炮台'};
 }
 /** 条件分支 / HIVE 检测 / 原地掉头：与发射·吃球·吸球·推球·铲子·停靠 并列的第 7 类状态 */
 function S_branch(short, detail){
@@ -548,8 +548,8 @@ progA({
      note:'起点 = 上一段终点 (59.10, -10.30) h180°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndRed() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(RED) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，tangent 110°→实车帧 200°）',
-     st:[S_park('停靠 (-24.00, -63.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateStow() 收炮台后 STOP；' +
-                 '不再走普通停车路径 pathParkMirrorY；末段终点 (-24.00, -63.16) h90°（切线 200° 不是航向）')]}
+     st:[S_park('停靠 (-24.00, -59.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：turretBig/turretSmall.updateManualStartPose() 收炮台后 STOP；' +
+                 '不再走普通停车路径 pathParkMirrorY；末段终点 (-24.00, -59.16) h90°（切线 200° 不是航向）')]}
   ]
 });
 progA({
@@ -594,8 +594,8 @@ progA({
      note:'起点 = 上一段终点 (-59.10, 10.30) h0°（原地转 180° 后位姿，直接由 HiveDownPathJsonData.hiveDownEndBlue() 派生，两段零间隙）'},
     {p:'parkAfterHiveDown', l:1, br:true, brc:'hiveDown', hRead:true,
      act:'ParkAfterHiveDownPathJsonData.buildPath(BLUE) · parkAfterHiveDown[1]（splineToSplineHeading，HeadingMode.SPLINE，蓝方切线 20°）',
-     st:[S_park('停靠 (24.00, 63.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +
-                 '末段终点 (24.00, 63.16) h-90°（切线 20° 不是航向）')]}
+     st:[S_park('停靠 (24.00, 59.16)', '专用停车路线跑完 → PARK_BY_HIVE_DOWN：收炮台后 STOP；' +
+                 '末段终点 (24.00, 59.16) h-90°（切线 20° 不是航向）')]}
   ]
 });
 progA({

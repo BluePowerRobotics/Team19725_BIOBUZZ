@@ -9,6 +9,6 @@ public class pathParkAfterHiveDown_waypoints {
     Pose2d[] points = new Pose2d[] {
             new Pose2d(-10.75, -57.85, Math.toRadians(90.0)),
             new Pose2d(-47.95, -30.05, Math.toRadians(90.0)),
-            new Pose2d(-61.91, 25.25, Math.toRadians(0.0)),
+            new Pose2d(-57.91, 25.25, Math.toRadians(0.0)),
     };
 }

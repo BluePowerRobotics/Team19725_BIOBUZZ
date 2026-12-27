@@ -18,7 +18,7 @@ public class pathShootAndParkMirrorY {
     public static Action route(MecanumDrive drive) {
         return drive.actionBuilder(START_POSE)
                 .setReversed(true)
-                .splineToSplineHeading(new Pose2d(-61.91, 47.25, Math.toRadians(0.0)), Math.toRadians(-180.0))
+                .splineToSplineHeading(new Pose2d(-57.91, 47.25, Math.toRadians(0.0)), Math.toRadians(-180.0))
                 .build();
     }
 }

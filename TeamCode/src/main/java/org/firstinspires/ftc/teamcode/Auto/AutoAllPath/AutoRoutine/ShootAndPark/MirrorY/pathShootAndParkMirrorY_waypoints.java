@@ -9,6 +9,6 @@ public class pathShootAndParkMirrorY_waypoints {
     // 索引 0 = 起点，索引 i = pathShootAndParkMirrorY.java 第 i 个 builder 调用的目标位姿。
     public static final Pose2d[] POINTS = new Pose2d[] {
             new Pose2d(-8.75, 61.430315, Math.toRadians(90.0)),
-            new Pose2d(-61.91, 47.25, Math.toRadians(0.0)),
+            new Pose2d(-57.91, 47.25, Math.toRadians(0.0)),
     };
 }
