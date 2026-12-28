@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -62,7 +60,6 @@ import java.util.List;
  * 解算失败时 {@code MT1Localizer#getPose()} 会回退为未经修正的受污染位姿。
  */
 @Config
-@Disabled
 @TeleOp(name = "Fusion Test", group = "Fusion")
 public class FusionTestOpMode extends LinearOpMode {
 

@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -100,7 +98,6 @@ import java.util.Locale;
  * 回升」自动成为辨识样本，<b>不需要额外做阶跃实验</b>。判读方式见 {@link #emitInertia()}。
  */
 @Config
-@Disabled
 @TeleOp(name = "AimModelCalibration", group = "Tuning")
 public class AimModelCalibrationTuner extends LinearOpMode {
 

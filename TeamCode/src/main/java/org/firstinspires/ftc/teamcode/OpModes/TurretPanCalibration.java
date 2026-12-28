@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import static org.firstinspires.ftc.teamcode.utility.Time.seconds;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -49,7 +47,6 @@ import java.util.Locale;
  * {@code bigServoZeroPos} / {@code smallServoZeroPos}。
  */
 @Config
-@Disabled
 @TeleOp(name = "TurretPanCalibration", group = "Tests")
 public class TurretPanCalibration extends LinearOpMode {
 

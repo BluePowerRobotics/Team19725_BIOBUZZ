@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -36,7 +34,6 @@ import org.firstinspires.ftc.teamcode.Controllers.Shooter.PrototypeShooter.Proto
  * steadyWindowSec 取稳态均值窗口；tRecover 期望恢复时间；ratio 取 3~5。
  */
 @Config
-@Disabled
 @TeleOp(name = "Tune6.1 StepResponse", group = "Tuning")
 public class StepResponseTuner extends LinearOpMode {
 

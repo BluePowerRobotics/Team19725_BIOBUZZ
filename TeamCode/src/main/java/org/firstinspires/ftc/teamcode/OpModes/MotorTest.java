@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -39,7 +37,6 @@ import org.firstinspires.ftc.teamcode.utility.PID.SlotConfig;
  * 加入 plot 观察闭环响应。这里的 PID 参数为占位值，需实机整定。
  */
 @Config
-@Disabled
 @TeleOp(name = "MotorTest", group = "Tests")
 public class MotorTest extends LinearOpMode {
 

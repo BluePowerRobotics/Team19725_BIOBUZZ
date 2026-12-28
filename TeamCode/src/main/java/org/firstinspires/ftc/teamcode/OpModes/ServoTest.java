@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -27,7 +25,6 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
  * positionStep / minPosition / maxPosition；观察舵机实际行程与遥测的对应关系。
  */
 @Config
-@Disabled
 @TeleOp(name = "ServoTest", group = "Tests")
 public class ServoTest extends LinearOpMode {
 

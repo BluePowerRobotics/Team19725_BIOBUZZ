@@ -1,13 +1,10 @@
 package org.firstinspires.ftc.teamcode.Controllers.Sweeper;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-@Disabled
 @TeleOp(name="SweeperTester", group="Tests")
 public class SweeperTester extends LinearOpMode {
     Sweeper sweeper;

@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -70,7 +68,6 @@ import java.util.Locale;
  * 避免误操作。所有结果仅用于台架排查，不参与比赛逻辑。
  */
 @Config
-@Disabled
 @TeleOp(name = "Tune Motor Curve", group = "Tuning")
 public class MotorSpeedCurveTuner extends LinearOpMode {
 

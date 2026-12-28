@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.Controllers.Chassis;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -14,7 +12,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * TeleOp 模式，手柄遥控+实时定位显示
  * 硬件：REV Expansion Hub + 4路带编码器直流电机 + 游戏手柄（FTC 标准）
  */
-@Disabled
 @TeleOp(name = "MecanumDrive_EncoderLocalization", group = "FTC")
 public class ChassisExample extends OpMode {
 

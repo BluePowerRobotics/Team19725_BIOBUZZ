@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -64,7 +62,6 @@ import java.util.Locale;
  * {@link #brakeWhenPowerZero} 设为 false（下一次测试生效）。
  */
 @Config
-@Disabled
 @TeleOp(name = "ChassisMotorTester", group = "Tests")
 public class ChassisMotorTester extends LinearOpMode {
 

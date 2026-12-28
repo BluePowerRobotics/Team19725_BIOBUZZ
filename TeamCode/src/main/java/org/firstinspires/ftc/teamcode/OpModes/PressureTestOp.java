@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -29,7 +27,6 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.PressureSwitcher;
  *   先读取典型压力下的 Filtered Voltage，再把 threshold 调到略低于该值。
  */
 @Config
-@Disabled
 @TeleOp(name = "PressureTestOp", group = "Tests")
 public class PressureTestOp extends LinearOpMode {
 

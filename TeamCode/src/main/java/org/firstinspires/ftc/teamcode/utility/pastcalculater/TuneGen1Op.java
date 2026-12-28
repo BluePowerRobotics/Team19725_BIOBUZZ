@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.utility.pastcalculater;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -27,7 +25,6 @@ import java.util.Locale;
  * <p>结果只打进遥测与 CSV（{@code t,duty,velocity,phase}），**不会**自动写回
  * {@link Gen1Params}——是否采纳由人判断（第 4 代整定也是这个规矩）。
  */
-@Disabled
 @TeleOp(name = "TuneGen1 PIDSVA 整定", group = "PastCompare")
 public class TuneGen1Op extends LinearOpMode {
 

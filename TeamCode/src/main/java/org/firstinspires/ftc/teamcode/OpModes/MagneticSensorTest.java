@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -24,7 +22,6 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
  *      设为"有磁"时读到的电平（高有效 = true，低有效 = false）。
  */
 @Config
-@Disabled
 @TeleOp(name = "MagneticSensorTest", group = "Tests")
 public class MagneticSensorTest extends LinearOpMode {
 

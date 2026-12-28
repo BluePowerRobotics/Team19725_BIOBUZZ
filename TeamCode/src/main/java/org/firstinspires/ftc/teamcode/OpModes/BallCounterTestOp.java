@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -52,7 +50,6 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
  * （0.5 附近抗抖更强，0.9 附近响应更快）。
  */
 @Config
-@Disabled
 @TeleOp(name = "BallCounterTestOp", group = "Tests")
 public class BallCounterTestOp extends LinearOpMode {
 

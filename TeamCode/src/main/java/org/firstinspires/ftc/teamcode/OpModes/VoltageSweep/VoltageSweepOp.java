@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.VoltageSweep;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -60,7 +58,6 @@ import java.util.Map;
  * 详见同目录 {@code GUIDE.md}。
  */
 @Config
-@Disabled
 @TeleOp(name = "VoltageSweep", group = "Tests")
 public class VoltageSweepOp extends LinearOpMode {
 

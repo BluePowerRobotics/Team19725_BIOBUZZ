@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -59,7 +57,6 @@ import java.util.Locale;
  * 以及按 {@link #tauClTarget} 反解的 kp/ki 建议值（与当前 {@code FlywheelParams} 的差）。
  */
 @Config
-@Disabled
 @TeleOp(name = "Tune6.8 Inertia", group = "Tuning")
 public class InertiaTuner extends LinearOpMode {
 

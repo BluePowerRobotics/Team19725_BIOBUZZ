@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -33,7 +31,6 @@ import java.util.List;
  * 但解算成功帧不应出现跳变。按 <b>B</b> 清零统计。
  */
 @Config
-@Disabled
 @TeleOp(name = "MT1 Test", group = "Vision")
 public class MT1Test extends LinearOpMode {
 

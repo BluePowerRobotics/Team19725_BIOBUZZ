@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import android.graphics.Bitmap;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -34,7 +32,6 @@ import java.util.Random;
  * <p>使用方式：在 Driver Station / Dashboard 的 OpMode 列表中选择
  * “DashTest (20 FPS)”，Init 后 Start；然后在 Dashboard 右上角选择 “Test” 预设。</p>
  */
-@Disabled
 @TeleOp(name = "DashTest (20 FPS)", group = "Test")
 public class DashboardTestOpMode extends LinearOpMode {
 

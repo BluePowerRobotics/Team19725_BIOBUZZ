@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -41,7 +39,6 @@ import java.util.Locale;
  * settleSec 测量前稳定时长；windowSec 取均值窗口。
  */
 @Config
-@Disabled
 @TeleOp(name = "Tune6.5 Feedforward", group = "Tuning")
 public class FeedforwardTuner extends LinearOpMode {
 
