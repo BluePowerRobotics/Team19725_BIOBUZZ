@@ -451,8 +451,8 @@ public class Shooter {
     private int targetSpeed = 0;
     /** 最近一次下发的俯仰舵机位置（钳制后） */
     private double targetPitch = 0;
-    /** 最近一次下发的扳机状态：true = 释放（发射） */
-    private boolean triggerReleased = false;
+    /** 最近一次下发的扳机状态：true = 打开（放球进飞轮） */
+    private boolean triggerOpen = false;
 
     /** 上一次的俯仰目标，用于检测目标变更 */
     private double lastPitchCommand = Double.NaN;
@@ -693,11 +693,11 @@ public class Shooter {
      * 仅更新扳机状态与舵机位置，不重算速度环。
      * 供自动瞄准在「本帧解算就绪」后单独扣扳机，避免用上一帧状态提前发射。
      *
-     * @param release 扳机是否释放（true = 释放/发射）
+     * @param open 扳机是否打开（true = 放球进飞轮）
      */
-    public void setTrigger(boolean release) {
-        triggerReleased = release;
-        triggerServo.setPosition(release ? params.triggerOnPos : params.triggerOffPos);
+    public void setTrigger(boolean open) {
+        triggerOpen = open;
+        triggerServo.setPosition(open ? params.triggerOnPos : params.triggerOffPos);
     }
 
     /**
@@ -706,7 +706,7 @@ public class Shooter {
      */
     public void stop() {
         targetSpeed = 0;
-        triggerReleased = false;
+        triggerOpen = false;
         triggerServo.setPosition(params.triggerOffPos);
         motor.setPower(0);
         power = 0;
@@ -757,9 +757,9 @@ public class Shooter {
         return targetPitch;
     }
 
-    /** @return 最近一次下发的扳机状态 */
-    public boolean isTriggerReleased() {
-        return triggerReleased;
+    /** @return 最近一次下发的扳机状态（true = 打开） */
+    public boolean isTriggerOpen() {
+        return triggerOpen;
     }
 
     /** @return 最近一次下发的占空比 */
@@ -815,7 +815,7 @@ public class Shooter {
         telemetry.addData(name + " duty P", "%.4f", calculator.getPTerm());
         telemetry.addData(name + " duty I", "%.4f", calculator.getITerm());
         telemetry.addData(name + " pitch", "%.3f", targetPitch);
-        telemetry.addData(name + " trigger released", triggerReleased);
+        telemetry.addData(name + " trigger open", triggerOpen);
         telemetry.addData(name + " ready", isReady());
 
         if (telemetryDetailed) {

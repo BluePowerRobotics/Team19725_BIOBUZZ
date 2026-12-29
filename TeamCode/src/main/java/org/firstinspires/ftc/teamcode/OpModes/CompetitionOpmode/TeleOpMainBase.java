@@ -50,8 +50,10 @@ import java.util.Locale;
  *   <li>B（按下） → 切换 <b>自动瞄准 / 手动瞄准</b>，默认自动瞄准</li>
  *   <li>Y（自动瞄准，按下） → 切换预载开关；手动瞄准（按住） → 持续复制自动瞄准参数，
  *       松开后保持（俯仰/转速/平转），直到再次动摇杆或方向键</li>
- *   <li>自动瞄准：A（按住） → 允许发射（<b>始终同时释放大球与小球扳机</b>），
- *       同时持续刹车并停住底盘；RB → 强制释放两个扳机；
+ *   <li>自动瞄准：A（按住） → 允许发射（<b>两侧扳机各自锁存打开</b>：一次打开即保持到松开 A），
+ *       同时持续刹车并停住底盘；会话内不满足就绪条件时不开扳机，送球一旦开始即保持
+ *       （受撞中断后需已锁存侧重新就绪才恢复）；
+ *       RB（A 发射会话内） → 强制打开两个扳机并立即送球；
  *       十字键 上/下 → 大球射速微调，左/右 → 小球射速微调（步长 {@link #autoSpeedTrimStep}，
  *       恒定叠加在模型解算转速上）；左摇杆 Y → 小球仰角微调，右摇杆 Y → 大球仰角微调
  *       （与手动同逻辑：速率积分、松手保持，速率 {@link #autoPitchTrimRatePerSec} 更小，
@@ -66,10 +68,27 @@ import java.util.Locale;
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
  * 若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打）。启动时同理。
  *
- * <p><b>送球联动</b>：任一发射器释放扳机后先等待 {@link #fireFeedDelaySec}，
- * 再自动 {@code setGiveBallWithIntake()} 向炮台送球（延迟期间集球器停转）；
- * 期间忽略一操的吃球/吐出指令；发射停止后恢复一操控制
- * （RB 吐出 &gt; LB 吃球 &gt; 均未按则停转）。
+ * <p><b>送球联动</b>：自动瞄准采用<b>扳机会话锁存</b>（{@link Turret#setTriggerLatched(boolean)}）：
+ * 会话（A 按住且已武装）内扳机一旦打开就保持，不再反复开关扳机；送球在会话开始后等待
+ * {@link #fireFeedDelaySec} <b>一次</b>，随后<b>一次成立即保持</b> ——
+ * 会话内只要「已打开的扳机全部就绪」成立过一次，就一直 {@code setGiveBallWithIntake()}，
+ * 每颗球造成的飞轮掉速、俯仰/平转重算都不再打断送球；
+ * 即<b>只有底盘受撞移动（清除保持标志，恢复后需重新就绪）或会话结束才停止送球</b>
+ * （两侧扳机都关闭时不送球，避免把球顶在关闭的闸门上）。
+ * 扳机侧另有<b>发射资格滞回</b>：已锁存打开后，射程判据放宽
+ * {@link Turret#fireRangeHysteresisIn}、平转可行性放宽 {@link Turret#fireYawHysteresisRad}，
+ * 且需连续多帧失去资格才真正关扳机 —— 射程/指向恰在模型边界抖动时不会打断送球。
+ * 扳机保持关闭的一侧球停在扳机上，不会被误发。期间忽略一操的吃球/吐出指令；
+ * 发射停止后恢复一操控制（RB 吐出 &gt; LB 吃球 &gt; 均未按则停转）。
+ * 手动瞄准仍按「扳机按住 + 延迟」送球。
+ *
+ * <p><b>受撞中断</b>（仅自动瞄准）：发射会话（A 按住且已武装）期间，若定位速度模长超过
+ * {@link #impactSpeedThresholdInPerSec} 或角速度超过 {@link #impactOmegaThresholdRadPerSec}
+ * （A 按住时底盘已强制刹车，此时报速度只可能是被撞/被推/被顶转），立即停止送球、扳机状态不动，
+ * 并清除「送球已成立」标志；速度回落并持续静止 {@link #impactRecoverSec} 后，
+ * 需已锁存扳机侧重新就绪（飞轮达速、俯仰到位）才恢复送球，且不再重复等待
+ * {@link #fireFeedDelaySec}，炮台按新位姿重算的俯仰/转速自行跟踪。
+ * 松开 A 则立即停止送球并关闭扳机。
  */
 @Config
 public abstract class TeleOpMainBase extends LinearOpMode {
@@ -189,12 +208,45 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     // ==================== 发射送球延迟 ====================
 
     /**
-     * 发射时先释放扳机，延迟该时长后再启动送球（秒）；<= 0 表示立即送球。
+     * 发射时先打开扳机，延迟该时长后再启动送球（秒）；&lt;= 0 表示立即送球。
      * 延迟期间集球器停转，避免扳机尚未完全打开时球就顶上来。
+     * 延迟按<b>送球会话</b>只计一次（自动瞄准 = A 会话，手动瞄准 = 扳机按住），
+     * 会话中途的就绪抖动不再重新计时。
      */
     public static double fireFeedDelaySec = 0.3;
-    /** 本轮发射开始（扳机首次释放）时刻 (s)，基于 getRuntime()；< 0 表示当前未发射 */
-    private double fireStartTime = -1;
+    /** 本次送球会话开始时刻 (s)，基于 getRuntime()；&lt; 0 表示当前不在送球会话中 */
+    private double fireSessionStart = -1;
+    /** 上一帧是否处于送球会话中，用于识别会话上升沿（自动/手动共用） */
+    private boolean lastFeedSession = false;
+
+    // ==================== 发射中受撞中断（仅自动瞄准） ====================
+
+    /**
+     * 底盘速度模长阈值 (in/s)。发射会话（A 按住）中超过该值即判定为「被撞而移动」，
+     * 立即停止送球（扳机保持），避免继续用旧位姿算出的参数送球打偏。
+     */
+    public static double impactSpeedThresholdInPerSec = 6.0;
+    /**
+     * 底盘角速度阈值 (rad/s)。纯旋转推挤时线速度可能很小，但朝向一变旧位姿解算同样作废，
+     * 因此与 {@link #impactSpeedThresholdInPerSec} 并列单独判定。
+     */
+    public static double impactOmegaThresholdRadPerSec = 0.6;
+    /**
+     * 受撞停止后需连续静止的确认时长 (s)。确认期间同样不送球；期满且无新撞击后
+     * 按新位姿重算发射参数，机构重新到位（达速）即可直接送球。
+     */
+    public static double impactRecoverSec = 0.2;
+
+    /** 最近一次判定受撞的时刻 (s)，基于 getRuntime()；< 0 表示本次发射会话内无受撞记录 */
+    private double lastImpactTime = -1;
+    /** 本帧送球是否被受撞/静止确认扣留（仅遥测用） */
+    private boolean impactBlockingNow = false;
+    /**
+     * 本次送球会话内「送球已成立」标志：自动瞄准下一旦满足（延迟到 + 已锁存 + 就绪）
+     * 即置真并保持到会话结束，此后只有底盘移动（受撞）才停送球，飞轮掉速 / 俯仰与平转
+     * 重算都不再打断送球；受撞时清除，恢复后需重新满足就绪条件才继续送球。
+     */
+    private boolean feedLatched = false;
 
     /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
     private boolean lastEatHeld = false;
@@ -280,6 +332,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
         turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
+        // TeleOp 自动瞄准采用扳机会话锁存：一次打开即保持到松开 A，就绪抖动只影响能否开始送球
+        turretBig.setTriggerLatched(true);
+        turretSmall.setTriggerLatched(true);
         // init 阶段不下发任何舵机/电机指令：炮台状态由构造器复位，首次 update 才开始驱动
 
         telemetry.setMsTransmissionInterval(20);
@@ -380,6 +435,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 fireArmed = true;
             }
             boolean fireKey = gamepad2.a && fireArmed;
+            // 自动瞄准发射会话（A 按住且已武装）：扳机锁存、受撞检测与 RB「中途强制送球」都以它为界，
+            // 松开 A 会话即结束 —— 立即停送球并关扳机（锁存随之清除）。
+            boolean fireSession = autoAim && fireKey;
 
             // 自动瞄准人工微调：十字键射速、摇杆 Y 仰角（仅自动瞄准时更新）
             if (autoAim) {
@@ -409,9 +467,11 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 readySmall = turretSmall.updateAutoAssist();
                 syncManualTargetsFromTurret();
             } else if (autoAim) {
-                // 自动瞄准：A 按住即允许发射（同时刹车，见 P1 底盘段），且始终同时释放两个扳机；
-                // RB 强制释放（无视就绪与平转，也不受武装限制）
-                boolean forceRelease = gamepad2.right_bumper;
+            // 自动瞄准：A 按住即允许发射（同时刹车，见 P1 底盘段）；两侧扳机各自锁存：
+            // 一次打开即保持到松开 A；送球同样一次成立即保持，只有底盘移动或松开 A 才停送球
+            // （见下方送球联动）。
+                // RB 在会话内强制打开（无视就绪，但仍要求指向可达且射程在模型有效区间内）
+                boolean forceRelease = fireSession && gamepad2.right_bumper;
                 readyBig = turretBig.update(fireKey, preloadEnabled, forceRelease);
                 readySmall = turretSmall.update(fireKey, preloadEnabled, forceRelease);
             } else {
@@ -423,25 +483,72 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 recordShotIfTriggered(autoAim);
             }
 
-            // ======== 送球联动：扳机释放 → 强制供球，发射期间忽略一操 ========
-            // 自动瞄准以 Turret 实际释放状态为准：它含 fireHoldTime 的最短保持窗口，
-            // 否则就绪状态在档位边界逐帧抖动会让送球跟着断续，打断装填。
+            // ======== 送球联动：扳机锁存 → 就绪后一次成立即保持，发射期间忽略一操 ========
+            // 自动瞄准采用扳机会话锁存（Turret.setTriggerLatched）：A 会话内扳机打开后保持，
+            // 送球一旦成立也保持 —— 此后只有底盘移动（受撞）或会话结束才停送球。
             // 手动瞄准的扳机就是已武装的 fireKey 本身。
             // 供球优先级最高；发射停止后恢复一操控制（RB 吐出 > LB 吃球 > 停转）。
             boolean firing = autoAim
                     ? (turretBig.isFiring() || turretSmall.isFiring())
                     : (!assistHeld && fireKey);
-            // 发射时先开扳机，延迟 fireFeedDelaySec 后再开始送球；发射结束立即复位计时
             double now = getRuntime();
-            boolean feeding;
-            if (firing) {
-                if (fireStartTime < 0) {
-                    fireStartTime = now;
+
+            // ---- 自动瞄准：发射会话中的底盘受撞检测 ----
+            // A 按住期间底盘已被强制刹车，此时定位仍报出明显速度/角速度只可能是被撞、被推或被顶转。
+            // 撞一下位姿就变了：旧位姿算出的平转/俯仰/转速全部作废，必须先停送球，
+            // 等静止确认且机构按新位姿重新就绪后再恢复送球。
+            boolean impactedNow = false;
+            if (fireSession) {
+                double speed = chassisSpeedMagnitude();
+                double turnRate = chassisTurnRate();
+                if ((Double.isFinite(speed) && speed > impactSpeedThresholdInPerSec)
+                        || (Double.isFinite(turnRate) && turnRate > impactOmegaThresholdRadPerSec)) {
+                    lastImpactTime = now;
+                    impactedNow = true;
                 }
-                feeding = (now - fireStartTime) >= Math.max(0.0, fireFeedDelaySec);
-            } else {
-                fireStartTime = -1;
-                feeding = false;
+            }
+            boolean impactHold = fireSession
+                    && (impactedNow || (lastImpactTime > 0
+                        && (now - lastImpactTime) < Math.max(0.0, impactRecoverSec)));
+            impactBlockingNow = impactHold;
+            // 撞后位姿已变：作废「送球已成立」标志，恢复时必须重新满足「已锁存侧全部就绪」，
+            // 避免在炮台按新位姿回转/俯仰的途中继续出球打偏。
+            if (impactedNow) {
+                feedLatched = false;
+            }
+
+            // 送球会话：自动瞄准 = A 会话（扳机锁存），手动瞄准 = 扳机按住。
+            // 开扳机延迟按会话只计一次：中途的就绪/受撞中断不会让延迟重新计时。
+            boolean feedSession = autoAim ? fireSession : firing;
+            if (feedSession && !lastFeedSession) {
+                fireSessionStart = now;
+            }
+            if (!feedSession) {
+                fireSessionStart = -1;
+                lastImpactTime = -1;      // 会话结束：清空受撞状态，下一段发射重新判定
+                feedLatched = false;      // 会话结束：送球保持标志复位
+            }
+            lastFeedSession = feedSession;
+
+            boolean feeding = feedSession
+                    && (now - fireSessionStart) >= Math.max(0.0, fireFeedDelaySec)
+                    && !impactHold;
+            if (autoAim) {
+                // 就绪条件只决定「第一次送球」能否开始：保持关闭的一侧球停在扳机上，不会被误发；
+                // 超程/指向不可达的一侧不会锁存，因此不会拖住另一侧的正常发射。
+                boolean latchedAny = turretBig.isFiring() || turretSmall.isFiring();
+                boolean latchedAllReady = (!turretBig.isFiring() || readyBig)
+                        && (!turretSmall.isFiring() || readySmall);
+                if (feeding && latchedAny && latchedAllReady) {
+                    feedLatched = true;
+                }
+                // 一次成立即保持：每颗球的飞轮掉速、俯仰/平转重算都不再打断送球；
+                // 受撞会清除该标志（见上），恢复后须重新就绪才继续送球。
+                feeding = feeding && feedLatched;
+                // RB（会话内）：立刻强制送球，无视受撞扣留与开扳机延迟
+                if (fireSession && gamepad2.right_bumper) {
+                    feeding = true;
+                }
             }
             // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
             // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
@@ -462,7 +569,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 if (feeding) {
                     sweeper.setGiveBallWithIntake();
                 } else {
-                    sweeper.setStop();         // 扳机已开，等待延迟结束后再送球
+                    sweeper.setStop();         // 扳机已开，等待开扳机延迟 / 受撞静止确认后再送球
                 }
             } else if (gamepad1.right_bumper) {
                 eatEndRetractActive = false;   // 手动输出优先
@@ -522,6 +629,10 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                     ? "AUDIENCE_DOWN" : "AUDIENCE_UP");
             telemetry.addData("Fire ready big", readyBig);
             telemetry.addData("Fire ready small", readySmall);
+            if (autoAim) {
+                telemetry.addData("Chassis speed (in/s)", "%.1f", chassisSpeedMagnitude());
+                telemetry.addData("Impact hold (feed paused)", impactBlockingNow);
+            }
             if (shotLoggingActive) {
                 telemetry.addData("Shot CSV rows", shotRowCount);
                 telemetry.addData("Shot CSV path", shotLogger.getPath());
@@ -584,8 +695,8 @@ public abstract class TeleOpMainBase extends LinearOpMode {
      * 由 {@code fired_big / fired_small} 标明本行对应的释放侧。
      */
     private void recordShotIfTriggered(boolean autoMode) {
-        boolean trigBig = turretBig.getShooter().isTriggerReleased();
-        boolean trigSmall = turretSmall.getShooter().isTriggerReleased();
+        boolean trigBig = turretBig.getShooter().isTriggerOpen();
+        boolean trigSmall = turretSmall.getShooter().isTriggerOpen();
         boolean risingBig = trigBig && !prevTriggerBig;
         boolean risingSmall = trigSmall && !prevTriggerSmall;
         prevTriggerBig = trigBig;
@@ -689,6 +800,42 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             }
         }
         return next;
+    }
+
+    /**
+     * 底盘速度模长 (in/s)，取自本帧 {@link RobotPosition#update()} 的定位速度估计
+     * （Pinpoint / 融合定位；模长与坐标系选择无关）。
+     *
+     * @return 速度模长；RobotPosition 未初始化或速度非法时为 NaN
+     */
+    private static double chassisSpeedMagnitude() {
+        RobotPosition robotPosition = RobotPosition.getInstanceOrNull();
+        if (robotPosition == null || robotPosition.currentVelocity2d == null) {
+            return Double.NaN;
+        }
+        double vx = robotPosition.currentVelocity2d.linearVel.x;
+        double vy = robotPosition.currentVelocity2d.linearVel.y;
+        if (!Double.isFinite(vx) || !Double.isFinite(vy)) {
+            return Double.NaN;
+        }
+        return Math.hypot(vx, vy);
+    }
+
+    /**
+     * 底盘角速度绝对值 (rad/s)，取自本帧 {@link RobotPosition#update()} 的定位速度估计。
+     *
+     * <p>与 {@link #chassisSpeedMagnitude()} 并列使用：被顶转时线速度可能很小，
+     * 但朝向一变旧位姿解算同样作废，仅靠线速度会漏判。
+     *
+     * @return 角速度绝对值；RobotPosition 未初始化或角速度非法时为 NaN
+     */
+    private static double chassisTurnRate() {
+        RobotPosition robotPosition = RobotPosition.getInstanceOrNull();
+        if (robotPosition == null || robotPosition.currentVelocity2d == null) {
+            return Double.NaN;
+        }
+        double omega = robotPosition.currentVelocity2d.angVel;
+        return Double.isFinite(omega) ? Math.abs(omega) : Double.NaN;
     }
 
     /**

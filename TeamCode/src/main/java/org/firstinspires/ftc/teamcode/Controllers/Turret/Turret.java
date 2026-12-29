@@ -42,14 +42,35 @@ public class Turret {
     /** 小球发射器旋转中心在地面的投影，在相对坐标系中的坐标（英寸） */
     public static Vector2D RelPosSmall = new Vector2D(-2.362, 4.567);
 
-    /** 自动发射时扳机的最短连续释放时间 (秒) */
+    /** 自动发射时扳机的最短连续释放时间 (秒)；仅保持窗口模式（自动阶段）生效，锁存模式不使用 */
     public static double fireHoldTime = 0.15;
+
+    /**
+     * 锁存模式下"已打开后"射程资格的放宽量 (in)。
+     *
+     * <p>射程恰在 {@code minRange / maxRange} 边界时，定位噪声会让
+     * {@link Shooter.ShotSolution#rangeValid} 逐帧翻转。已锁存发射时把判据放宽该值，
+     * 配合 {@link TriggerGate} 的多帧容限，保证"一次达到发射条件即持续送球"，
+     * 不会因为边界抖动把球顶在刚关上的闸门上。
+     */
+    public static double fireRangeHysteresisIn = 2.0;
+
+    /** 锁存模式下"已打开后"平转可行性判据的放宽量 (rad)，作用同 {@link #fireRangeHysteresisIn} */
+    public static double fireYawHysteresisRad = Math.toRadians(2.0);
 
     /** 场地中心：平分线 180°退化时用于选择半侧 */
     private static final Vector2D FIELD_CENTER = new Vector2D(0, 0);
 
     /** 自动阶段由上层 Action 临时指定的扳机保持时长 (秒)；<= 0 表示使用全局 fireHoldTime */
     private double fireHoldTimeOverride = -1;
+
+    /**
+     * true = 扳机锁存模式（TeleOp 自动瞄准）：一次发射会话内扳机打开后保持，
+     * 中途就绪抖动只影响上层能否开始送球（送球开始后不再打断）、不再关扳机
+     * （见 {@link TriggerGate#updateLatched}）。
+     * 自动阶段保持 false，继续使用 {@link #fireHoldTime} 的保持窗口语义。
+     */
+    private boolean triggerLatched = false;
 
     // ==================== 器件名 ====================
 
@@ -199,7 +220,8 @@ public class Turret {
      *
      * @param allowFire   是否允许发射（否则按预载规则驱动机构）
      * @param preload     是否启用预载
-     * @param forceRelease 是否强制释放扳机（无视就绪与平转不可行）
+     * @param forceRelease 是否强制打开扳机（保持窗口模式：无视就绪与平转可行性；
+     *                     锁存模式：仍需会话有效、指向可达且射程在模型有效区间内）
      * @return 本侧当前是否具备发射条件
      */
     public boolean update(boolean allowFire, boolean preload, boolean forceRelease) {
@@ -249,16 +271,21 @@ public class Turret {
         double preloadRange = preloadProjectionRange(goal, turretPos.getY());
 
         Shooter.ShotSolution sol;
+        // 本帧是否存在可用解（平转与射程都有限）。只有"解出来了但恰好在区间边界外"
+        // 才允许走锁存滞回；退化/无解帧不算，避免持续无解时扳机永远不关。
+        boolean aimSolvable;
         if (middleZone) {
             // 中间区：平转按实际定位指向 HIVE/手动选定球门；预载由投影射程解算
             if (!Double.isFinite(targetYaw) || !Double.isFinite(preloadRange)) {
                 autoYawTarget = yawController.getTargetYaw();
                 autoYawFeasible = false;
                 sol = shooter.solve(pose, goal, relPos());
+                aimSolvable = false;
             } else {
                 autoYawTarget = targetYaw;
                 autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
                 sol = shooter.solveAtRange(targetYaw, preloadRange);
+                aimSolvable = true;
             }
         } else {
             // 射区（含 ±zoneEdgeXIn 边界）：与分区逻辑引入前完全一致
@@ -269,10 +296,12 @@ public class Turret {
                 autoYawFeasible = false;
                 sol = (autoSolution != null) ? autoSolution
                         : shooter.solve(pose, goal, relPos());
+                aimSolvable = false;
             } else {
                 autoYawTarget = targetYaw;
                 autoYawFeasible = Math.abs(autoYawTarget) <= YawController.yawRange;
                 sol = shooter.solveAtRange(targetYaw, range);
+                aimSolvable = true;
             }
         }
         if (chassisAimMode) {
@@ -307,14 +336,32 @@ public class Turret {
         boolean mechReady = shooter.updateMechanisms(trimmedSpeed, trimmedPitch);
 
         boolean canFire = permitFire && autoYawFeasible && yawReady && mechReady && sol.rangeValid;
-        double nowSec = seconds();
-        double holdSec = fireHoldTimeOverride > 0 ? fireHoldTimeOverride : fireHoldTime;
-        gate.update(triggerOn && forceRelease, triggerOn && allowFire,
-                autoYawFeasible, canFire,
-                autoYawFeasible && yawReady && sol.rangeValid, nowSec, holdSec);
+        if (triggerLatched) {
+            // 锁存模式（TeleOp）：一次打开即保持，就绪抖动只影响上层能否开始送球；
+            // 射程超模 / 指向不可达视为「无发射资格」。但已经锁存打开后判据要带滞回
+            // （放宽 fireRangeHysteresisIn / fireYawHysteresisRad），否则射程或平转恰在
+            // 有效区间边界时会被定位噪声逐帧翻转 → 扳机关闭、锁存作废、送球被夹断。
+            // TriggerGate 内部再叠加多帧容差，只有"持续"失去资格才真正关闭。
+            boolean latchedOpen = gate.isFired();
+            boolean rangeOk = sol.rangeValid
+                    || (latchedOpen && aimSolvable && Double.isFinite(sol.range)
+                        && sol.range >= params.pitchCot.minRange - fireRangeHysteresisIn
+                        && sol.range <= params.pitchCot.maxRange + fireRangeHysteresisIn);
+            boolean yawOk = autoYawFeasible
+                    || (latchedOpen && aimSolvable
+                        && Math.abs(autoYawTarget) <= YawController.yawRange + fireYawHysteresisRad);
+            gate.updateLatched(triggerOn && forceRelease, triggerOn && allowFire,
+                    yawOk && rangeOk, canFire);
+        } else {
+            double nowSec = seconds();
+            double holdSec = fireHoldTimeOverride > 0 ? fireHoldTimeOverride : fireHoldTime;
+            gate.update(triggerOn && forceRelease, triggerOn && allowFire,
+                    autoYawFeasible, canFire,
+                    autoYawFeasible && yawReady && sol.rangeValid, nowSec, holdSec);
+        }
         shooter.setTrigger(gate.isFired());
 
-        if (gate.justReleased()) {
+        if (gate.justClosed()) {
             resetBallCount();
         }
         return canFire;
@@ -351,6 +398,17 @@ public class Turret {
     /** 临时指定扳机保持时长（秒）；<= 0 恢复全局 fireHoldTime */
     public void setFireHoldTimeOverride(double seconds) {
         fireHoldTimeOverride = seconds > 0 ? seconds : -1;
+    }
+
+    /**
+     * 切换扳机锁存模式：true 时一次发射会话内扳机打开后保持到会话结束，
+     * 期间转速/俯仰/平转的就绪抖动只影响上层能否开始送球（开始后不打断），不再反复开关扳机。
+     *
+     * @param latched true = 锁存（TeleOp 自动瞄准）；false = 保持窗口（自动阶段）
+     */
+    public void setTriggerLatched(boolean latched) {
+        triggerLatched = latched;
+        gate.setLatched(latched);
     }
 
     public void setChassisAimMode(boolean enabled) {
@@ -559,7 +617,8 @@ public class Turret {
                                  boolean forceRelease, boolean allowFire, boolean preloadEnabled,
                                  double preloadRange) {
         if (forceRelease) {
-            return new Target(sol.speed, sol.pitch);
+            // 强制释放与正常发射共用射速微调，避免同一距离下两条路径的飞轮目标来回跳变
+            return new Target(autoFireSpeed(sol.speed), sol.pitch);
         }
         if (!autoYawFeasible) {
             return (lastModelTarget != null) ? lastModelTarget
