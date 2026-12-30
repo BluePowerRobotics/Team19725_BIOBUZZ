@@ -1,0 +1,22 @@
+{
+  "schema": "team19725.auto-program.v1",
+  "name": "Branch Timeout",
+  "teamColor": "BLUE",
+  "params": [
+    { "name": "done", "type": "boolean", "default": false, "apply": "live" }
+  ],
+  "paramValues": { "done": false },
+  "entry": "check",
+  "nodes": [
+    { "id": "check", "action": "wait", "args": { "seconds": 5.0 }, "timeoutMs": 100 },
+    { "id": "fast", "action": "wait", "args": { "seconds": 0.2 } },
+    { "id": "slow", "action": "wait", "args": { "seconds": 0.2 } },
+    { "id": "end", "action": "wait", "args": { "seconds": 0.1 } }
+  ],
+  "edges": [
+    { "from": "check", "to": "fast", "when": "GATE", "expr": "done == true" },
+    { "from": "check", "to": "slow", "when": "ON_TIMEOUT" },
+    { "from": "fast", "to": "end", "when": "ON_DONE" },
+    { "from": "slow", "to": "end", "when": "ON_DONE" }
+  ]
+}

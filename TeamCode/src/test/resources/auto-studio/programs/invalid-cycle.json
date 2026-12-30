@@ -1,0 +1,13 @@
+{
+  "schema": "team19725.auto-program.v1",
+  "name": "Cycle",
+  "entry": "a",
+  "nodes": [
+    { "id": "a", "action": "wait", "args": { "seconds": 0.1 } },
+    { "id": "b", "action": "wait", "args": { "seconds": 0.1 } }
+  ],
+  "edges": [
+    { "from": "a", "to": "b", "when": "ON_DONE" },
+    { "from": "b", "to": "a", "when": "ON_DONE" }
+  ]
+}

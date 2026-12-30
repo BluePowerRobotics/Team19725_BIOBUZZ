@@ -1,0 +1,16 @@
+{
+  "version": "4.0.0",
+  "coordinateSystem": "roadrunner",
+  "startPoint": { "x": 0, "y": 0, "headingDeg": 0 },
+  "lines": [
+    {
+      "kind": "atomic",
+      "id": "seg1",
+      "route": "strafeTo",
+      "headingMode": "constant",
+      "waitBeforeMs": 500,
+      "waitAfter": { "durationMs": 250 },
+      "endPoint": { "x": 20, "y": 0, "headingDeg": 0 }
+    }
+  ]
+}

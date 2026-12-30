@@ -1,0 +1,40 @@
+{
+  "schema": "team19725.auto-program.v1",
+  "name": "Path and Params",
+  "teamColor": "BLUE",
+  "params": [
+    { "name": "speed", "type": "number", "default": 40, "min": 5, "max": 80, "unit": "in/s", "apply": "nextNode" },
+    { "name": "pathSel", "type": "string", "default": "p1", "apply": "nextNode", "ref": "path" }
+  ],
+  "paramValues": { "speed": 30 },
+  "poses": { "start": { "x": 0, "y": 0, "headingDeg": 0 } },
+  "paths": {
+    "p1": {
+      "version": "4.0.0",
+      "coordinateSystem": "roadrunner",
+      "startPoint": { "x": 0, "y": 0, "headingDeg": 0 },
+      "lines": [
+        {
+          "kind": "atomic",
+          "id": "seg1",
+          "route": "strafeTo",
+          "headingMode": "constant",
+          "endPoint": { "x": 20, "y": 0, "headingDeg": 0 }
+        }
+      ]
+    }
+  },
+  "entry": "w1",
+  "nodes": [
+    { "id": "w1", "action": "wait", "args": { "seconds": 0.2 } },
+    { "id": "p1", "action": "motion.followPath", "args": {
+      "path": { "$param": "pathSel" },
+      "maxWheelVel": { "$param": "speed" }
+    } },
+    { "id": "w2", "action": "wait", "args": { "seconds": 0.2 } }
+  ],
+  "edges": [
+    { "from": "w1", "to": "p1", "when": "ON_DONE" },
+    { "from": "p1", "to": "w2", "when": "ON_DONE" }
+  ]
+}

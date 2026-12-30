@@ -1,0 +1,20 @@
+{
+  "version": "3.0.0",
+  "startPoint": { "x": 70.75, "y": 70.75, "headingDeg": 0 },
+  "lines": [
+    {
+      "kind": "atomic",
+      "id": "axisX",
+      "route": "lineToX",
+      "headingMode": "tangent",
+      "endPoint": { "x": 90.75, "y": 999, "headingDeg": 0 }
+    },
+    {
+      "kind": "atomic",
+      "id": "axisY",
+      "route": "lineToY",
+      "headingMode": "linear",
+      "endPoint": { "x": 999, "y": 90.75, "headingDeg": 45 }
+    }
+  ]
+}

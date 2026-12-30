@@ -1,0 +1,9 @@
+{
+  "schema": "team19725.auto-program.v1",
+  "name": "Bad Ref",
+  "entry": "wait1",
+  "nodes": [
+    { "id": "wait1", "action": "wait", "args": { "seconds": { "$param": "nope" } } }
+  ],
+  "edges": []
+}

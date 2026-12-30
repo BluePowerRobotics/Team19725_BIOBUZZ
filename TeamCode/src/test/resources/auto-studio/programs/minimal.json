@@ -1,0 +1,10 @@
+{
+  "schema": "team19725.auto-program.v1",
+  "name": "Minimal",
+  "teamColor": "RED",
+  "entry": "wait1",
+  "nodes": [
+    { "id": "wait1", "action": "wait", "args": { "seconds": 0.5 } }
+  ],
+  "edges": []
+}

@@ -1,0 +1,31 @@
+{
+  "version": "4.0.0",
+  "coordinateSystem": "roadrunner",
+  "startPoint": { "x": 0, "y": 0, "headingDeg": 0 },
+  "lines": [
+    {
+      "kind": "atomic",
+      "id": "spline",
+      "route": "splineTo",
+      "headingMode": "linear",
+      "reversed": true,
+      "beginTangentDeg": 0,
+      "endTangentDeg": 45,
+      "endPoint": { "x": 10, "y": 10, "headingDeg": 90 }
+    },
+    {
+      "kind": "atomic",
+      "id": "strafe",
+      "route": "strafeTo",
+      "headingMode": "linear",
+      "endPoint": { "x": 20, "y": 0, "headingDeg": 90 }
+    },
+    {
+      "kind": "atomic",
+      "id": "turn",
+      "route": "turn",
+      "headingMode": "constant",
+      "endPoint": { "x": 20, "y": 0, "headingDeg": 90 }
+    }
+  ]
+}
