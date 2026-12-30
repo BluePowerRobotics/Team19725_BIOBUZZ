@@ -1,0 +1,31 @@
+{
+  "name": "auto-studio-v2",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Auto Studio v2 — offline-first web editor for team19725 AutoProgram IR",
+  "scripts": {
+    "predev": "node scripts/sync-visualizer.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/sync-visualizer.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "serve": "node scripts/serve.mjs",
+    "predeploy": "node scripts/sync-visualizer.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "test": "vitest run",
+    "sync:visualizer": "node scripts/sync-visualizer.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^4.0.0"
+  }
+}
