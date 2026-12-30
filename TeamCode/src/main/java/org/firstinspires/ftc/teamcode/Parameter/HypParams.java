@@ -45,9 +45,13 @@ public class HypParams {
     public static Pose2d startPoseRedMirrorY = new Pose2d(-(72 - 8.81968504), -12, 0);
 
     /**
-     * 蓝队起始姿态的 y 轴镜像（x 取反、heading→π-heading）。
-     * <p>场地右侧起点：(72-L, 12, π) ≈ (63.18, 12, π)。
-     * 适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
+     * 蓝队 MirrorY 起始姿态 = {@link #startPoseRedMirrorY} 的原点<b>中心对称</b>：
+     * {@code (x,y) ↦ (-x,-y)}、{@code heading ↦ heading+π}，
+     * 即 {@code (-(-(72-L)), -(-12), 0+π) = (72-L, 12, π)} ≈ (63.18, 12, π)。
+     *
+     * <p><b>不是</b>「y 轴镜像（x 取反、y 不变、heading↦π-heading）」：那样会得到
+     * {@code (63.18, -12, π)}，与 {@link #startPoseRedMirrorY} 差 24 in，红蓝不成对。
+     * <p>场地右侧起点，适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
      */
     public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 8.81968504, 12, Math.PI);
 
@@ -56,37 +60,32 @@ public class HypParams {
      * <p>实机标定（2026-12）：Robot Centered，1/3 底盘入 Zone 1 计分。
      * <ul>
      *   <li>x = -(36 - {@link #chassisHalfLengthIn}) ≈ -27.18：底盘前沿在 Zone1Red 右边界 x=-36</li>
-     *   <li>y = -(72 - {@link #chassisHalfWidthIn} - 1) ≈ -64.46：底盘底边距场地底 y=-72 留 1 in 余量</li>
+     *   <li>y = -(72 - {@link #chassisHalfWidthIn} - 5) ≈ -58.46：底盘底边距场地底 y=-72 留 5 in 余量
+     *       （2026-12 调整：停靠点 y 绝对值整体减小 4 in，往里挪）</li>
      *   <li>heading = π：朝左，驶入红方停靠区</li>
      * </ul>
      */
-    public static Pose2d StopPoseRed = new Pose2d(-(36 - 8.81968504), -(72 - 8.54330709 - 1), Math.PI);
+    public static Pose2d StopPoseRed = new Pose2d(-(36 - 8.81968504), -(72 - 8.54330709 - 5), Math.PI);
 
     /**
      * 蓝队自动停靠位姿：{@link #StopPoseRed} 的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
-     * 推导：(36-L, 72-W-1, 0) ≈ (27.18, 64.46, 0)，朝右驶入蓝方停靠区。
+     * 推导：(36-L, 72-W-5, 0) ≈ (27.18, 58.46, 0)，朝右驶入蓝方停靠区。
      */
-    public static Pose2d StopPoseBlue = new Pose2d(36 - 8.81968504, 72 - 8.54330709 - 1, 0);
+    public static Pose2d StopPoseBlue = new Pose2d(36 - 8.81968504, 72 - 8.54330709 - 5, 0);
 
     /**
-     * 红队 MirrorY 变体的自动停靠位姿（x 侧取反，与 {@link #startPoseRedMirrorY} 同侧）。
-     *
-     * <ul>
-     *   <li>x = -(72 - 24 - 9) = <b>-39</b>：从 -x 墙内缩 24（HIVE 矩形半宽）+ 9（≈机器人半长），
-     *       使整机完全落在 HIVE 矩形的 x 投影之外</li>
-     *   <li>y = -(72 - {@link #chassisHalfLengthIn}) ≈ <b>-63.18</b>：贴红方底线，按较大的半长留量</li>
-     *   <li>heading = π：与 {@link #StopPoseRed} 一致，朝左驶入停靠区</li>
-     * </ul>
+     * MirrorY 红队专用停靠位姿（与起点同侧）：
+     * <p>x = -(72 - 24 - 9) = -39：底盘中心 x=-39，前沿 (x - L) ≈ -47.82 进入停靠区左侧。
+     * <p>y = -(72 - chassisHalfLengthIn - 4) = -59.18：比贴边（-63.18）往里挪 4 in。
+     * <p>heading = π：朝左驶入红方停靠区。
      */
-    public static Pose2d StopPoseRedMirrorY =
-            new Pose2d(-(72 - 24 - 9), -(72 - 8.81968504), Math.PI);
+    public static Pose2d StopPoseRedMirrorY = new Pose2d(-(72 - 24 - 9), -(72 - 8.81968504 - 4), Math.PI);
 
     /**
-     * 蓝队 MirrorY 变体的自动停靠位姿：{@link #StopPoseRedMirrorY} 的原点中心对称
-     * (x,y)→(-x,-y)、heading→heading+π，即 <b>(39, 63.18, 0)</b>。
+     * MirrorY 蓝队专用停靠位姿：{@link #StopPoseRedMirrorY} 的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
+     * 推导：(39, 59.18, 0)，朝右驶入蓝方停靠区。
      */
-    public static Pose2d StopPoseBlueMirrorY =
-            new Pose2d(72 - 24 - 9, 72 - 8.81968504, 0);
+    public static Pose2d StopPoseBlueMirrorY = new Pose2d(72 - 24 - 9, 72 - 8.81968504 - 4, 0);
     /**
      * 红队首个自动发射区域（单位：英寸，凸多边形顶点）。
      * 顶点：(24,-12)、(48,-30)、(48,-3)、(72,-30)、(72,-3)。
@@ -138,6 +137,13 @@ public class HypParams {
      */
     public static double chassisHalfLengthIn = 8.81968504;
 
+     /**
+     * 底盘半宽（英寸）：底盘中心到左右侧中点的距离。
+     * 与 {@link #chassisHalfLengthIn} 一起构成底盘外接矩形，用于判定「整机轮廓完全进入区域」。
+     * <p>实机测量（2026-12 标定）：半宽 217 mm ≈ 8.54 in。
+     */
+    public static double chassisHalfWidthIn = 8.54330709;
+
     /**
      * 铲子放下后，铲尖超出「底盘最前端中点」的距离（英寸）。
      *
@@ -145,9 +151,9 @@ public class HypParams {
      * 中心到铲尖的距离 = {@link #chassisHalfLengthIn} + 本值。其余动作（停靠、发射区域、
      * 外接矩形等）仍按 {@link #chassisHalfLengthIn} 计算，不受本值影响。
      *
-     * <p>实机测量（2026-12 标定）：铲尖超出 109 mm ≈ 4.29 in。
+     * <p>实机测量（2026-12 复标）：铲尖超出 114.85 mm ≈ 4.52 in（取值略大于实测，差 < 1 in）。
      */
-    public static double shovelDownExtraIn = 4.29133858;
+    public static double shovelDownExtraIn = 4.5216536;
 
     /**
      * 铲子放下时，底盘中心到铲尖的距离（英寸）。
@@ -162,25 +168,27 @@ public class HypParams {
 
     /**
      * 红队第一个取球点（场地右下）。
+     * <p>2026-12 标定：y 在原设计 y=-72 基础上累计增加 73 mm（= 2.874 in）。
      * <p>蓝队取球点 {@link #EatPoint1Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
-    public static Vector2D EatPoint1 = new Vector2D(24, -72);
+    public static Vector2D EatPoint1 = new Vector2D(24, -69.12598425);
     /**
      * 红队第二个取球点（场地左下）。
+     * <p>2026-12 标定：x 在原设计 x=-72 基础上累计增加 73 mm（= 2.874 in）。
      * <p>蓝队取球点 {@link #EatPoint2Blue} 为其原点中心对称 (x,y)→(-x,-y)。
      */
-    public static Vector2D EatPoint2 = new Vector2D(-72, -24);
+    public static Vector2D EatPoint2 = new Vector2D(-69.12598425, -24);
 
     /**
      * 蓝队第一个取球点（场地右上）：{@link #EatPoint1} 的原点中心对称 (x,y)→(-x,-y)。
-     * 红方 (24, -72) → 蓝方 (-24, 72)。
+     * 红方 (24, -69.12598425) → 蓝方 (-24, 69.12598425)。
      */
-    public static Vector2D EatPoint1Blue = new Vector2D(-24, 72);
+    public static Vector2D EatPoint1Blue = new Vector2D(-24, 69.12598425);
     /**
      * 蓝队第二个取球点（场地左上）：{@link #EatPoint2} 的原点中心对称 (x,y)→(-x,-y)。
-     * 红方 (-72, -24) → 蓝方 (72, 24)。
+     * 红方 (-69.12598425, -24) → 蓝方 (69.12598425, 24)。
      */
-    public static Vector2D EatPoint2Blue = new Vector2D(72, 24);
+    public static Vector2D EatPoint2Blue = new Vector2D(69.12598425, 24);
 
     /**
      * 地面吸球路线起点（底盘中心位姿，红队）：到达该点后开始「边前进边吸球」。
@@ -204,13 +212,6 @@ public class HypParams {
     public static Pose2d GroundSweepEndBlue = new Pose2d(36, 48, 0);
 
     /**
-     * 底盘半宽（英寸）：底盘中心到左右侧中点的距离。
-     * 与 {@link #chassisHalfLengthIn} 一起构成底盘外接矩形，用于判定「整机轮廓完全进入区域」。
-     * <p>实机测量（2026-12 标定）：半宽 217 mm ≈ 8.54 in。
-     */
-    public static double chassisHalfWidthIn = 8.54330709;
-
-    /**
      * Hive 正下方矩形区域（红队）：(24,-25)、(24,-1)、(-24,-1)、(-24,-25)。
      * 即 x∈[-24,24]、y∈[-25,-1]；蓝队为其中心对称区域（{@link #HiveRectBlue}）。
      */
@@ -232,20 +233,17 @@ public class HypParams {
     );
 
     /**
-     * Hive 禁线（红队）：(28,-24) 与 (-28,-24) 两点间线段。机器人（含整机轮廓）不得与其接触。
+     * Hive 禁线（红队）：(26,-24) 与 (-26,-24) 两点间线段，两端比 Hive 矩形各延长 2 in。
+     * 机器人（含整机轮廓）不得与其接触。
      * 蓝队为其中心对称线段（{@link #HiveForbiddenLineBlueA}/{@link #HiveForbiddenLineBlueB}）。
-     *
-     * <p><b>两端各延长 4 in</b>（矩形半宽 24 → 28）：实车切转角时常从禁线端点外侧擦过，
-     * 几何上不碰线但视觉上压线很危险，延长后端点附近也进入避让判定范围。
-     * 纵向车道 {@code approachX} 会以该端点 |x| 为基准重新外扩，保证间隙仍达标。
      */
-    public static Vector2D HiveForbiddenLineRedA = new Vector2D(28, -24);
-    public static Vector2D HiveForbiddenLineRedB = new Vector2D(-28, -24);
+    public static Vector2D HiveForbiddenLineRedA = new Vector2D(26, -24);
+    public static Vector2D HiveForbiddenLineRedB = new Vector2D(-26, -24);
     /**
-     * Hive 禁线（蓝队）：中心对称后为 (-28,24) 与 (28,24) 两点间线段。
+     * Hive 禁线（蓝队）：中心对称后为 (-26,24) 与 (26,24) 两点间线段，两端各延长 2 in。
      */
-    public static Vector2D HiveForbiddenLineBlueA = new Vector2D(-28, 24);
-    public static Vector2D HiveForbiddenLineBlueB = new Vector2D(28, 24);
+    public static Vector2D HiveForbiddenLineBlueA = new Vector2D(-26, 24);
+    public static Vector2D HiveForbiddenLineBlueB = new Vector2D(26, 24);
 
     /**
      * Hive 避让安全间隙（英寸）：<b>整机轮廓</b>与 Hive 矩形边界 / <b>Hive 禁线</b>之间必须保留的
@@ -272,13 +270,13 @@ public class HypParams {
      * todo:红队重置姿态（单位：英寸，弧度）
      * 包含初始位置(x, y)和初始朝向(theta)
      */
-    public static Pose2d ResetPoseRed = new Pose2d(63, -60.7, -Math.PI/2);
+    public static Pose2d ResetPoseRed = new Pose2d(63, -61.25, -Math.PI/2);
 
     /**
      * todo:蓝队重置姿态（单位：英寸，弧度）
      * 包含初始位置(x, y)和初始朝向(theta)
      */
-    public static Pose2d ResetPoseBlue = new Pose2d(63, 60.7, Math.PI/2);
+    public static Pose2d ResetPoseBlue = new Pose2d(-63, 61.25, Math.PI/2);
 
     /**
      * 初始操控模式标志
@@ -290,7 +288,17 @@ public class HypParams {
      * todo:停车时间阈值（单位：毫秒）
      * 自动阶段剩余时间小于此值时执行停车
      */
-    public static long PARK_TIME_THRESHOLD_MS = 3000;
+    public static long PARK_TIME_THRESHOLD_MS = 4000;
+
+    /**
+     * todo:停车时间阈值（长路径专用，单位：毫秒）
+     *
+     * <p>仅供「停靠段本身较长、或停靠前还要走完多段路径」的程序使用
+     * （目前为 ShootAndPark 系列 PushGroundBall / TakeGroundBall：
+     * 三段总长约 155 in，54 in/s 档纯行驶约 2.9 s，加启停与转头约 4 s）。
+     * 其余程序仍用 {@link #PARK_TIME_THRESHOLD_MS}（4 s）。
+     */
+    public static long PARK_TIME_THRESHOLD_LONG_MS = 4500;
 
     /**
       * FTC 场地半边长（英寸）：12 ft × 12 ft 场地以原点为中心，边界为 x/y = ±72。
@@ -363,16 +371,11 @@ public class HypParams {
     public static double GoalHalfWidthIn = 10.0;
 
     /**
-     * 不可发射区（凸多边形，场坐标系，用于炮台自动瞄准的预载判定）。
-     * <p>{@code null} 表示不启用——任何位置都视为可发射；判定点为底盘中心。
-     * <p>当前为长方形：x ∈ [-24, 24]、y ∈ [-24, 24]（顶点 (24,24) 到 (-24,-24)）。
-     * <p>位于该区域内时按"最近有效射程"预载：转速/仰角取该发射器 {@code minRange} 处的解算值。
+     * 场地 x 方向射区边界 (英寸)：发射器绝对 x ≥ +本值 → audience 区（audience_up 门），
+     * ≤ -本值 → scoring 区（audience_down 门），其余为中间区（预载投影到 ±本值）。
+     * 边界本身归属射区（±24 视为在射区内）。
      */
-    public static ConvexPolygon NoShootArea = new ConvexPolygon(
-            new Vector2D(24, 24),
-            new Vector2D(24, -24),
-            new Vector2D(-24, -24),
-            new Vector2D(-24, 24));
+    public static double zoneEdgeXIn = 24.0;
 
     // ==================== HIVE 单地图解算超参 ====================
     // 单位约定：长度一律英寸（与场地坐标系一致），角度一律度（变量名带 Deg 后缀），

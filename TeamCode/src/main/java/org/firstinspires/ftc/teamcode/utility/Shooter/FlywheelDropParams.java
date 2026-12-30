@@ -11,8 +11,11 @@ import com.acmerobotics.dashboard.config.Config;
  * 在 Dashboard 上<b>看不见也改不动</b>。要用 Dashboard 在线切模式，就必须落在 static 上
  * ——这与 {@code utility.pastcalculater.Gen4Params}、{@code Shooter.telemetryDetailed} 是同一套路。
  *
- * <p><b>生效范围</b>：只有<b>小飞轮</b>（{@code Shooter.SMALL_PARAMS}）会把这些参数灌进计算器，
- * 大飞轮每帧被强制写回 {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL}，控制算法逐位不变。
+ * <p><b>生效范围</b>：现行默认（第五代：小飞轮独立，2026-12-18 定稿）只有<b>小飞轮</b>
+ * （{@code Shooter.SMALL_PARAMS}）会把这些参数灌进计算器，默认模式为
+ * {@link FlywheelCalculator.DropMode#MODE2_LOCK_DUTY}；大飞轮每帧被强制写回
+ * {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL}，控制算法逐位不变。
+ * 模式三/四为实验模式，不参与现行默认；自适应 PI 暂不启用。
  *
  * <p>字段改动下一帧生效（{@code Shooter#updateMechanisms} 每帧调用 {@link #applyTo}）。
  */
@@ -26,7 +29,9 @@ public class FlywheelDropParams {
     /**
      * 当前掉速应对模式（Dashboard 渲染成下拉框）。
      *
-     * <p>{@link FlywheelCalculator.DropMode#MODE1_ORIGINAL} 为原算法，不做任何额外动作。
+     * <p>现行默认 {@link FlywheelCalculator.DropMode#MODE2_LOCK_DUTY}（第五代：小飞轮独立）。
+     * {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL} 为第 4 代基线，不做任何额外动作；
+     * 模式三/四为实验模式，不参与现行默认。
      */
     public static FlywheelCalculator.DropMode mode = FlywheelCalculator.DropMode.MODE2_LOCK_DUTY;
 
@@ -37,7 +42,7 @@ public class FlywheelDropParams {
     /**
      * 掉速判定门槛 (tick/s)：原始误差 {@code ω*−ω > dropMinDepth} 立即判一次掉速。
      *
-     * <p>对应 Dashboard 飞轮事件卡片的 {@code DROP_MIN_DEPTH = 80}。单帧即触发，不延后帧数回算。
+     * <p>现行定稿值 {@code 50}（2026-12-08 实测定稿）。单帧即触发，不延后帧数回算。
      */
     public static double dropMinDepth = 50.0;
 
@@ -88,12 +93,11 @@ public class FlywheelDropParams {
     /**
      * 模式四：掉速期间的加速比例增益 (占空比)/(tick/s)。
      *
-     * <p>保持 {@code kp·quantStep ≤ 0.05} 的工程约束（量化极限环），小球 quantStep=20
-     * 时上限约 2.5e-3；原 kp 为 1.739e-3（=0.035），故取 2.4e-3（=0.048）。
+     * <p>模式四为实验模式，不参与现行默认；现行默认控制不使用本值。
      */
     public static double kpAccel = 2.4e-3;
 
-    /** 模式四：进入回速带后的减速比例增益 (占空比)/(tick/s)；小球原 kp 1.739e-3 */
+    /** 模式四：进入回速带后的减速比例增益 (占空比)/(tick/s)；实验模式，不参与现行默认 */
     public static double kpDecel = 1.2e-3;
 
     /**
@@ -102,7 +106,7 @@ public class FlywheelDropParams {
      *
      * <p><b>必须让 {@code recoverFrac·eBand > dropMinDepth}</b>：否则「刚判掉速」与「已进回速带」
      * 是同一个瞬间（加速档一帧都用不上）。且状态机要求先过谷底才换档，两个条件同时生效。
-     * 小球 eBand 约 40 tick/s、dropMinDepth=80，故取 3.0（=120）留出加速段行程。
+     * 小球 eBand 约 40 tick/s、dropMinDepth=50，故取 3.0（=120）留出加速段行程。
      */
     public static double recoverFrac = 3.0;
 

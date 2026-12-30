@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AutoPath/AutoRoutine · 每个 PathOnly 程序的路线</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; background:#0f1420; color:#e6edf7; }
+  header { padding:12px 20px; background:#161d2e; border-bottom:1px solid #26304a; }
+  header h1 { margin:0 0 4px; font-size:17px; }
+  header p { margin:0; color:#8ea3c8; font-size:12px; }
+  .wrap { display:flex; gap:16px; padding:14px 20px; align-items:flex-start; }
+  .side { width:330px; flex:none; max-height:860px; overflow:auto; }
+  .panel { background:#161d2e; border:1px solid #26304a; border-radius:10px; padding:10px 12px; margin-bottom:12px; }
+  .panel h2 { margin:0 0 8px; font-size:13px; color:#9fb6e0; }
+  .route { display:block; width:100%; text-align:left; background:#1d2740; color:#e6edf7;
+           border:1px solid #2b3a5c; border-radius:7px; padding:7px 9px; margin-bottom:5px; cursor:pointer; font-size:12px; }
+  .route:hover { background:#243352; }
+  .route.on { background:#2f4a7d; border-color:#4f7ddb; }
+  .route small { display:block; color:#a8bcdd; font-size:11px; }
+  .route.dyn { opacity:.75; }
+  button.act { background:#2b3a5c; color:#e6edf7; border:1px solid #3d5280; border-radius:6px; padding:5px 12px; cursor:pointer; font-size:12px; }
+  button.act.on { background:#4f7ddb; border-color:#7ea6f5; }
+  .seg { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  label.chk { display:inline-block; font-size:12px; color:#b9c9e6; margin-right:12px; cursor:pointer; }
+  canvas { background:#0a0f1a; border:1px solid #26304a; border-radius:10px; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td,th { padding:3px 5px; border-bottom:1px solid #26304a; text-align:left; }
+  th { color:#8ea3c8; font-weight:normal; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
+  .note { font-size:11px; color:#7f93b5; }
+  #info { font-size:12px; color:#c6d6ef; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoPath/AutoRoutine · 27 个 PathOnly 程序的实际路线</h1>
+  <p>12 个程序走 <code>.pp.json</code> 固定曲线（精确绘制，含 HIVE 抬升侧分支）；14 个程序走 <code>HypParams</code> 点位 + 运行时规划（仅示意起止，不虚构曲线）；1 个为共用基类、无 OpMode。</p>
+</header>
+<div class="wrap">
+  <div class="side">
+    <div class="panel"><h2>JSON 固定路径（12）</h2><div id="jsonRoutes"></div></div>
+    <div class="panel"><h2>HypParams 点位 / 动态规划（14）</h2><div id="dynRoutes"></div></div>
+  </div>
+  <div>
+    <div class="panel" style="margin-bottom:10px">
+      <div class="seg">
+        <button class="act" id="bUp">抬升侧（直接续走）</button>
+        <button class="act" id="bDetour">非抬升侧（绕行第一发射点）</button>
+        <button class="act" id="bPlay">▶ 播放</button>
+        <button class="act" id="bReset">重置</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="cCtrl" checked> 控制点</label>
+      <label class="chk"><input type="checkbox" id="cSample"> 4 in 采样点</label>
+      <label class="chk"><input type="checkbox" id="cHead" checked> 航向箭头</label>
+      <label class="chk"><input type="checkbox" id="cGrid" checked> 栅格</label>
+      <div id="info" style="margin-top:6px"></div>
+    </div>
+    <canvas id="cv" width="800" height="800"></canvas>
+    <p class="note">Pedro 144×144 场坐标，原点左下。蓝方为中心对称 (144−x, 144−y)、航向 +180°。</p>
+    <div class="panel" style="margin-top:10px"><div id="segs"></div></div>
+  </div>
+</div>
+<script>
+const DATA = {"path3new":{"start":{"y":115,"h":90,"x":36},"lines":[{"id":"line-mxrjqqi3-umgq7a","color":"#b07aa1","waitAfterMs":0,"end":{"y":21,"x":45},"cp":[{"y":93,"x":26},{"y":66,"x":24},{"y":42,"x":15}],"h":{"s":-90,"t":"constant","deg":75,"rev":false,"e":70}}],"seq":["line-mxrjqqi3-umgq7a"]},"parkMirror":{"start":{"y":132.18031496,"h":90,"x":62},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":2500,"end":{"y":131,"x":8.84},"cp":[{"y":110,"x":50},{"y":123,"x":29}],"h":{"s":-90,"t":"linear","deg":0,"rev":true,"e":0}},{"id":"line-mxswfaz1-o95aps","color":"#f28e2b","waitAfterMs":0,"end":{"y":118,"x":8.84},"cp":[],"h":{"s":0,"t":"constant","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w","line-mxswfaz1-o95aps"]},"spMirror":{"start":{"y":132.18031496,"h":90,"x":62},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":0,"end":{"y":118,"x":8.84},"cp":[{"y":118,"x":50},{"y":118,"x":29}],"h":{"s":-90,"t":"constant","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w"]},"spPush":{"start":{"y":8.81968504,"h":90,"x":59},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":2500,"end":{"y":10,"x":13.11},"cp":[{"y":21,"x":59},{"y":39,"x":60},{"y":37,"x":34},{"y":25,"x":13.11}],"h":{"s":90,"t":"tangential","deg":0,"rev":false,"e":180}},{"id":"line-mxrf0ie2-iqan6e","color":"#edc948","waitAfterMs":0,"end":{"y":96,"x":8.84},"cp":[{"y":25,"x":14},{"y":37,"x":29},{"y":83,"x":35},{"y":96,"x":37}],"h":{"s":-70,"t":"tangential","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w","line-mxrf0ie2-iqan6e"]},"path1":{"start":{"y":8.81968504,"h":90,"x":59},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":2500,"end":{"y":48,"x":13.11},"cp":[{"y":27,"x":44},{"y":37,"x":34}],"h":{"s":90,"t":"linear","deg":0,"rev":true,"e":180}},{"id":"line-mxre8802-a8me6t","color":"#9c755f","waitAfterMs":3000,"end":{"y":115,"x":36},"cp":[],"h":{"s":180,"t":"piecewise","deg":0,"rev":false,"e":0}},{"id":"line-mxrer7dk-tjp18z","color":"#59a14f","waitAfterMs":2500,"end":{"y":128,"x":48},"cp":[],"h":{"s":0,"t":"constant","deg":90,"rev":true,"e":0}},{"id":"line-mxreuln5-gqmb9k","color":"#b07aa1","waitAfterMs":3000,"end":{"y":113,"x":48},"cp":[],"h":{"s":90,"t":"piecewise","deg":-90,"rev":true,"e":-70}},{"id":"line-mxrf0ie2-iqan6e","color":"#edc948","waitAfterMs":0,"end":{"y":96,"x":8.84},"cp":[{"y":100,"x":34},{"y":96,"x":24}],"h":{"s":-70,"t":"tangential","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w","line-mxre8802-a8me6t","line-mxrer7dk-tjp18z","line-mxreuln5-gqmb9k","line-mxrf0ie2-iqan6e"]},"spTake":{"start":{"y":8.81968504,"h":90,"x":59},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":1500,"end":{"y":10,"x":13.11},"cp":[{"y":21,"x":59},{"y":39,"x":60},{"y":37,"x":34},{"y":25,"x":13.11}],"h":{"s":90,"t":"tangential","deg":0,"rev":false,"e":180}},{"id":"line-mxsx6k6e-tmqcod","color":"#9c755f","waitAfterMs":3000,"end":{"y":120,"x":36},"cp":[{"y":25,"x":14},{"y":37,"x":29},{"y":83,"x":8},{"y":96,"x":35}],"h":{"s":-90,"t":"linear","deg":0,"rev":true,"e":-70}},{"id":"line-mxrf0ie2-iqan6e","color":"#edc948","waitAfterMs":0,"end":{"y":96,"x":8.84},"cp":[{"y":100,"x":37},{"y":96,"x":29}],"h":{"s":-70,"t":"linear","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w","line-mxsx6k6e-tmqcod","line-mxrf0ie2-iqan6e"]},"path3":{"start":{"y":115,"h":90,"x":36},"lines":[{"id":"line-mxrjqqi3-umgq7a","color":"#b07aa1","waitAfterMs":0,"end":{"y":24,"x":48},"cp":[{"y":96,"x":20},{"y":72,"x":12},{"y":44,"x":17}],"h":{"s":-90,"t":"constant","deg":75,"rev":false,"e":70}}],"seq":["line-mxrjqqi3-umgq7a"]},"routinePush":{"start":{"y":8.81968504,"h":90,"x":59},"lines":[{"id":"line-mxscdvmo-23u74w","color":"#e15759","waitAfterMs":0,"end":{"y":15,"x":13.11},"cp":[{"y":21,"x":59},{"y":29,"x":55},{"y":34,"x":34},{"y":40,"x":19}],"h":{"s":90,"t":"linear","deg":0,"rev":true,"e":-90}},{"id":"line-mxsxrng8-bwd0ly","color":"#4e79a7","waitAfterMs":2500,"end":{"y":48,"x":13.11},"cp":[{"y":20,"x":12},{"y":48,"x":50}],"h":{"s":-90,"t":"linear","deg":0,"rev":true,"e":180}},{"id":"line-mxre8802-a8me6t","color":"#9c755f","waitAfterMs":3000,"end":{"y":115,"x":36},"cp":[],"h":{"s":180,"t":"linear","deg":0,"rev":false,"e":-70}},{"id":"line-mxrer7dk-tjp18z","color":"#59a14f","waitAfterMs":2500,"end":{"y":128,"x":48},"cp":[],"h":{"s":0,"t":"constant","deg":90,"rev":true,"e":0}},{"id":"line-mxreuln5-gqmb9k","color":"#b07aa1","waitAfterMs":3000,"end":{"y":113,"x":48},"cp":[],"h":{"s":90,"t":"linear","deg":-90,"rev":true,"e":-75}},{"id":"line-mxrf0ie2-iqan6e","color":"#edc948","waitAfterMs":0,"end":{"y":96,"x":8.84},"cp":[{"y":100,"x":34},{"y":96,"x":24}],"h":{"s":-70,"t":"tangential","deg":0,"rev":true,"e":0}}],"seq":["line-mxscdvmo-23u74w","line-mxsxrng8-bwd0ly","line-mxre8802-a8me6t","line-mxrer7dk-tjp18z","line-mxreuln5-gqmb9k","line-mxrf0ie2-iqan6e"]}};
+
+// 每个 PathOnly 程序 → 路线计划。up = 抬升侧；detour = 非抬升侧（含绕行往返）
+const PROGRAMS = [
+ {n:"AutoRedParkOnlyMirrorY PathOnly", f:"AutoRedParkOnlyMirrorYPathOnly.java", blue:0,
+  d:"ParkMirrorYPathJsonData.buildPathRedMirrorY()", plan:[{s:"parkMirror",i:[0,1]}]},
+ {n:"AutoBlueParkOnlyMirrorY PathOnly", f:"AutoBlueParkOnlyMirrorYPathOnly.java", blue:1,
+  d:"ParkMirrorYPathJsonData.buildPathBlueMirrorY()", plan:[{s:"parkMirror",i:[0,1]}]},
+ {n:"AutoRedShootAndParkMirrorY PathOnly", f:"AutoRedShootAndParkMirrorYPathOnly.java", blue:0,
+  d:"ShootAndParkMirrorYPathJsonData.buildPathRed()", plan:[{s:"spMirror",i:[0]}]},
+ {n:"AutoBlueShootAndParkMirrorY PathOnly", f:"AutoBlueShootAndParkMirrorYPathOnly.java", blue:1,
+  d:"ShootAndParkMirrorYPathJsonData.buildPathBlue()", plan:[{s:"spMirror",i:[0]}]},
+ {n:"AutoRedShootAndPark-PushGroundBall PathOnly", f:"AutoRedShootAndParkMirrorYPushGroundBallPathOnly.java", blue:0,
+  d:"PushGroundBallPathJsonData.buildPathRed()", plan:[{s:"spPush",i:[0,1]}]},
+ {n:"AutoBlueShootAndPark-PushGroundBall PathOnly", f:"AutoBlueShootAndParkMirrorYPushGroundBallPathOnly.java", blue:1,
+  d:"PushGroundBallPathJsonData.buildPathBlue()", plan:[{s:"spPush",i:[0,1]}]},
+ {n:"AutoRedShootAndPark-TakeGroundBall PathOnly", f:"AutoRedShootAndParkMirrorYTakeGroundBallPathOnly.java", blue:0,
+  d:"TakeGroundBallPathJsonData.buildPathRed()", plan:[{s:"spTake",i:[0,1,2]}]},
+ {n:"AutoBlueShootAndPark-TakeGroundBall PathOnly", f:"AutoBlueShootAndParkMirrorYTakeGroundBallPathOnly.java", blue:1,
+  d:"TakeGroundBallPathJsonData.buildPathBlue()", plan:[{s:"spTake",i:[0,1,2]}]},
+ {n:"AutoRedRoutine PathOnly", f:"AutoRedRoutinePathOnly.java", blue:0, branch:1,
+  d:"AutoRoutine_PathJsonData（path1 + path3new）",
+  plan:[{s:"path1",i:[0,1,2,3,4]}],
+  detour:[{s:"path1",i:[0,1]},{s:"path3new",i:[0]},{s:"path3new",i:[0],rev:1},{s:"path1",i:[2,3,4]}]},
+ {n:"AutoBlueRoutine-Path PathOnly", f:"AutoBlueRoutinePathPathOnly.java", blue:1, branch:1,
+  d:"AutoRoutine_PathJsonData *Blue()（path1 + path3new）",
+  plan:[{s:"path1",i:[0,1,2,3,4]}],
+  detour:[{s:"path1",i:[0,1]},{s:"path3new",i:[0]},{s:"path3new",i:[0],rev:1},{s:"path1",i:[2,3,4]}]},
+ {n:"AutoRedRoutine-PushGroundBall PathOnly", f:"AutoRedRoutinePushGroundBallPathOnly.java", blue:0, branch:1,
+  d:"首段仅 line[0] 推球切线向前 · Routine_PushGroundBall_PathJsonData",
+  plan:[{s:"routinePush",i:[0],tan:1},{s:"routinePush",i:[1,2,3,4,5]}],
+  detour:[{s:"routinePush",i:[0],tan:1},{s:"routinePush",i:[1,2]},{s:"path3",i:[0]},{s:"path3",i:[0],rev:1},{s:"routinePush",i:[3,4,5]}]},
+ {n:"AutoBlueRoutine-PushGroundBall PathOnly", f:"AutoBlueRoutinePushGroundBallPathOnly.java", blue:1, branch:1,
+  d:"首段仅 line[0] 推球切线向前 · Routine_PushGroundBall_PathJsonData *Blue()",
+  plan:[{s:"routinePush",i:[0],tan:1},{s:"routinePush",i:[1,2,3,4,5]}],
+  detour:[{s:"routinePush",i:[0],tan:1},{s:"routinePush",i:[1,2]},{s:"path3",i:[0]},{s:"path3",i:[0],rev:1},{s:"routinePush",i:[3,4,5]}]}
+];
+// RR 位姿 → Pedro：(x,y,h)rr → (y+72, 72−x, h−90°)
+const rr = (x,y,h)=>({x:y+72, y:72-x, h:h-90});
+const DYNAMIC = [
+ ["AutoRedRoutineHiveAlign PathOnly","startPoseRed", rr(63.18,-12,180), rr(-27.18,-62.46,180)],
+ ["AutoBlueRoutineHiveAlign PathOnly","startPoseBlue", rr(-63.18,12,0), rr(27.18,62.46,0)],
+ ["AutoRedRoutineMirrorY PathOnly","startPoseRedMirrorY", rr(-63.18,-12,0), rr(-39,-63.18,180)],
+ ["AutoBlueRoutineMirrorY PathOnly","startPoseBlueMirrorY", rr(63.18,12,180), rr(39,63.18,0)],
+ ["AutoRedRoutineMirrorYHiveAlign PathOnly","startPoseRedMirrorY", rr(-63.18,-12,0), rr(-39,-63.18,180)],
+ ["AutoBlueRoutineMirrorYHiveAlign PathOnly","startPoseBlueMirrorY", rr(63.18,12,180), rr(39,63.18,0)],
+ ["AutoRedShootAndPark PathOnly","startPoseRed", rr(63.18,-12,180), rr(-27.18,-62.46,180)],
+ ["AutoBlueShootAndPark PathOnly","startPoseBlue", rr(-63.18,12,0), rr(27.18,62.46,0)],
+ ["AutoRedTakeGroundball PathOnly","startPoseRed", rr(63.18,-12,180), rr(-27.18,-62.46,180)],
+ ["AutoBlueTakeGroundball PathOnly","startPoseBlue", rr(-63.18,12,0), rr(27.18,62.46,0)],
+ ["AutoRedTakeGroundballMirrorY PathOnly","startPoseRedMirrorY", rr(-63.18,-12,0), rr(-39,-63.18,180)],
+ ["AutoBlueTakeGroundballMirrorY PathOnly","startPoseBlueMirrorY", rr(63.18,12,180), rr(39,63.18,0)],
+ ["AutoRedFullSpline PathOnly","startPoseRed", rr(63.18,-12,180), rr(-27.18,-62.46,180)],
+ ["AutoBlueFullSpline PathOnly","startPoseBlue", rr(-63.18,12,0), rr(27.18,62.46,0)]
+];
+const SHAPES = [
+ {n:"Red HIVE",c:"#dc2626",f:"#ff6b6b",v:[[46,50],[48.6,50],[48.6,91.4],[46,91.4]]},
+ {n:"Blue HIVE",c:"#2563eb",f:"#60a5fa",v:[[96.5,91.4],[93.9,91.4],[93.9,50],[96.5,50]]},
+ {n:"Scoring FLOWER",c:"#dc2626",f:"#ff6b6b",v:[[43.4,141.5],[50.1,141.5],[50.1,139.4],[46.75,137.7],[43.4,139.4]]},
+ {n:"Blue Alliance FLOWER",c:"#2563eb",f:"#60a5fa",v:[[141.5,98.1],[139.4,98.1],[137.7,94.75],[139.4,91.4],[141.5,91.4]]},
+ {n:"Audience FLOWER",c:"#2563eb",f:"#60a5fa",v:[[91.15,0],[97.8,0],[97.8,2.1],[94.5,3.8],[91.15,2.1]]},
+ {n:"Red Alliance FLOWER",c:"#dc2626",f:"#ff6b6b",v:[[0,50.35],[2.1,50.35],[3.8,47],[2.1,43.65],[0,43.65]]}
+];
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=cv.width, PAD=44, S=(W-2*PAD)/144, R=d=>d*Math.PI/180, Dg=r=>r*180/Math.PI;
+let cur=PROGRAMS[0], blue=false, detour=false, dyn=null, segs=[], total=0, clock=0, playing=false, lastT=0;
+const mir=p=>blue?{x:144-p.x,y:144-p.y}:p, mirDeg=h=>blue?h+180:h;
+function px(p){const m=mir(p);return [PAD+m.x*S, W-PAD-m.y*S];}
+function bez(pts,t){let a=pts.map(p=>[p.x,p.y]);
+ for(let k=a.length-1;k>0;k--)for(let i=0;i<k;i++)a[i]=[a[i][0]*(1-t)+a[i+1][0]*t,a[i][1]*(1-t)+a[i+1][1]*t];
+ return {x:a[0][0],y:a[0][1]};}
+function tan(pts,t){const d=[];for(let i=0;i<pts.length-1;i++)
+  d.push({x:(pts[i+1].x-pts[i].x)*(pts.length-1),y:(pts[i+1].y-pts[i].y)*(pts.length-1)});
+ if(!d.length)return 0; const q=bez(d,t); return Math.atan2(q.y,q.x);}
+
+function build(){
+ segs=[]; total=0;
+ if(dyn){ document.getElementById('segs').innerHTML=
+   `<p class="note">该程序不使用 .pp.json 固定曲线。路线由 <code>HypParams</code> 点位 +
+    <code>HiveRoutePlanner</code> / <code>RoutineRoutes.outerLaneVia</code> 在运行时按实时位姿规划，
+    图中仅标出起点与停靠点，虚线为<b>示意</b>、非实际轨迹。</p>`; return; }
+ const plan = detour && cur.detour ? cur.detour : cur.plan;
+ let cursor=null;
+ for(const step of plan){
+  const P=DATA[step.s];
+  for(const idx of step.i){
+   const L=P.lines[idx];
+   let pts;
+   if(step.rev){                       // 原路返回：点序倒转，几何同曲线
+     let origin=P.start; for(let k=0;k<idx;k++) origin=P.lines[k].end;  // 正向段起点
+     pts=[cursor, ...[...L.cp].reverse(), origin];
+   } else {
+     const startPt = cursor || (idx===0? P.start : P.lines[idx-1].end);
+     pts=[startPt, ...L.cp, L.end];
+   }
+   const raw=[],N=200; let len=0, prev=bez(pts,0); raw.push({t:0,p:prev,s:0});
+   for(let i=1;i<=N;i++){const p=bez(pts,i/N); len+=Math.hypot(p.x-prev.x,p.y-prev.y);
+     raw.push({t:i/N,p,s:len}); prev=p;}
+   segs.push({L,pts,raw,len,rev:!!step.rev,tan:!!step.tan}); total+=len;
+   cursor = step.rev ? pts[pts.length-1] : L.end;
+  }
+ }
+ document.getElementById('segs').innerHTML=
+  '<table><tr><th>#</th><th>来源段</th><th>类型</th><th>长度</th><th>停顿</th></tr>'+
+  segs.map((s,i)=>`<tr><td><span class="dot" style="background:${s.L.color}"></span>${i+1}${s.rev?' ↩':''}</td>
+    <td class="note">${s.L.id}</td><td>${s.tan?'tangential(强制)':s.L.h.t+(s.L.h.rev?' ·rev':'')}</td>
+    <td>${s.len.toFixed(1)} in</td><td>${s.L.waitAfterMs?(s.L.waitAfterMs/1000).toFixed(1)+' s':'—'}</td></tr>`).join('')+
+  `</table><p class="note">合计 ${total.toFixed(1)} in</p>`;
+}
+function at(s,u){const r=s.raw,target=u*s.len;let i=1;
+ while(i<r.length-1&&r[i].s<target)i++;
+ const a=r[i-1],b=r[i],f=(target-a.s)/Math.max(b.s-a.s,1e-9),t=a.t+(b.t-a.t)*f;
+ const p=bez(s.pts,t),h=s.L.h;let deg;
+ if(s.tan)deg=Dg(tan(s.pts,t));                       // 强制切线向前（首段变体）
+ else if(h.t==='tangential')deg=Dg(tan(s.pts,t))+(h.rev?180:0);
+ else if(h.t==='constant')deg=h.deg;
+ else deg=h.s+(h.e-h.s)*u;
+ return {p,deg:mirDeg(deg)};
+}
+function field(){
+ ctx.clearRect(0,0,W,W); ctx.fillStyle='#0a0f1a';ctx.fillRect(0,0,W,W);
+ const[a,b]=px({x:0,y:0}),[c,d]=px({x:144,y:144});
+ const x=Math.min(a,c),y=Math.min(b,d),w=Math.abs(a-c),h=Math.abs(b-d);
+ ctx.fillStyle='#111a2c';ctx.fillRect(x,y,w,h);
+ if(document.getElementById('cGrid').checked){
+  ctx.strokeStyle='#1d2a44';ctx.lineWidth=1;ctx.font='10px sans-serif';ctx.fillStyle='#3d5382';
+  for(let v=0;v<=144;v+=24){
+   let[p,q]=px({x:v,y:0}),[r,s]=px({x:v,y:144});ctx.beginPath();ctx.moveTo(p,q);ctx.lineTo(r,s);ctx.stroke();
+   [p,q]=px({x:0,y:v});[r,s]=px({x:144,y:v});ctx.beginPath();ctx.moveTo(p,q);ctx.lineTo(r,s);ctx.stroke();
+   const[tx,ty]=px({x:v,y:0});ctx.fillText(v,tx-6,ty+15);
+   const[ux,uy]=px({x:0,y:v});ctx.fillText(v,ux-24,uy+4);
+  }
+ }
+ ctx.strokeStyle='#3d5382';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
+ for(const sh of SHAPES){
+  ctx.beginPath();sh.v.forEach((v,i)=>{const[p,q]=px({x:v[0],y:v[1]});i?ctx.lineTo(p,q):ctx.moveTo(p,q);});
+  ctx.closePath();ctx.globalAlpha=.22;ctx.fillStyle=sh.f;ctx.fill();
+  ctx.globalAlpha=.85;ctx.strokeStyle=sh.c;ctx.lineWidth=1.5;ctx.stroke();ctx.globalAlpha=1;
+  const cx=sh.v.reduce((s,v)=>s+v[0],0)/sh.v.length,cy=sh.v.reduce((s,v)=>s+v[1],0)/sh.v.length;
+  const[lx,ly]=px({x:cx,y:cy});ctx.fillStyle=sh.c;ctx.font='10px sans-serif';
+  ctx.textAlign='center';ctx.fillText(sh.n,lx,ly);ctx.textAlign='left';
+ }
+}
+function arrow(p,deg,color,size){
+ const[x,y]=px(p),a=R(deg),dx=Math.cos(a),dy=Math.sin(a),ex=x+dx*size,ey=y-dy*size;
+ ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-dx*7-dy*4,ey+dy*7+dx*4);
+ ctx.lineTo(ex-dx*7+dy*4,ey+dy*7-dx*4);ctx.closePath();ctx.fill();
+}
+function draw(){
+ field();
+ if(dyn){
+  const[st,sp]=[dyn[2],dyn[3]];
+  ctx.setLineDash([6,6]);ctx.strokeStyle='#7f93b5';ctx.lineWidth=2;
+  const[a,b]=px(st),[c,d]=px(sp);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();ctx.setLineDash([]);
+  arrow(st,mirDeg(st.h),'#7ea6f5',26);
+  ctx.fillStyle='#7ea6f5';ctx.beginPath();ctx.arc(a,b,6,0,7);ctx.fill();
+  ctx.font='11px sans-serif';ctx.fillText('起点 '+dyn[1],a+9,b-8);
+  ctx.fillStyle='#edc948';ctx.beginPath();ctx.arc(c,d,6,0,7);ctx.fill();
+  ctx.fillText('停靠点（示意）',c+9,d-8);
+  return;
+ }
+ const showH=document.getElementById('cHead').checked;
+ segs.forEach(s=>{
+  ctx.strokeStyle=s.L.color;ctx.lineWidth=s.rev?2:3;
+  if(s.rev)ctx.setLineDash([7,5]);
+  ctx.beginPath();s.raw.forEach((r,i)=>{const[a,b]=px(r.p);i?ctx.lineTo(a,b):ctx.moveTo(a,b);});ctx.stroke();
+  ctx.setLineDash([]);
+  if(document.getElementById('cCtrl').checked&&s.pts.length>2){
+   ctx.strokeStyle=s.L.color+'66';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();
+   s.pts.forEach((p,i)=>{const[a,b]=px(p);i?ctx.lineTo(a,b):ctx.moveTo(a,b);});ctx.stroke();ctx.setLineDash([]);
+   s.pts.slice(1,-1).forEach(p=>{const[a,b]=px(p);ctx.fillStyle='#0a0f1a';ctx.strokeStyle=s.L.color;
+    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(a,b,4,0,7);ctx.fill();ctx.stroke();});
+  }
+  if(document.getElementById('cSample').checked){ctx.fillStyle='#fff';
+   for(let dd=4;dd<s.len;dd+=4){const q=at(s,dd/s.len),[a,b]=px(q.p);
+    ctx.beginPath();ctx.arc(a,b,1.6,0,7);ctx.fill();}}
+  const end=s.pts[s.pts.length-1],[ex,ey]=px(end);
+  ctx.fillStyle=s.L.color;ctx.beginPath();ctx.arc(ex,ey,5,0,7);ctx.fill();
+  if(s.L.waitAfterMs){ctx.fillStyle='#cfe0ff';ctx.font='11px sans-serif';
+   ctx.fillText((s.L.waitAfterMs/1000).toFixed(1)+'s',ex+9,ey-7);}
+  if(showH)for(let u=0;u<=1.001;u+=.25){const q=at(s,Math.min(u,1));arrow(q.p,q.deg,s.L.color+'cc',16);}
+ });
+ const st=segs[0].pts[0];
+ arrow(st, segs[0].tan? at(segs[0],0).deg
+        : mirDeg(DATA[detour&&cur.detour?cur.detour[0].s:cur.plan[0].s].start.h),'#7ea6f5',26);
+ const[sx,sy]=px(st);ctx.fillStyle='#7ea6f5';ctx.font='11px sans-serif';ctx.fillText('START',sx+8,sy-8);
+ if(playing||clock>0){
+  let dd=clock,s=segs[segs.length-1];
+  for(const g of segs){if(dd<=g.len){s=g;break;}dd-=g.len;}
+  const q=at(s,Math.min(dd/s.len,1)),[x,y]=px(q.p);
+  ctx.fillStyle='#fff';ctx.strokeStyle='#0a0f1a';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fill();ctx.stroke();arrow(q.p,q.deg,'#fff',30);
+ }
+}
+function loop(ts){
+ if(playing){clock+=(ts-lastT)/1000*26;
+  if(clock>=total){clock=total;playing=false;document.getElementById('bPlay').textContent='▶ 播放';}}
+ lastT=ts;draw();requestAnimationFrame(loop);
+}
+function select(p,d){
+ cur=p;dyn=d||null;blue=p?!!p.blue:false;detour=false;clock=0;playing=false;
+ document.getElementById('bPlay').textContent='▶ 播放';
+ document.querySelectorAll('.route').forEach(x=>x.classList.remove('on'));
+ document.getElementById('bUp').classList.remove('on');document.getElementById('bDetour').classList.remove('on');
+ const hasBranch=!!(p&&p.branch);
+ document.getElementById('bUp').style.display=hasBranch?'':'none';
+ document.getElementById('bDetour').style.display=hasBranch?'':'none';
+ if(hasBranch)document.getElementById('bUp').classList.add('on');
+ document.getElementById('info').innerHTML = p
+  ? `<b>${p.n}</b><br><span class="note">${p.f} · ${p.d}${p.blue?' · 蓝方中心对称':''}</span>`
+  : `<b>${d[0]}</b><br><span class="note">起点 ${d[1]}，路线由运行时规划器生成（无固定曲线）</span>`;
+ build();draw();
+}
+const jr=document.getElementById('jsonRoutes'),dr=document.getElementById('dynRoutes');
+PROGRAMS.forEach(p=>{const b=document.createElement('button');b.className='route';
+ b.innerHTML=`${p.n}<small>${p.d}</small>`;
+ b.onclick=()=>{select(p,null);b.classList.add('on');};jr.appendChild(b);p._el=b;});
+DYNAMIC.forEach(d=>{const b=document.createElement('button');b.className='route dyn';
+ b.innerHTML=`${d[0]}<small>HypParams 点位 + 运行时规划（示意）</small>`;
+ b.onclick=()=>{select(null,d);b.classList.add('on');};dr.appendChild(b);});
+document.getElementById('bUp').onclick=()=>{detour=false;clock=0;
+ document.getElementById('bUp').classList.add('on');document.getElementById('bDetour').classList.remove('on');build();draw();};
+document.getElementById('bDetour').onclick=()=>{detour=true;clock=0;
+ document.getElementById('bDetour').classList.add('on');document.getElementById('bUp').classList.remove('on');build();draw();};
+document.getElementById('bPlay').onclick=e=>{if(dyn)return;if(clock>=total)clock=0;playing=!playing;
+ e.target.textContent=playing?'⏸ 暂停':'▶ 播放';};
+document.getElementById('bReset').onclick=()=>{clock=0;playing=false;
+ document.getElementById('bPlay').textContent='▶ 播放';draw();};
+['cCtrl','cSample','cHead','cGrid'].forEach(id=>document.getElementById(id).onchange=draw);
+const FIRST = PROGRAMS.find(p=>p.n==="AutoRedRoutine-PushGroundBall PathOnly") || PROGRAMS[0];
+select(FIRST,null); FIRST._el.classList.add('on'); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

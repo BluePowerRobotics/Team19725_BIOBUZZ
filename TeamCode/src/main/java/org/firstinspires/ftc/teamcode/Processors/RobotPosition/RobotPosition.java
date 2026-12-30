@@ -14,12 +14,14 @@ import com.qualcomm.robotcore.hardware.NormalizedRGBA;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
+import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.FusionLocalizer.AdaptiveEKFLocalizer;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BallCounter;
 import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
 import org.firstinspires.ftc.teamcode.Processors.VisionLocalizer.MT1Localizer;
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
+import org.firstinspires.ftc.teamcode.RoadRunner.PinpointLocalizer;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.utility.filter.EMA;
@@ -127,14 +129,7 @@ public class RobotPosition {
 
         // 先停掉上一局遗留的 Limelight 轮询线程（详见 limelight 字段注释）：
         // 防止多个 Limelight3A 轮询会话叠加把设备连接挂死。
-        if (instance != null && instance.limelight != null) {
-            try {
-                instance.limelight.stop();
-            } catch (RuntimeException ignored) {
-                // 旧实例可能已随上一局 hardwareMap 关闭，忽略
-            }
-            instance.limelight = null;
-        }
+        stopPreviousLimelight();
 
         instance=new RobotPosition();
         instance.hardwareMap = hardwareMap;
@@ -177,6 +172,58 @@ public class RobotPosition {
         return instance;
     }
 
+    /** 停掉上一局遗留的 Limelight 轮询线程，防止多个轮询会话叠加把设备连接挂死。 */
+    private static void stopPreviousLimelight() {
+        if (instance != null && instance.limelight != null) {
+            try {
+                instance.limelight.stop();
+            } catch (RuntimeException ignored) {
+                // 旧实例可能已随上一局 hardwareMap 关闭，忽略
+            }
+            instance.limelight = null;
+        }
+    }
+
+    /**
+     * 仅使用 Pinpoint 里程计的初始化：<b>不创建 Limelight、不访问 Hub IMU、不做视觉融合</b>。
+     *
+     * <p>定位器为 {@link PinpointLocalizer}（独立 2D 里程计），直接作为
+     * {@link MecanumDrive} 的唯一 localizer；后续 {@link #update()} 只推进里程计，
+     * 跳过 MT1/HIVE 观测逻辑，球门选择保持默认（AudienceUp）或由
+     * {@link #setManualGoalDown(boolean)} 手动设置。
+     * 适用于一操练习等不装/不启用视觉与 Hub IMU 的场景。
+     *
+     * @param hardwareMap 硬件映射（需含 "pinpoint" 设备）
+     * @param initpose    初始位姿
+     * @param teamColor   队伍颜色（决定默认球门）
+     */
+    public static RobotPosition RobotPositioninitPinpoint(HardwareMap hardwareMap, Pose2d initpose,
+                                                          TeamColor teamColor) {
+        stopPreviousLimelight();
+
+        instance = new RobotPosition();
+        instance.hardwareMap = hardwareMap;
+        instance.currentPose = initpose != null ? initpose : new Pose2d(0, 0, 0);
+        DashboardFieldPublisher.reset();
+
+        instance.teamColor = (teamColor != null) ? teamColor : TeamColor.RED;
+        instance.goalDown = false;
+        instance.cachedGoalPose = instance.goalPose(false);
+
+        // 不创建 Limelight / AdaptiveEKFLocalizer，也不读取 drive.lazyImu
+        instance.limelight = null;
+        instance.fusionLocalizer = null;
+        instance.drive = new MecanumDrive(hardwareMap,
+                new PinpointLocalizer(hardwareMap, MecanumDrive.PARAMS.inPerTick, instance.currentPose));
+
+        try {
+            instance.ballCounter = new BallCounter(hardwareMap, BREAK_BEAM_NAME);
+        } catch (RuntimeException e) {
+            instance.ballCounter = null;
+        }
+        return instance;
+    }
+
     /**
      * 重置机器人位姿。
      * MecanumDrive 的 localizer 就是融合定位器本身，因此一次 setPose
@@ -205,7 +252,7 @@ public class RobotPosition {
      * 因此视觉与里程计从同一位姿重新对齐。
      *
      * <p>采样判据与手动复位键（{@code TeleOpMainBase} 的 P1-A）完全一致：
-     * {@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}。
+     * {@code isValid() && isHiveEstimated()}。
      * 无有效观测、或样本偏离已知起点超过 {@value #START_RESET_GATE_IN} in 时退回
      * {@code nominalStart}：至少清掉开局前的静止漂移，且不会引入错误位姿。
      *
@@ -219,7 +266,7 @@ public class RobotPosition {
         for (int i = 0; i < Math.max(1, sampleFrames); i++) {
             update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
             MT1Localizer mt1 = fusionLocalizer.getMT1();
-            if (mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected()) {
+            if (mt1.isValid() && mt1.isHiveEstimated()) {
                 Pose2d p = mt1.getPose();
                 if (Math.hypot(p.position.x - nominalStart.position.x,
                         p.position.y - nominalStart.position.y) <= START_RESET_GATE_IN) {
@@ -246,37 +293,105 @@ public class RobotPosition {
         return applied;
     }
 
+    /** 开局视觉复位的门控超时 (ms)：Dashboard 可调。 */
+    public static long VisionResetTagWaitMs = 1500;
+    /** 开局视觉复位采样帧数：Dashboard 可调。 */
+    public static int VisionResetSamples = 8;
+
+    /** 门控循环里让出 CPU 的间隔 (ms)：约等于融合定位一帧的推进节奏 */
+    private static final long VISION_RESET_POLL_MS = 25;
+
+    /**
+     * 开局门控视觉复位：<b>仅当检测到 HIVE 的 AprilTag</b> 时才执行
+     * {@link #resetWithVisionAtStart(Pose2d, int)}；否则直接返回、不动位姿。
+     *
+     * <p>判据为 {@link MT1Localizer#isHiveEstimated()}（HIVE 标签可见且本帧解算成功），
+     * <b>不要求</b> HIVE 处于抬升态、也不区分 MIDDLE / AUDIENCE_UP / AUDIENCE_DOWN。
+     *
+     * <p>实现：在 {@link #VisionResetTagWaitMs} 内循环「推进一帧定位 + 读本帧 MT1」，
+     * 一旦解算成功即跳出，并以 {@link #VisionResetSamples} 帧调用
+     * {@link #resetWithVisionAtStart} 做均值复位。推进一帧用的是本类的 {@link #update()}：
+     * 它内部只调 {@code drive.updatePoseEstimate()} 推进定位器并刷新缓存位姿，
+     * 不操作电机，因此此时（自动程序刚构造完 Chassis、首个动作尚未下发）调用是安全的。
+     * <b>只在开局调用一次</b>，不要在运行循环里反复调用（会阻塞主线程）。
+     *
+     * <p>纯 Pinpoint 模式（{@link #fusionLocalizer} / {@link #limelight} 为 null）恒返回 false，
+     * 视为「未检测到」，不创建任何 Limelight 会话。
+     *
+     * <p>阻塞期间被中断时：恢复中断标志并返回 false（视为未检测到，保持原位姿）。
+     *
+     * @param nominalStart 该 OpMode 的已知起点位姿
+     * @return true = 确认检测到 HIVE 标签并已执行视觉复位；false = 未检测到 / 纯 Pinpoint，位姿未改动
+     */
+    public boolean resetWithVisionIfHiveDetected(Pose2d nominalStart) {
+        // 纯 Pinpoint 模式没有任何视觉来源，天然视为「未检测到」
+        if (fusionLocalizer == null || limelight == null || nominalStart == null) {
+            return false;
+        }
+        final long waitMs = Math.max(0L, VisionResetTagWaitMs);
+        final long deadline = System.currentTimeMillis() + waitMs;
+        boolean detected = false;
+        do {
+            update();   // 每帧唯一推进点：先推进 EKF，再读本帧 MT1 观测
+            MT1Localizer mt1 = fusionLocalizer.getMT1();
+            if (mt1 != null && mt1.isValid() && mt1.isHiveEstimated()) {
+                detected = true;
+                break;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                break;
+            }
+            try {
+                Thread.sleep(VISION_RESET_POLL_MS);
+            } catch (InterruptedException e) {
+                // 恢复中断标志后按「未检测到」返回：绝不写入错误位姿
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        } while (true);
+
+        if (!detected) {
+            return false;
+        }
+        resetWithVisionAtStart(nominalStart, Math.max(1, VisionResetSamples));
+        return true;
+    }
+
     // 每帧调用：推进融合定位器并返回当前位姿
     public Pose2d update() {
         // 唯一推进点：每帧只调用一次，避免同一帧的视觉观测被重复计入 EKF
         // （MecanumDrive 的轨迹 / 转向 Action 内部已改为复用本帧结果）
         currentVelocity2d = drive.updatePoseEstimate();
 
-        // HIVE 状态跟踪：MT1 成功解出倾角观测时更新，否则保持上一状态
-        MT1Localizer mt1 = fusionLocalizer.getMT1();
-        boolean freshObservation = mt1.isHiveEstimated();
-        if (freshObservation) {
-            hiveState = mt1.getHiveState();
-        }
+        // 仅融合定位模式有 MT1/HIVE 观测；纯 Pinpoint 模式（无 Limelight）跳过本段，
+        // 球门保持默认 AudienceUp 或手动设置值。
+        if (fusionLocalizer != null) {
+            // HIVE 状态跟踪：MT1 成功解出倾角观测时更新，否则保持上一状态
+            MT1Localizer mt1 = fusionLocalizer.getMT1();
+            boolean freshObservation = mt1.isHiveEstimated();
+            if (freshObservation) {
+                hiveState = mt1.getHiveState();
+            }
 
-        // 自动估计瞄准球门：全程只有一条约定 —— 抬升侧 = 打同侧
-        //   AUDIENCE_UP   → 瞄准 AudienceUp 侧球门
-        //   AUDIENCE_DOWN → 瞄准 AudienceDown 侧球门
-        //   MIDDLE / 本帧无观测 → 保持上一帧选择（含操作手手动设置）
-        // 只有本帧真正拿到非 MIDDLE 观测时才覆盖；这样操作手输入在 MT1 无读数或
-        // MIDDLE 时不会每帧被上一帧的残留状态冲掉。
-        // 早期实现让 MIDDLE 取「最近一次抬升侧的相反侧」，与上面两个分支的符号约定相反：
-        // HIVE 只要抖出一帧 MIDDLE，目标就翻到对侧，炮台随即 180° 回转、档位与转速目标全变。
-        if (freshObservation
-                && (hiveState == MT1Localizer.HiveState.AUDIENCE_UP
-                || hiveState == MT1Localizer.HiveState.AUDIENCE_DOWN)) {
-            lastLiftedSide = hiveState;
-            goalDown = (hiveState == MT1Localizer.HiveState.AUDIENCE_DOWN);
-        } else if (lastLiftedSide == null) {
-            goalDown = false;   // 尚未观测到有效抬升侧：默认 AudienceUp
+            // 自动估计瞄准球门：全程只有一条约定 —— 抬升侧 = 打同侧
+            //   AUDIENCE_UP   → 瞄准 AudienceUp 侧球门
+            //   AUDIENCE_DOWN → 瞄准 AudienceDown 侧球门
+            //   MIDDLE / 本帧无观测 → 保持上一帧选择（含操作手手动设置）
+            // 只有本帧真正拿到非 MIDDLE 观测时才覆盖；这样操作手输入在 MT1 无读数或
+            // MIDDLE 时不会每帧被上一帧的残留状态冲掉。
+            // 早期实现让 MIDDLE 取「最近一次抬升侧的相反侧」，与上面两个分支的符号约定相反：
+            // HIVE 只要抖出一帧 MIDDLE，目标就翻到对侧，炮台随即 180° 回转、档位与转速目标全变。
+            if (freshObservation
+                    && (hiveState == MT1Localizer.HiveState.AUDIENCE_UP
+                    || hiveState == MT1Localizer.HiveState.AUDIENCE_DOWN)) {
+                lastLiftedSide = hiveState;
+                goalDown = (hiveState == MT1Localizer.HiveState.AUDIENCE_DOWN);
+            } else if (lastLiftedSide == null) {
+                goalDown = false;   // 尚未观测到有效抬升侧：默认 AudienceUp
+            }
+            // MIDDLE 且有历史：goalDown 保持不变（滞回，与"抬升侧=同侧"同一约定）
+            cachedGoalPose = goalPose(goalDown);
         }
-        // MIDDLE 且有历史：goalDown 保持不变（滞回，与"抬升侧=同侧"同一约定）
-        cachedGoalPose = goalPose(goalDown);
 
         currentPose = drive.localizer.getPose();
         // 球道计数：本类每帧「更新」其下级 BallCounter（见球道计数架构图），
@@ -289,6 +404,9 @@ public class RobotPosition {
         // --- 每帧发布 FTC Dashboard Field overlay + 速度遥测 ---
         // 所有 OpMode 都在主循环里调用一次本方法，因此这一行即覆盖全部自动/手动 OpMode
         DashboardFieldPublisher.publish(currentPose, currentVelocity2d, getVx(), getVy());
+
+        // 铲子舵机软件斜坡：自动程序不每帧调 Sweeper.update()，这里统一按真实时间推进
+        Sweeper.tickActiveServos();
 
         return currentPose;
     }
@@ -309,6 +427,49 @@ public class RobotPosition {
 
     /** @return 当前球门点（仅 x/y 有效，heading 无意义） */
     public Pose2d getGoalPose() {
+        return cachedGoalPose;
+    }
+
+    /** 场地 x 方向分区：audience（x ≥ +zoneEdgeXIn）/ middle / scoring（x ≤ -zoneEdgeXIn） */
+    public enum FieldZone {
+        /** audience 射区，对应 audience_up 球门 */
+        AUDIENCE,
+        /** 中间区，球门跟随 HIVE 观测/手动选择，禁发，预载按投影到射区边缘 */
+        MIDDLE,
+        /** scoring 射区，对应 audience_down 球门 */
+        SCORING
+    }
+
+    /**
+     * 按 x 坐标分区（边界归属射区：x ≥ +zoneEdgeXIn 为 AUDIENCE，x ≤ -zoneEdgeXIn 为 SCORING）。
+     *
+     * @param x 发射器旋转中心地面投影的场地绝对 x (英寸)
+     * @return 所在分区
+     */
+    public static FieldZone zoneForX(double x) {
+        if (x >= HypParams.zoneEdgeXIn) {
+            return FieldZone.AUDIENCE;
+        }
+        if (x <= -HypParams.zoneEdgeXIn) {
+            return FieldZone.SCORING;
+        }
+        return FieldZone.MIDDLE;
+    }
+
+    /**
+     * 按分区返回该炮台的目标球门：AUDIENCE → audience_up，SCORING → audience_down，
+     * MIDDLE → 当前 HIVE/手动选择的缓存球门。
+     *
+     * @param zone 该炮台发射器所在分区
+     * @return 目标球门点（按队伍颜色选取）
+     */
+    public Pose2d getGoalPoseForZone(FieldZone zone) {
+        if (zone == FieldZone.AUDIENCE) {
+            return goalPose(false);
+        }
+        if (zone == FieldZone.SCORING) {
+            return goalPose(true);
+        }
         return cachedGoalPose;
     }
 

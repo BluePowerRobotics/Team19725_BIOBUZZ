@@ -20,10 +20,9 @@ import java.util.Locale;
  *
  * <p><b>启动校准（与 {@code AimModelCalibrationTuner} 相同的方法）</b>
  * <ol>
- *   <li>启动后底盘保持静止，可用 GP1 左摇杆 X 将炮台平转到机械正前方
- *       （推右=顺时针，回中即停在当前角度）；</li>
- *   <li>按 A：把炮台<b>就地零位</b>（当前指向 = yaw 0），随后在采样窗口内保持炮台为 0；</li>
- *   <li>同一时刻采集 {@link #CALIB_DURATION_MS} 毫秒内所有 HIVE 有效的 MT1 位姿均值
+ *   <li>启动后底盘保持静止，炮台保持在 yaw = 0（平转零位为 {@link YawController} 内的固定常量，
+ *       复位/校准过程不允许修改）；</li>
+ *   <li>按 A：采集 {@link #CALIB_DURATION_MS} 毫秒内所有 HIVE 有效的 MT1 位姿均值
  *       （位置算术平均 / 朝向圆周平均），作为初始位姿写入 {@link RobotPosition}；</li>
  *   <li>采样窗口内无任何有效帧时提示重按 A；校准返回后进入正常 TeleOp 循环。</li>
  * </ol>
@@ -62,19 +61,28 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
         return true;
     }
 
+    /**
+     * 开启每次发射参数 CSV 记录：程序结束时保存到 Robot Controller 外部存储的
+     * {@code tuning/shots_red_<时间戳>.csv}（见 {@link TeleOpMainBase#logShotsToCsv()}）。
+     */
+    @Override
+    protected boolean logShotsToCsv() {
+        return true;
+    }
+
     // ==================== 启动校准 ====================
 
     /**
-     * 启动校准：GP1 左摇杆 X 手动平转炮台 → 按 A 同时做「炮台就地零位 + 视觉均值定位」。
+     * 启动校准：按 A 采集视觉均值定位；炮台零位固定为 {@link YawController} 常量，不做零位修改。
      */
     @Override
     protected void onStartCalibration() throws InterruptedException {
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
         boolean prevA = false;
 
-        telemetry.addLine("=== Boot Calibration (vision pose + turret zero) ===");
-        telemetry.addLine("GP1 left stick X: rotate turret (release = stay)");
-        telemetry.addLine("Press A: calibrate pose AND zero turret here");
+        telemetry.addLine("=== Boot Calibration (vision pose) ===");
+        telemetry.addLine("Turret zero fixed (not modified on reset)");
+        telemetry.addLine("Press A: calibrate pose");
         telemetry.update();
 
         while (opModeIsActive()) {
@@ -83,18 +91,17 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             chassis.update(0, 0, 0);
             RobotPosition.getInstance().update();
 
-            // 标定前：GP1 左摇杆 X 手动平转（推右→顺时针，回中即停在当前角度）
-            double yawRate = -gamepad1.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
-            turret.updateManual(yawRate, CALIB_PITCH, CALIB_PITCH, 0, 0, false, false);
+            // 炮台零位为固定常量，复位/校准过程不修改；这里仅保持 yaw = 0 不动
+            turretBig.update(0.0, CALIB_PITCH, 0, false);
+            turretSmall.update(0.0, CALIB_PITCH, 0, false);
 
-            // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不进均值）
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             addCalibrationTelemetry(mt1, usable, 0, -1);
 
             boolean a = gamepad1.a;
             if (a && !prevA) {
-                // 同时校准：炮台就地零位（当前位置 → yaw=0），采样期间持续保持 0
-                zeroTurretHere();
+                // 仅校准视觉位姿；零位固定，采样期间炮台保持 yaw = 0 不动
                 Pose2d mean = sampleVisionMean(true);
                 if (mean != null) {
                     RobotPosition.getInstance().ResetPoseTo(mean);
@@ -105,7 +112,8 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
                 telemetry.addLine("No valid samples, press A to retry");
             }
             prevA = a;
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
@@ -126,13 +134,14 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             chassis.stop();
             chassis.update(0, 0, 0);
             if (holdTurretZero) {
-                // 已在按下 A 时就地零位，这里以 0 为目标保持炮台不动
-                turret.update(0.0, CALIB_PITCH, CALIB_PITCH, 0, 0, false, false);
+                // 零位固定，这里以 yaw = 0 为目标保持炮台不动
+                turretBig.update(0.0, CALIB_PITCH, 0, false);
+                turretSmall.update(0.0, CALIB_PITCH, 0, false);
             }
             RobotPosition.getInstance().update();
 
             long elapsed = System.currentTimeMillis() - startMs;
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             if (usable && elapsed < CALIB_DURATION_MS) {
                 samples.add(mt1.getPose());
             }
@@ -141,21 +150,12 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             if (elapsed >= CALIB_DURATION_MS) {
                 break;
             }
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
         return samples.isEmpty() ? null : computeMeanPose(samples);
-    }
-
-    /**
-     * 把炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 当前原始 tick = yawZeroTicks + 实测 yaw × tickPerRad，把它设为新零点即可。
-     */
-    private void zeroTurretHere() {
-        YawController yc = turret.yawController;
-        YawController.yawZeroTicks = YawController.yawZeroTicks
-                + yc.getMeasuredYaw() * YawController.tickPerRad;
     }
 
     /** 校准界面遥测。{@code elapsedMs < 0} 表示尚未开始采样。 */
@@ -171,8 +171,8 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
         telemetry.addData("Ambiguity (m)", "%.4f", mt1.getAmbiguity());
         telemetry.addData("Hive State", mt1.getHiveState());
         if (elapsedMs < 0) {
-            telemetry.addLine("GP1 left stick X: rotate turret");
-            telemetry.addLine("Press A: calibrate pose AND zero turret here");
+            telemetry.addLine("Turret zero fixed (not modified on reset)");
+            telemetry.addLine("Press A: calibrate pose");
         } else {
             telemetry.addData("Recording", "Active");
             telemetry.addData("Samples", sampleCount);

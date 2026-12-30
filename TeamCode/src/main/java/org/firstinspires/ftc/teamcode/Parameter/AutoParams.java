@@ -49,6 +49,7 @@ import java.util.List;
  * </ol>
  * 若需要<b>减少</b>数量：删除对应字段，并同步从 {@link #ALLY_ZONES_RED} 列表中移除即可。
  */
+
 @Config
 public class AutoParams {
 
@@ -62,6 +63,10 @@ public class AutoParams {
      * 按队友实际跑位填好真实坐标后，这些区域才真正起作用。
      */
     public static boolean useAllyZones = true;
+
+    // 注意：盟友活动区「守卫」开关不再集中在本类，已下放到各自动程序内部
+    // （每个 OpMode 自己的 ENABLE_ALLY_ZONE_GUARD 字段），从而支持部分程序开启、
+    // 部分程序关闭。本类只保留上面的禁区区域表总开关 useAllyZones。
 
     /**
      * 禁区安全外扩量（英寸）：判定时把禁区向外扩张该距离，
@@ -103,11 +108,16 @@ public class AutoParams {
 
     /** 队友活动范围 1：红队起始区附近（0～6 s） */
     public static AllyZone ALLY_ZONE_1 = new AllyZone(
-            "AllyRange1-StartCorner", 0, 3000, placeholderZone());
+            "AllyRange1-StartCorner",26000, 28000,
+            new ConvexPolygon(
+                    new Vector2D(-24,-24),
+                    new Vector2D(-48,-24),
+                    new Vector2D(-24,-72),
+                    new Vector2D(-48,-72)));
 
     /** 队友活动范围 2：中路偏左（3～12 s） */
     public static AllyZone ALLY_ZONE_2 = new AllyZone(
-            "AllyRange2-MidLeft", 3000, 6000, placeholderZone());
+            "AllyRange2-MidLeft", 21000, 27000, placeholderZone());
 
     /** 队友活动范围 3：右侧起始区（0～9 s） */
     public static AllyZone ALLY_ZONE_3 = new AllyZone(

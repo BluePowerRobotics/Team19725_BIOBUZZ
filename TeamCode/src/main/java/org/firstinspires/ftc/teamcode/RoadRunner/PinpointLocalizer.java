@@ -26,8 +26,8 @@ public final class PinpointLocalizer implements Localizer {
         // 注意：下面的 tuning 值是在「平行方向 = FORWARD」的旧设置下测得的。
         // 由于已把平行编码器改为 REVERSED（见构造函数），offset 的符号必须同步取反，
         // 否则原地旋转时 Pinpoint 会算出虚假平移，EKF 位姿绕圈。
-        public double parYTicks = -2474.23161186906; // 平行编码器的 y 位置（tick 单位）
-        public double perpXTicks = -1957.405971257366; // 垂直编码器的 x 位置（tick 单位）
+        public double parYTicks =  -3871.7427717597993; // 平行编码器的 y 位置（tick 单位）
+        public double perpXTicks = -3175.3620478185076; // 垂直编码器的 x 位置（tick 单位）
     }
 
     /**
@@ -107,16 +107,30 @@ public final class PinpointLocalizer implements Localizer {
     public PoseVelocity2d update() {
         driver.update();
         if (Objects.requireNonNull(driver.getDeviceStatus()) == GoBildaPinpointDriver.DeviceStatus.READY) {
-            // 更新 Pinpoint 到机器人的变换
-            txPinpointRobot = new Pose2d(driver.getPosX(DistanceUnit.INCH), driver.getPosY(DistanceUnit.INCH), driver.getHeading(UnnormalizedAngleUnit.RADIANS));
-            
+            double posX = driver.getPosX(DistanceUnit.INCH);
+            double posY = driver.getPosY(DistanceUnit.INCH);
+            double heading = driver.getHeading(UnnormalizedAngleUnit.RADIANS);
+            double velX = driver.getVelX(DistanceUnit.INCH);
+            double velY = driver.getVelY(DistanceUnit.INCH);
+            double headingVel = driver.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS);
+
+            // 非有限读数 (NaN/Inf) 保护: 不污染位姿变换, 本帧按零速处理
+            if (Double.isFinite(posX) && Double.isFinite(posY) && Double.isFinite(heading)) {
+                // 更新 Pinpoint 到机器人的变换
+                txPinpointRobot = new Pose2d(posX, posY, heading);
+            }
+            if (!Double.isFinite(velX) || !Double.isFinite(velY) || !Double.isFinite(headingVel)
+                    || !Double.isFinite(txPinpointRobot.heading.log())) {
+                return new PoseVelocity2d(new Vector2d(0, 0), 0);
+            }
+
             // 计算世界坐标系下的速度
-            Vector2d worldVelocity = new Vector2d(driver.getVelX(DistanceUnit.INCH), driver.getVelY(DistanceUnit.INCH));
-            
+            Vector2d worldVelocity = new Vector2d(velX, velY);
+
             // 将世界坐标系速度转换为机器人坐标系速度
             Vector2d robotVelocity = Rotation2d.fromDouble(-txPinpointRobot.heading.log()).times(worldVelocity);
 
-            return new PoseVelocity2d(robotVelocity, driver.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS));
+            return new PoseVelocity2d(robotVelocity, headingVel);
         }
         return new PoseVelocity2d(new Vector2d(0, 0), 0);
     }

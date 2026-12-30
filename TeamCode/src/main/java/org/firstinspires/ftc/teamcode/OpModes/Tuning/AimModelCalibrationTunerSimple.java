@@ -1,8 +1,4 @@
-
-
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
-
-import org.firstinspires.ftc.teamcode.utility.LynxBulkCache;
 
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
@@ -13,10 +9,12 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
+import org.firstinspires.ftc.teamcode.Controllers.Chassis.ChassisCompensation;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Shooter;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.Turret;
 import org.firstinspires.ftc.teamcode.Controllers.Turret.YawController;
+import org.firstinspires.ftc.teamcode.OpModes.CompetitionOpmode.TeleOpMainBase;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 import org.firstinspires.ftc.teamcode.Processors.RobotPosition.RobotPosition;
@@ -44,7 +42,8 @@ import java.util.Locale;
  *   <li>LT / RT（按住） → 与 {@code FullTest} 相同的底盘瞄准：车头自动指向
  *       AudienceDown / AudienceUp 侧球门（按 {@link #teamColor} 取对应场地的球门）</li>
  *   <li>X（按下） → 切换有头/无头模式</li>
- *   <li>LB / RB → 集球器吃球 / 输出</li>
+ *   <li>LB（按住） → 吸球；松开瞬间先 0.16 s 双反转退球，再 0.06 s intake 正转回正</li>
+ *   <li>RB（按住） → 集球器输出</li>
  *   <li>Start（按下） → 铲子抬起 / 放下切换（左右同时）</li>
  *   <li>A（按下） → 重新做 {@link #CALIB_DURATION_MS} 毫秒视觉均值校准并重置定位
  *       （无有效视觉帧时保持原位姿，不退回 ResetPose）</li>
@@ -70,6 +69,9 @@ import java.util.Locale;
  * <p><b>启动流程</b>：{@code waitForStart()} 之后先执行一次强制视觉均值校准——按 A 触发，
  * 采集 {@link #CALIB_DURATION_MS} 毫秒的 MT1 有效位姿并用均值覆盖当前定位；
  * 采样窗口内没有有效帧时提示重按 A，不进入打点主循环。
+ *
+ * <p><b>底盘补偿</b>：手动驾驶与 LT/RT 瞄准均按 TeleOp 模式工作，保留融合定位、不启用电压限功率；
+ * 本 OpMode 运行期间四项补偿（trim、低频漂移、平移航向保持、松杆回正）全部开启，结束时恢复进入前的开关状态。
  */
 @Config
 @TeleOp(name = "AimModelCalibrationSimple", group = "Tuning")
@@ -89,7 +91,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /** 视觉校准采样时长（毫秒），GP1.A 触发 */
     public static int CALIB_DURATION_MS = 2000;
 
-    /** 校准前手动平转：GP1 左摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
+    /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
+    public static double eatEndRetractSec = 0.16;
+    /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
+    public static double eatEndRecoverSec = 0.06;
+
+    /** 校准前手动平转：GP2 左/右摇杆 X 满偏对应的角速度（度/秒），与 FullTest 一致 */
     public static double maxYawRateDegPerSec = 10.0;
 
     /** 校准/采样循环周期（毫秒），避免压垮 Limelight 的 USB/网络轮询 */
@@ -138,7 +145,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
 
     /** 飞轮惯量在线估计（只读，不改控制行为） */
     private final InertiaEstimator inertiaBig = new InertiaEstimator();
@@ -164,27 +172,48 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     private boolean lastDpadLeft = false;
     /** 炮台模式：false = 保持相对车头 0°，true = 指向球门 */
     private boolean turretAimAtGoal = false;
-    /** 瞄准模式：小球 / 大球 / 共同 */
-    private Turret.AimMode aimMode = Turret.AimMode.BOTH;
+    /** 瞄准模式：小球 / 大球 / 共同（决定允许发射侧；两炮台始终各自指向自身平分线） */
+    private TeleOpMainBase.AimMode aimMode = TeleOpMainBase.AimMode.BOTH;
     /** 「自动参数」：开启后每帧用 Shooter 解算的仰角与转速驱动炮台 */
     private boolean autoParams = false;
 
     /** 扳机"已武装"：启动后必须先松开 GP1.dpad_down 再按下，才允许发射 */
     private boolean fireArmed = false;
 
+    /** 上一帧 GP1.LB 是否按住，用于检测吸球长按结束 */
+    private boolean lastEatHeld = false;
+    /** 吸球结束退球/回正状态：true 时处于两阶段序列中（用截止时刻区分阶段） */
+    private boolean eatEndRetractActive = false;
+    /** 吸球结束退球阶段的截止时刻 (s)，基于 {@link Time#seconds()} */
+    private double eatEndRetractUntil = 0.0;
+    /** 吸球结束回正阶段的截止时刻 (s)，基于 {@link Time#seconds()} */
+    private double eatEndRecoverUntil = 0.0;
+
     @Override
     public void runOpMode() throws InterruptedException {
-        LynxBulkCache.installAuto(hardwareMap);
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+
+        // 本 OpMode 要求底盘补偿四项全部开启，结束时恢复进入前的开关状态
+        final boolean prevTrimEnabled = ChassisCompensation.trimEnabled;
+        final boolean prevDriftCompEnabled = ChassisCompensation.driftCompEnabled;
+        final boolean prevHeadingHoldEnabled = ChassisCompensation.headingHoldEnabled;
+        final boolean prevReleaseHoldEnabled = ChassisCompensation.releaseHoldEnabled;
+        ChassisCompensation.trimEnabled = true;
+        ChassisCompensation.driftCompEnabled = true;
+        ChassisCompensation.headingHoldEnabled = true;
+        ChassisCompensation.releaseHoldEnabled = true;
 
         ActionRunner actionRunner = new ActionRunner();
         // 初始位姿是视觉校准失败/未采到有效帧时的回退值：上电时请把车放在 ResetPose 位置
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, resetPose());
+        // isTeleOp=true 启用手动补偿与 TeleOp profile；pinpointOnly=false 保留融合定位；enablePowerLimit=false 不限功率
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, resetPose(), true, false, false);
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
 
         // 把 Shooter 当前模型载入 Dashboard 字段（首次运行），随后每帧写回，支持运行期试参
         seedModelFieldsFromShooter();
@@ -257,15 +286,15 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
             // ---- 十字键 左 / 右 / 上：瞄准模式 小球 / 大球 / 共同 ----
             if (gamepad1.dpad_left && !lastDpadLeft) {
-                aimMode = Turret.AimMode.SMALL;
+                aimMode = TeleOpMainBase.AimMode.SMALL;
                 fireArmed = false;   // 切换发射侧后必须重新武装，避免瞬间开扳机
             }
             if (gamepad1.dpad_right && !lastDpadRight) {
-                aimMode = Turret.AimMode.BIG;
+                aimMode = TeleOpMainBase.AimMode.BIG;
                 fireArmed = false;
             }
             if (gamepad1.dpad_up && !lastDpadUp) {
-                aimMode = Turret.AimMode.BOTH;
+                aimMode = TeleOpMainBase.AimMode.BOTH;
                 fireArmed = false;
             }
             lastDpadLeft = gamepad1.dpad_left;
@@ -281,8 +310,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             // ---- 转速死区：自动参数保留（抑制解算抖动），手动参数置 0（改多少下发多少）----
             setSpeedDeadbandEnabled(autoParams);
             if (autoParams) {
-                Shooter.ShotSolution solBig = turret.shooterBig.solve(pose, goal, Turret.RelPosBig);
-                Shooter.ShotSolution solSmall = turret.shooterSmall.solve(pose, goal, Turret.RelPosSmall);
+                Shooter.ShotSolution solBig = turretBig.getShooter().solve(pose, goal, Turret.RelPosBig);
+                Shooter.ShotSolution solSmall = turretSmall.getShooter().solve(pose, goal, Turret.RelPosSmall);
                 speedBig = solBig.speed;
                 speedSmall = solSmall.speed;
                 pitchCmdBig = solBig.pitch;
@@ -303,18 +332,19 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 pitchCmdSmall = clamp01(pitchSmall);
             }
 
-            // ---- 炮台平转目标：保持 0° 或按瞄准模式指向球门 ----
-            double turretYaw = turretAimAtGoal ? aimYawAtGoal(pose, aimMode) : 0.0;
+            // ---- 炮台平转目标：保持 0° 或每侧各自指向自身平分线 ----
+            double turretYawBig = turretAimAtGoal ? aimYawAtGoal(pose, true) : 0.0;
+            double turretYawSmall = turretAimAtGoal ? aimYawAtGoal(pose, false) : 0.0;
 
             // ---- 下发炮台目标：GP1.dpad_down 松开过一次才武装；只释放瞄准模式允许的一侧 ----
             if (!gamepad1.dpad_down) {
                 fireArmed = true;
             }
             boolean fireKey = gamepad1.dpad_down && fireArmed;
-            boolean triggerBig = fireKey && aimMode != Turret.AimMode.SMALL;
-            boolean triggerSmall = fireKey && aimMode != Turret.AimMode.BIG;
-            turret.update(turretYaw, pitchCmdBig, pitchCmdSmall,
-                    speedBig, speedSmall, triggerBig, triggerSmall);
+            boolean triggerBig = fireKey && aimMode != TeleOpMainBase.AimMode.SMALL;
+            boolean triggerSmall = fireKey && aimMode != TeleOpMainBase.AimMode.BIG;
+            turretBig.update(turretYawBig, pitchCmdBig, speedBig, triggerBig);
+            turretSmall.update(turretYawSmall, pitchCmdSmall, speedSmall, triggerSmall);
 
             // ---- 飞轮惯量在线估计：喂控制器本来就在用的四个量，只读不写 ----
             double now = Time.seconds();
@@ -322,14 +352,30 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 estT0 = now;
             }
             double estT = now - estT0;
-            inertiaBig.update(estT, turret.shooterBig.getVelocity(), turret.shooterBig.getPower(),
-                    turret.shooterBig.getBusVoltage(), turret.shooterBig.getCalculator().isSettled(),
-                    turret.shooterBig.getTargetSpeed());
-            inertiaSmall.update(estT, turret.shooterSmall.getVelocity(), turret.shooterSmall.getPower(),
-                    turret.shooterSmall.getBusVoltage(), turret.shooterSmall.getCalculator().isSettled(),
-                    turret.shooterSmall.getTargetSpeed());
+            Shooter bigShooter = turretBig.getShooter();
+            Shooter smallShooter = turretSmall.getShooter();
+            inertiaBig.update(estT, bigShooter.getVelocity(), bigShooter.getPower(),
+                    bigShooter.getBusVoltage(), bigShooter.getCalculator().isSettled(),
+                    bigShooter.getTargetSpeed());
+            inertiaSmall.update(estT, smallShooter.getVelocity(), smallShooter.getPower(),
+                    smallShooter.getBusVoltage(), smallShooter.getCalculator().isSettled(),
+                    smallShooter.getTargetSpeed());
 
             // ---- 送球联动：任一扳机释放 → 强制供球，其余时间由 GP1 LB/RB 控制 ----
+            // 吸球长按结束：前 eatEndRetractSec（默认 0.16 s）transfer/intake 双反转退球，
+            // 随后 eatEndRecoverSec（默认 0.06 s）intake 正转回正、transfer 停转
+            boolean eatHeld = gamepad1.left_bumper;
+            if (lastEatHeld && !eatHeld) {
+                // 停止时若 transfer 正在反转，退球阶段扣减已经反转的时长，避免反转叠加把球吐出
+                double alreadyReversed = sweeper.getTransferReverseElapsedSec();
+                eatEndRetractActive = true;
+                eatEndRetractUntil = now + Math.max(0.0, eatEndRetractSec - alreadyReversed);
+                eatEndRecoverUntil = eatEndRetractUntil + eatEndRecoverSec;
+            }
+            lastEatHeld = eatHeld;
+            if (eatEndRetractActive && now >= eatEndRecoverUntil) {
+                eatEndRetractActive = false;
+            }
             // Start：切换铲子抬/放（当前为抬起则放下，否则抬起）；位置在 sweeper.update() 内下发
             if (gamepad1.startWasPressed()) {
                 if (sweeper.isShovelUp()) {
@@ -339,11 +385,20 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 }
             }
             if (triggerBig || triggerSmall) {
-                sweeper.setGiveBall();
-            } else if (gamepad1.left_bumper) {
+                eatEndRetractActive = false;   // 发射优先
+                sweeper.setGiveBallWithIntake();   // 发射期间 transfer 与 intake 一起转
+            } else if (eatHeld) {
+                eatEndRetractActive = false;   // 重新按住吸球：立即离开退球状态
                 sweeper.setEat();
             } else if (gamepad1.right_bumper) {
+                eatEndRetractActive = false;   // 手动输出优先
                 sweeper.setOutput();
+            } else if (eatEndRetractActive) {
+                if (now < eatEndRetractUntil) {
+                    sweeper.setEatEndRetract();
+                } else {
+                    sweeper.setEatEndRecover();
+                }
             } else {
                 sweeper.setStop();
             }
@@ -368,7 +423,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             telemetry.addLine("--- AimModelCalibrationSimple (team " + teamColor + ") ---");
             emitStatus(pose);
             emitLastShot();
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             emitInertia();
             telemetry.update();
 
@@ -387,7 +443,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
             // 视觉位姿（绿色 = MT1 原始解算）
             MT1Localizer mt1Draw = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-            if (mt1Draw.isValid() && mt1Draw.isHiveEstimated() && !mt1Draw.isEkfUpdateRejected()) {
+            if (mt1Draw.isValid() && mt1Draw.isHiveEstimated()) {
                 packet.fieldOverlay().setStroke("#4CAF50");
                 Drawing.drawRobot(packet.fieldOverlay(), mt1Draw.getPose());
             }
@@ -398,11 +454,18 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         restoreModel();
         chassis.stop();
         chassis.update(0, 0, 0);
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         telemetry.addLine("========== FINAL ==========");
         emitLastShot();
-        turret.setTelemetry();
+        turretBig.setTelemetry();
+        turretSmall.setTelemetry();
         telemetry.update();
+
+        ChassisCompensation.trimEnabled = prevTrimEnabled;
+        ChassisCompensation.driftCompEnabled = prevDriftCompEnabled;
+        ChassisCompensation.headingHoldEnabled = prevHeadingHoldEnabled;
+        ChassisCompensation.releaseHoldEnabled = prevReleaseHoldEnabled;
     }
 
     // ==================== 样本采集（只保留最近一发） ====================
@@ -447,11 +510,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             return;
         }
 
-        Shooter shooter = big ? turret.shooterBig : turret.shooterSmall;
+        Shooter shooter = big ? turretBig.getShooter() : turretSmall.getShooter();
+        double turretYaw = (big ? turretBig : turretSmall).yawController.getCurrentYaw();
         double bearing = Math.atan2(goal.position.y - shooterPos.getY(),
                 goal.position.x - shooterPos.getX());
         double aimErrorDeg = Math.toDegrees(Vector2D.normalizeAngle(
-                bearing - (pose.heading.toDouble() + turret.yawController.getCurrentYaw())));
+                bearing - (pose.heading.toDouble() + turretYaw)));
 
         double pitchPos = shooter.getTargetPitch();
         // 直接复用该球现有插值模型（大球 M3 / 小球 M6）把舵机位置换算成物理仰角
@@ -582,25 +646,27 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     }
 
     /**
-     * 炮台「指向球门」时的目标平转角（车体相对，逆时针为正），按瞄准模式取方向：
-     * BIG → 大球方位；SMALL → 小球方位；BOTH → 两方位的劣角平分线（超限退回大球方位）。
+     * 单个炮台「指向球门」时的目标平转角（车体相对，逆时针为正）：
+     * 恒取该炮台到球门两端点的角平分线方位（与自动瞄准同口径）；
+     * 瞄准模式只决定哪一侧允许发射，不改变平转目标。
      * 结果按 {@link YawController#yawRange} 钳制。
+     *
+     * @param big true = 大球炮台，false = 小球炮台
      */
-    private double aimYawAtGoal(Pose2d pose, Turret.AimMode mode) {
+    private double aimYawAtGoal(Pose2d pose, boolean big) {
         Pose2d goal = goalPose();
         if (pose == null || goal == null) {
             return 0.0;
         }
-        double yawBig = AimGeometry.bodyYawToGoal(pose, goal, Turret.RelPosBig);
-        double yawSmall = AimGeometry.bodyYawToGoal(pose, goal, Turret.RelPosSmall);
-        double yaw;
-        if (mode == Turret.AimMode.BIG) {
-            yaw = yawBig;
-        } else if (mode == Turret.AimMode.SMALL) {
-            yaw = yawSmall;
-        } else {
-            double bisector = AimGeometry.bisectorYaw(yawBig, yawSmall, Turret.maxShooterYawSpread);
-            yaw = Double.isNaN(bisector) ? yawBig : bisector;
+        Vector2D relPos = big ? Turret.RelPosBig : Turret.RelPosSmall;
+        double yaw = AimGeometry.bisectorToGoalYaw(pose,
+                AimGeometry.shooterGroundPos(pose, relPos), goal,
+                HypParams.GoalHalfWidthIn, new Vector2D(0, 0));
+        if (!Double.isFinite(yaw)) {
+            yaw = AimGeometry.bodyYawToGoal(pose, goal, relPos);
+        }
+        if (!Double.isFinite(yaw)) {
+            return 0.0;
         }
         double range = YawController.yawRange;
         return Math.max(-range, Math.min(range, yaw));
@@ -631,7 +697,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         telemetry.addData("Pose", "%.1f, %.1f, %.1f deg",
                 pose.position.x, pose.position.y, Math.toDegrees(pose.heading.toDouble()));
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-        boolean visionOk = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+        boolean visionOk = mt1.isValid() && mt1.isHiveEstimated();
         if (visionOk) {
             Pose2d v = mt1.getPose();
             telemetry.addData("Vision pose", "%.1f, %.1f, %.1f deg",
@@ -649,12 +715,12 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
         // ---- 两路发射器：速度 / 功率 / 仰角 / 发射距离 ----
         Pose2d goal = goalPose();
-        emitShooter("shooterBig", turret.shooterBig, true, pose, goal);
-        emitShooter("shooterSmall", turret.shooterSmall, false, pose, goal);
+        emitShooter("shooterBig", turretBig.getShooter(), true, pose, goal);
+        emitShooter("shooterSmall", turretSmall.getShooter(), false, pose, goal);
 
         // ---- 实际下发转速 ----
         telemetry.addData("Applied speed B/S (tick/s)", "%d / %d",
-                turret.shooterBig.getTargetSpeed(), turret.shooterSmall.getTargetSpeed());
+                turretBig.getShooter().getTargetSpeed(), turretSmall.getShooter().getTargetSpeed());
     }
 
     /**
@@ -728,16 +794,6 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
 
     // ==================== 视觉校准（与 FullTest 相同） ====================
 
-    /**
-     * 把炮台当前物理位置定义为 yaw = 0（就地零位标定）。
-     * 当前原始 tick = yawZeroTicks + 实测 yaw × tickPerRad，把它设为新零点即可。
-     */
-    private void zeroTurretHere() {
-        YawController yc = turret.yawController;
-        YawController.yawZeroTicks = YawController.yawZeroTicks
-                + yc.getMeasuredYaw() * YawController.tickPerRad;
-    }
-
     private Pose2d calibrateViaVision() throws InterruptedException {
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
         List<Pose2d> samples = new ArrayList<>();
@@ -748,18 +804,20 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             chassis.update(0, 0, 0);
             RobotPosition.getInstance().update();
 
-            // 标定前：GP1 左摇杆 X 手动平转（推右→顺时针，回中即停在当前角度）
-            double yawRate = -gamepad1.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
-            turret.updateManual(yawRate, clamp01(pitchBig), clamp01(pitchSmall), 0, 0, false, false);
+            // 标定前：GP2 左摇杆 X → 小球、GP2 右摇杆 X → 大球，各自独立平转
+            // （推右→顺时针，回中即停在当前角度）
+            double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
+            turretBig.updateManual(yawRateBig, clamp01(pitchBig), 0, false);
+            turretSmall.updateManual(yawRateSmall, clamp01(pitchSmall), 0, false);
 
-            // 与 EKF 门控同口径：解算成功且未被拒的帧才可用
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             addCalibrationTelemetry(mt1, usable ? mt1.getPose() : null, samples, -1);
 
             boolean a = gamepad1.a;
             if (a && !prevA) {
-                // 同时校准：炮台就地零位（当前位置 → yaw=0），随后采样期间持续保持 0
-                zeroTurretHere();
+                // 仅校准视觉位姿；零位固定，采样期间炮台保持 yaw = 0 不动
                 Pose2d mean = sampleVisionMean(true);
                 if (mean != null) {
                     telemetry.addData("Calibrated start pose", formatPose(mean));
@@ -769,7 +827,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
                 telemetry.addLine("No valid samples, press A to retry");
             }
             prevA = a;
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
@@ -789,7 +848,7 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
     /**
      * {@link #sampleVisionMean()} 的带炮台保持版本。
      *
-     * @param holdTurretZero true 时采样期间持续下发炮台 yaw=0（A 键“定位+炮台同时校准”）
+     * @param holdTurretZero true 时采样期间持续下发炮台 yaw=0（零位固定为 YawController 常量，不修改零位）
      */
     private Pose2d sampleVisionMean(boolean holdTurretZero) throws InterruptedException {
         MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
@@ -801,13 +860,14 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             chassis.stop();
             chassis.update(0, 0, 0);
             if (holdTurretZero) {
-                // 已在按下 A 时就地零位，这里以 0 为目标保持炮台不动
-                turret.update(0.0, clamp01(pitchBig), clamp01(pitchSmall), 0, 0, false, false);
+                // 零位固定，这里以 yaw = 0 为目标保持两个炮台不动
+                turretBig.update(0.0, clamp01(pitchBig), 0, false);
+                turretSmall.update(0.0, clamp01(pitchSmall), 0, false);
             }
             RobotPosition.getInstance().update();
 
             long elapsed = System.currentTimeMillis() - startMs;
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             if (usable && elapsed < CALIB_DURATION_MS) {
                 samples.add(mt1.getPose());
             }
@@ -816,7 +876,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
             if (elapsed >= CALIB_DURATION_MS) {
                 break;
             }
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
             sleep(LOOP_PERIOD_MS);
         }
@@ -844,8 +905,8 @@ public class AimModelCalibrationTunerSimple extends LinearOpMode {
         telemetry.addData("Hive Angle (deg)", "%.2f", Math.toDegrees(mt1.getHiveAngle()));
         telemetry.addData("Pitch Check Err (deg)", "%.2f", mt1.getHivePitchCheckErrDeg());
         if (elapsedMs < 0) {
-            telemetry.addLine("GP1 left stick X: rotate turret (hold = stay)");
-            telemetry.addLine("Press A: calibrate pose AND zero turret here");
+            telemetry.addLine("GP2 L/R stick X: rotate small/big turret (hold = stay)");
+            telemetry.addLine("Press A: calibrate pose (turret zero fixed)");
         } else {
             telemetry.addData("Recording", "Active");
             telemetry.addData("Samples", samples.size());

@@ -1,8 +1,4 @@
-
-
 package org.firstinspires.ftc.teamcode.OpModes.Tuning;
-
-import org.firstinspires.ftc.teamcode.utility.LynxBulkCache;
 
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
@@ -55,7 +51,8 @@ public class PitchInterpCalibration extends LinearOpMode {
     /** 主循环周期（毫秒）：与 aimcalib 一致，降低 USB/总线压力 */
     private static final int LOOP_PERIOD_MS = 20;
 
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
 
     /** 标定点（与舵机位置一一对应，记录时保持 pos 升序） */
     private final List<Double> bigPos = new ArrayList<>();
@@ -70,10 +67,11 @@ public class PitchInterpCalibration extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        LynxBulkCache.installAuto(hardwareMap);
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
-        turret = new Turret(hardwareMap, telemetry);
-        turret.stop();
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
+        turretBig.stop();
+        turretSmall.stop();
 
         telemetry.addLine("PitchInterpCalibration: 标定 alpha <-> pitchPos（大球 M3 / 小球 M6）");
         telemetry.addLine("Dashboard: testPosBig/testPosSmall 摆舵机，measuredAlpha*Deg 填量角器读数");
@@ -90,7 +88,8 @@ public class PitchInterpCalibration extends LinearOpMode {
         while (opModeIsActive()) {
             double posBig = clampPitch(Shooter.BIG_PARAMS, testPosBig);
             double posSmall = clampPitch(Shooter.SMALL_PARAMS, testPosSmall);
-            turret.update(0.0, posBig, posSmall, 0, 0, false, false);
+            turretBig.update(0.0, posBig, 0, false);
+            turretSmall.update(0.0, posSmall, 0, false);
 
             if (gamepad1.a && !lastA) {
                 record(bigPos, bigDeg, posBig, measuredAlphaBigDeg,
@@ -118,7 +117,8 @@ public class PitchInterpCalibration extends LinearOpMode {
             sleep(LOOP_PERIOD_MS);
         }
 
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
     }
 
     /** 记录一个标定点：按 pos 升序插入，同 pos（1e-4）覆盖；随后整表写入模型 */

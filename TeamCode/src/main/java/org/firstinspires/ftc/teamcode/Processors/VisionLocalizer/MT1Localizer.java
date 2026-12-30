@@ -39,14 +39,15 @@ import java.util.List;
  * <p><b>本类只输出逐帧观测</b> (倾角与瞬时状态), 不做时间滤波、不做状态保持 ——
  * 连续估计 (滤波 / 滞回 / 保持上一次状态) 由 RobotPosition 等外部模块负责。
  *
- * <p><b>EKF 更新拒绝</b>: 以下两种帧 {@link #isEkfUpdateRejected()} 为 true, 上层融合定位器
- * 应跳过本帧 EKF 更新, 但 {@link #getHiveAngle()} / {@link #getHiveState()} 仍照常输出:
- * <ul>
- *   <li>估算为 {@link HiveState#MIDDLE}: HIVE 读数水平, 倾角解算左右两支近乎对称,
- *       修正位姿的方向没有信息量, <b>始终拒绝</b>;</li>
- *   <li>扫到 HIVE 估算侧之外 (对侧) 的 TAG: MT1 同时看到两个不同倾斜平面, 位姿会被拉扯跳变。</li>
- * </ul>
+ * <p><b>不再有 EKF 更新拒绝</b>: 原先按「HIVE 读数为 MIDDLE」或「扫到对侧 TAG」把该帧
+ * 标记为不可信并要求上层跳过融合。该门控在复位阶段会把所有帧判成不可信
+ * （复位时 HIVE 往往正好处在水平或刚抬起的中间态）, 导致视觉均值校准采不到样本、
+ * 复位退回默认位姿。现已移除该门控: 融合定位器不再因 MIDDLE / 对侧 TAG 而拒绝位姿,
+ * 只保留 {@link #isValid()} 与 {@link #isHiveEstimated()} 两个有效性判据;
+ * 位姿跳变由融合定位器自身的绝对新息门控负责剔除。
+ * {@link #getHiveAngle()} / {@link #getHiveState()} 的输出不受影响。
  */
+//limelight offset: front 0.2267 up 0.2072 right 0 pitch 45
 @Config
 public class MT1Localizer implements Localizer {
 
@@ -74,6 +75,11 @@ public class MT1Localizer implements Localizer {
     private static final int PIPELINE_RED = 0;
     /** 蓝方使用的 Limelight pipeline 索引 */
     private static final int PIPELINE_BLUE = 1;
+    /**
+     * stdDev 非有限/非法时的兜底值 {x, y, z, roll, pitch, yaw} (米/度):
+     * x/y/z 取 1 m、角度取 30°, 属高不确定度, 下游 R 会被放大而非误信。
+     */
+    private static final double[] STD_DEV_FALLBACK = {1.0, 1.0, 1.0, 30.0, 30.0, 30.0};
 
     // ---- 最新结果缓存 ----
     private LLResult latestResult;
@@ -121,6 +127,7 @@ public class MT1Localizer implements Localizer {
     private double rawZIn;
     private double rawYaw;
     private double rawPitch;
+    private double rawRoll;
 
     // ---- HIVE 解算观测 (逐帧, 无滤波/无状态保持) ----
     /** HIVE 倾角观测 θ = -φ (弧度), 未解出时为 NaN */
@@ -129,11 +136,6 @@ public class MT1Localizer implements Localizer {
     private HiveState hiveState = HiveState.UNKNOWN;
     /** 本帧是否成功解出倾角观测 */
     private boolean hiveEstimated = false;
-    /**
-     * 本帧是否因识别到「估算侧之外（对侧）的 TAG」而应拒绝 EKF 更新。
-     * 只门控位姿融合, 不影响 {@link #getHiveAngle()} / {@link #getHiveState()} 的输出。
-     */
-    private boolean ekfUpdateRejected = false;
     /** 本帧识别到的 fiducial ID（用于对侧 TAG 判定） */
     private int[] observedTagIds = new int[0];
     /** 修正后的真实位姿 (英寸, 英寸, 弧度) */
@@ -141,9 +143,9 @@ public class MT1Localizer implements Localizer {
     private double correctedYIn;
     private double correctedYaw;
     /**
-     * 姿态交叉校验偏差 (度): 由位置解出的 φ 与由 rawPitch 独立推算的 φ 之差 (取绝对值)。
-     * 二者不一致说明本帧 z' 退化 (见 {@link #getRawZIn()} 说明), 该帧被拒绝。
-     * 无观测时为 NaN。
+     * 姿态交叉校验偏差 (度): 用位置通路选出的 φ 对 raw 姿态做逆旋转 (R_true = Ry(-φ)·R') 后,
+     * 机器人残余倾斜角 (pitch + roll 合成)。残差超过容差说明候选 φ 与姿态不符
+     * (z' 退化帧或取到错误根), 该帧被拒绝。无观测时为 NaN。
      */
     private double pitchCheckErrDeg = Double.NaN;
 
@@ -201,7 +203,15 @@ public class MT1Localizer implements Localizer {
         // 保留上一次有效值 (避免整组置 0 被误判为高置信度), 保证 stdDevs 恒为非空且长度 6。
         double[] mt1StdDevs = latestResult.getStddevMt1();
         if (mt1StdDevs != null && mt1StdDevs.length >= stdDevs.length) {
-            stdDevs = mt1StdDevs;
+            // 固件偶发返回 NaN/Inf (如无质量估计时输出 nan JSON):
+            // 复制一份并逐项清洗, 非有限值用保守上界替代, 避免下游 adaptR 生成 NaN 的 R
+            double[] cleaned = mt1StdDevs.clone();
+            for (int i = 0; i < stdDevs.length; i++) {
+                if (!Double.isFinite(cleaned[i]) || cleaned[i] < 0) {
+                    cleaned[i] = STD_DEV_FALLBACK[i];
+                }
+            }
+            stdDevs = cleaned;
         }
         tagCount = latestResult.getBotposeTagCount();
         avgDist = latestResult.getBotposeAvgDist();
@@ -247,6 +257,16 @@ public class MT1Localizer implements Localizer {
         rawZIn = botpose.getPosition().z * M_TO_INCH;
         rawYaw = botpose.getOrientation().getYaw(AngleUnit.RADIANS);
         rawPitch = botpose.getOrientation().getPitch(AngleUnit.RADIANS);
+        rawRoll = botpose.getOrientation().getRoll(AngleUnit.RADIANS);
+
+        // 位姿非有限 (NaN/Inf) 视为本帧无效, 不输出给下游
+        if (!Double.isFinite(rawXIn) || !Double.isFinite(rawYIn) || !Double.isFinite(rawZIn)
+                || !Double.isFinite(rawYaw) || !Double.isFinite(rawPitch)
+                || !Double.isFinite(rawRoll)) {
+            valid = false;
+            resetHiveObservation();
+            return new PoseVelocity2d(new Vector2d(0, 0), 0);
+        }
 
         valid = true;
 
@@ -284,23 +304,42 @@ public class MT1Localizer implements Localizer {
             return;
         }
 
-        final double phi = solvePhi(a, b, c, Math.toRadians(HypParams.hiveCellUpAngleDeg));
+        // ---- 姿态约束参数: 由 raw yaw/pitch/roll 重建 R' (SDK 约定: 内旋 yaw → pitch → roll) ----
+        // 机器人贴地时真实姿态只剩 yaw, 故 R_true = Ry(-φ)·R' 的第三行应为 (0,0,1)。
+        // 该约束同时用 pitch 与 roll 两个分量, 航向 ±90° 时也不会像单看 pitch 那样失去判别力,
+        // 并用于在位置通路的两个候选根中挑选物理解 (避免取错根)。
+        final double cy = Math.cos(rawYaw);
+        final double sy = Math.sin(rawYaw);
+        final double cp = Math.cos(rawPitch);
+        final double sp = Math.sin(rawPitch);
+        final double cr = Math.cos(rawRoll);
+        final double sr = Math.sin(rawRoll);
+        final double r00 = cy * cp;
+        final double r01 = cy * sp * sr - sy * cr;
+        final double r10 = sy * cp;
+        final double r20 = -sp;
+        final double r21 = cp * sr;
+
+        // ---- 候选根 + 姿态交叉校验 ----
+        // 位置通路 (z' 贴地约束) 可能给出两个都落在窗口内的根, 其中较小 |φ| 未必是物理解;
+        // 用姿态残差对每个候选根评估并取残差最小者, 再按容差判退化帧。
+        final double[] candidates = solvePhiCandidates(a, b, c,
+                Math.toRadians(HypParams.hiveCellUpAngleDeg));
+        double phi = Double.NaN;
+        double bestResidualDeg = Double.POSITIVE_INFINITY;
+        for (double candidate : candidates) {
+            double residualDeg = flatAttitudeResidualDeg(candidate, r00, r01, r20, r21);
+            if (residualDeg < bestResidualDeg) {
+                bestResidualDeg = residualDeg;
+                phi = candidate;
+            }
+        }
         if (Double.isNaN(phi)) {
             return;
         }
-
-        // ---- 退化帧判别: 用姿态 (pitch) 独立交叉校验 φ ----
-        // φ 存在两条相互独立的信息通路:
-        //   位置通路: z' 高度约束解出的 φ (上面这行)
-        //   姿态通路: 由 R' = Ry(φ)·R_true 且机器人贴地 (真实 pitch ≈ 0), 有
-        //             pitch' ≈ asin(sinφ · cos(ψ'))
-        // |z'| → 0 的退化帧会让位置通路塌回 φ ≈ 0, 但姿态通路依然反映真实旋转,
-        // 两者显著不一致即可判定该帧退化 (位置修正量同样不可信, 故整帧丢弃)。
-        // 注意: 该判据以"机器人贴地平放"为前提, 机器人在斜坡上时会失效。
-        final double sinPredicted = Math.sin(phi) * Math.cos(rawYaw);
-        final double predictedPitch = Math.asin(Math.max(-1.0, Math.min(1.0, sinPredicted)));
-        pitchCheckErrDeg = Math.toDegrees(Math.abs(normalize(rawPitch - predictedPitch)));
-        if (pitchCheckErrDeg > HypParams.hivePitchCheckTolDeg) {
+        pitchCheckErrDeg = bestResidualDeg;
+        // 用 !(<=) 而非 >: NaN 时 > 为 false 会误通过校验
+        if (!(pitchCheckErrDeg <= HypParams.hivePitchCheckTolDeg)) {
             return;
         }
 
@@ -311,74 +350,38 @@ public class MT1Localizer implements Localizer {
         correctedYIn = rawYIn;
 
         // ---- §3.3 姿态修正: R = Ry(-φ)·R', yaw = atan2(R10, R00) ----
-        // R' 的第一列即机器人 x 轴在场坐标系下的方向 (SDK 约定: 内旋 yaw → pitch → roll)
-        final double r00 = Math.cos(rawYaw) * Math.cos(rawPitch);
-        final double r10 = Math.sin(rawYaw) * Math.cos(rawPitch);
-        final double r20 = -Math.sin(rawPitch);
+        // R' 的第一列即机器人 x 轴在场坐标系下的方向
         correctedYaw = Math.atan2(r10, cosPhi * r00 - sinPhi * r20);
+
+        // 修正结果非有限则整帧判为解算失败, 不输出 hiveEstimated
+        if (!Double.isFinite(correctedXIn) || !Double.isFinite(correctedYIn)
+                || !Double.isFinite(correctedYaw)) {
+            return;
+        }
 
         // ---- §3.1 / §3.4 倾角观测与瞬时状态 ----
         hiveAngle = -phi;                       // θ = -φ
         hiveState = classifyHive(hiveAngle);
         hiveEstimated = true;
-
-        // ---- EKF 门控 ----
-        // MIDDLE: HIVE 读数水平时倾角解算的左右两支几何上几乎对称, θ 的符号没有信息量,
-        // 修正位姿的方向不可信 → 始终拒绝融合 (观测本身仍照常输出)。
-        // 对侧 TAG: 估算侧之外的对侧标签会造成双平面混合, 位姿跳变。
-        ekfUpdateRejected = (hiveState == HiveState.MIDDLE) || hasOppositeSideTag(hiveState);
     }
 
     /**
-     * 判断本帧识别的 TAG 中是否混入了「HIVE 估算侧的对侧」标签。
+     * 解三角方程 A·sinφ + B·cosφ = C, 返回所有落在 ±maxTilt 窗口内的候选根 (MT1Localizer.md §3.2-2)。
      *
-     * <p>已知 TAG 归属:
-     * <ul>
-     *   <li>红方 AUDIENCE_DOWN: 30-33, AUDIENCE_UP: 34-37</li>
-     *   <li>蓝方 AUDIENCE_UP: 38-41, AUDIENCE_DOWN: 42-45</li>
-     * </ul>
-     * 本方法只判对侧 TAG: 非 UP/DOWN 的帧 (MIDDLE / UNKNOWN) 一律返回 false。
-     * {@link HiveState#MIDDLE} 帧由调用方 {@link #solveHiveObservation()} 直接拒绝。
-     *
-     * @param state 本帧 HIVE 倾角的瞬时分类
-     * @return true 表示观测中出现了对侧 TAG, 本帧位姿不应进入 EKF
-     */
-    private boolean hasOppositeSideTag(HiveState state) {
-        if (state != HiveState.AUDIENCE_UP && state != HiveState.AUDIENCE_DOWN) {
-            return false;
-        }
-        // 对侧 TAG 区间起点 (区间为 [lo, lo+3])
-        final int lo;
-        if (teamColor == TeamColor.BLUE) {
-            lo = (state == HiveState.AUDIENCE_UP) ? 42 : 38;
-        } else {
-            lo = (state == HiveState.AUDIENCE_UP) ? 30 : 34;
-        }
-        for (int id : observedTagIds) {
-            if (id >= lo && id <= lo + 3) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 解三角方程 A·sinφ + B·cosφ = C (MT1Localizer.md §3.2-2)。
-     *
-     * <p>两族解为 α - atan2(B,A) 与 π - α - atan2(B,A) (α = asin(C/R)),
-     * 二者恒相差 π - 2α ∈ [0, 2π], 因此除退化几何外只有一族落入 ±maxTilt 窗口;
-     * 若两族都在窗口内, 取 |φ| 较小者 (本类不保存 φ_last, 见类注释)。
+     * <p>两族解为 α - atan2(B,A) 与 π - α - atan2(B,A) (α = asin(C/R))。
+     * 两族可能同时落入窗口, 且较小 |φ| 不一定是物理解, 因此这里不直接取根,
+     * 而交给 {@link #flatAttitudeResidualDeg} 按姿态残差挑选。
      *
      * @param a       A = x' (英寸)
      * @param b       B = z' - h (英寸)
      * @param c       C = -h (英寸)
      * @param maxTilt 取根筛选用的最大倾角 (弧度)
-     * @return φ (弧度), 无解时返回 NaN
+     * @return 候选 φ 数组 (弧度), 无解时为空数组
      */
-    private static double solvePhi(double a, double b, double c, double maxTilt) {
+    private static double[] solvePhiCandidates(double a, double b, double c, double maxTilt) {
         final double radius = Math.hypot(a, b);
         final double base = Math.atan2(b, a);
-        final double alpha = Math.asin(c / radius);
+        final double alpha = Math.asin(Math.max(-1.0, Math.min(1.0, c / radius)));
 
         final double phi1 = normalize(alpha - base);
         final double phi2 = normalize(Math.PI - alpha - base);
@@ -386,15 +389,43 @@ public class MT1Localizer implements Localizer {
         final boolean in1 = Math.abs(phi1) <= maxTilt;
         final boolean in2 = Math.abs(phi2) <= maxTilt;
         if (in1 && in2) {
-            return Math.abs(phi1) <= Math.abs(phi2) ? phi1 : phi2;
+            if (Math.abs(phi1 - phi2) < 1e-9) {
+                return new double[]{phi1};
+            }
+            return new double[]{phi1, phi2};
         }
         if (in1) {
-            return phi1;
+            return new double[]{phi1};
         }
         if (in2) {
-            return phi2;
+            return new double[]{phi2};
         }
-        return Double.NaN;
+        return new double[0];
+    }
+
+    /**
+     * 姿态交叉校验残差 (度): 候选 φ 对应的 R_true = Ry(-φ)·R' 的第三行与 (0,0,1) 的夹角。
+     *
+     * <p>机器人贴地时真实 pitch = roll = 0, 故正确的 φ 应使 R_true 仅剩绕 z 轴的 yaw;
+     * 残差为 0。使用第三行的 x/y 两个分量 (pitch + roll) 可覆盖任意航向
+     * (仅用 pitch 时, 航向 ±90° 附近残差恒为 0, 无法区分候选根)。
+     *
+     * @param phi 候选 φ (弧度)
+     * @param r00 R'[0][0]
+     * @param r01 R'[0][1]
+     * @param r20 R'[2][0]
+     * @param r21 R'[2][1]
+     * @return 夹角残差 (度, [0, 90])
+     */
+    private static double flatAttitudeResidualDeg(double phi,
+                                                  double r00, double r01, double r20, double r21) {
+        final double sinPhi = Math.sin(phi);
+        final double cosPhi = Math.cos(phi);
+        // Ry(-φ) 的第三行为 [sinφ, 0, cosφ], 与 R' 相乘得 R_true 第三行前两列
+        final double r20True = sinPhi * r00 + cosPhi * r20;
+        final double r21True = sinPhi * r01 + cosPhi * r21;
+        final double sinTilt = Math.hypot(r20True, r21True);
+        return Math.toDegrees(Math.asin(Math.min(1.0, sinTilt)));
     }
 
     /**
@@ -404,7 +435,7 @@ public class MT1Localizer implements Localizer {
      *   <li>hiveCellDownAngleDeg &lt; |θ| &lt; hiveCellUpAngleDeg → HIVE 稳定位于一侧,
      *       按 θ 正负判定 {@link HiveState#AUDIENCE_UP} / {@link HiveState#AUDIENCE_DOWN}</li>
      * </ul>
-     * |θ| ≥ hiveCellUpAngleDeg 的帧已在 {@link #solvePhi} 取根时被拒绝, 不会进入本方法。
+     * |θ| ≥ hiveCellUpAngleDeg 的帧已在 {@link #solvePhiCandidates} 取根时被拒绝, 不会进入本方法。
      */
     private static HiveState classifyHive(double theta) {
         if (Math.abs(theta) <= Math.toRadians(HypParams.hiveCellDownAngleDeg)) {
@@ -428,7 +459,6 @@ public class MT1Localizer implements Localizer {
         hiveEstimated = false;
         hiveAngle = Double.NaN;
         hiveState = HiveState.UNKNOWN;
-        ekfUpdateRejected = false;
         pitchCheckErrDeg = Double.NaN;
     }
 
@@ -556,24 +586,10 @@ public class MT1Localizer implements Localizer {
     }
 
     /**
-     * 本帧是否应拒绝 EKF 视觉更新。
-     *
-     * <p>为 true 的两种情形: HIVE 估算为 {@link HiveState#MIDDLE} (倾角水平, 修正位姿方向无信息量,
-     * 始终拒绝); 或估算侧的对侧 TAG 也被识别到 (两平面混合, 位姿会跳变)。
-     * 上层融合定位器应跳过本帧 {@code ekf.update}; 但 {@link #getHiveAngle()} /
-     * {@link #getHiveState()} 仍正常输出, 可继续用于瞄准。
-     *
-     * @return true = 本帧位姿不可信, 只做观测不做融合
-     */
-    public boolean isEkfUpdateRejected() {
-        return ekfUpdateRejected;
-    }
-
-    /**
-     * @return 姿态交叉校验偏差 (度): 位置通路解出的 φ 与姿态通路推算的 φ 之差。
-     *         该值超过 {@link HypParams#hivePitchCheckTolDeg} 的帧被视为 z' 退化帧并丢弃,
-     *         因此本值只在 {@link #isHiveEstimated()} 为 true 时 ≤ 容差。
-     *         无观测时为 {@link Double#NaN}
+     * @return 姿态交叉校验残差 (度): 选出的 φ 对 raw 姿态逆旋转后机器人的残余倾斜角
+     *         (pitch + roll 合成, 正确时应为 0)。该值超过 {@link HypParams#hivePitchCheckTolDeg}
+     *         的帧被视为 z' 退化帧/取根不符并丢弃, 因此本值只在 {@link #isHiveEstimated()}
+     *         为 true 时 ≤ 容差。无观测时为 {@link Double#NaN}
      */
     public double getHivePitchCheckErrDeg() {
         return pitchCheckErrDeg;

@@ -27,7 +27,6 @@ import com.acmerobotics.roadrunner.ftc.FlightRecorder;
 import com.acmerobotics.roadrunner.ftc.LazyHardwareMapImu;
 import com.acmerobotics.roadrunner.ftc.LazyImu;
 import com.acmerobotics.roadrunner.ftc.LynxFirmware;
-import com.acmerobotics.roadrunner.ftc.LynxFirmwareVersion;
 import com.acmerobotics.roadrunner.ftc.OverflowEncoder;
 import com.acmerobotics.roadrunner.ftc.PositionVelocityPair;
 import com.acmerobotics.roadrunner.ftc.RawEncoder;
@@ -39,7 +38,6 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
-import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
@@ -80,13 +78,15 @@ public final class MecanumDrive {
                 RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
 
         // 驱动模型参数
+        //TODO:再测一遍
         public double inPerTick = 0.001999;
-        public double lateralInPerTick = inPerTick;
-        public double trackWidthTicks = 5769.302607716144;
+        public double lateralInPerTick = 0.0012629674275388774;
+        public double trackWidthTicks =  6440.310249246698;
 
         // 电机前馈参数（tick 单位）
-        public double kS = 1.1492249729462065;
-        public double kV = 0.0003562855020852027;
+        //TODO:再测一遍
+        public double kS = 1.5149409851307643;
+        public double kV = 0.00024889793643551863;
         public double kA = 0.00007;
 
         // 路径规划参数（英寸单位）
@@ -105,6 +105,7 @@ public final class MecanumDrive {
         public double maxAngAccel = Math.PI;
 
         // 路径控制器增益
+        //TODO:数据有问题，可能集体偏小
         public double axialGain = 20;
         public double lateralGain = 10;
         public double headingGain = 15;
@@ -393,89 +394,13 @@ public final class MecanumDrive {
     }
 
     /**
-     * RoadRunner 要求的最低 Lynx 固件版本。与 {@code LynxFirmware} 内部常量保持同一要求。
-     */
-    private static final LynxFirmwareVersion MIN_LYNX_FIRMWARE = new LynxFirmwareVersion(1, 8, 2);
-
-    /** 固件检查整进程只做一次（hub 不响应时每次查询都要等超时，重复查会拖慢每个 OpMode 启动） */
-    private static boolean firmwareChecked = false;
-
-    /**
-     * 检查 Lynx 模块固件版本，替代 {@link LynxFirmware#throwIfModulesAreOutdated}。
-     *
-     * <p><b>原因</b>：{@code LynxModule.getNullableFirmwareVersionString()} 会<b>实时下发
-     * {@code LynxReadVersionStringCommand}</b>（v11/v12 实现完全一致）。当 hub 通信异常、
-     * 握手未完成或固件不应答该命令时返回 {@code null}；RoadRunner 0.1.25 把 {@code null}
-     * 当成"版本过旧"直接抛 {@code RuntimeException}，表现为
-     * {@code "Control Hub: (unparseable) null"} —— 掩盖了真正的"hub 不响应"问题。
-     *
-     * <p><b>策略</b>：能解析出版本时仍严格执行"≥ 1.8.2"，解析不出时只记录警告并继续运行
-     * （不阻断 OpMode 初始化）。真正的固件过旧仍会抛异常，不会被放过。
-     *
-     * <p><b>只查一次</b>：hub 不响应时每个模块的查询都会等满 Lynx 命令超时并重试，
-     * 每次构造 drive 都查会让每个 OpMode 启动额外停顿数秒；这里整进程只查一次。
-     */
-    private static void checkLynxFirmware(HardwareMap hardwareMap) {
-        if (firmwareChecked) {
-            return;
-        }
-        firmwareChecked = true;
-        StringBuilder outdated = new StringBuilder();
-        StringBuilder unreadable = new StringBuilder();
-        for (LynxModule module : hardwareMap.getAll(LynxModule.class)) {
-            String name = moduleName(hardwareMap, module);
-            String raw;
-            try {
-                raw = module.getNullableFirmwareVersionString();
-            } catch (RuntimeException e) {
-                // 旧固件不认识 LynxReadVersionStringCommand 时可能直接 NAK/超时抛异常，
-                // 不能让日志查询反过来阻断 OpMode 初始化
-                unreadable.append("\n    ").append(name).append(": (query failed) ")
-                        .append(e.getClass().getSimpleName());
-                continue;
-            }
-            LynxFirmwareVersion version = LynxFirmware.parse(raw);
-            if (version == null) {
-                unreadable.append("\n    ").append(name).append(": (unreadable) ").append(raw);
-            } else if (version.compareTo(MIN_LYNX_FIRMWARE) < 0) {
-                outdated.append("\n    ").append(name).append(": ").append(version);
-            }
-        }
-        if (outdated.length() > 0) {
-            throw new RuntimeException("One or more of the attached Lynx modules has outdated firmware"
-                    + "\nMandatory minimum firmware version for Road Runner: " + MIN_LYNX_FIRMWARE
-                    + outdated);
-        }
-        if (unreadable.length() > 0) {
-            RobotLog.ww("RoadRunner",
-                    "Lynx 固件版本读取失败（SDK 12 实时查询返回 null），已跳过版本校验："
-                            + unreadable + "\n若机器人行为异常，请用 REV Hardware Client 更新 hub 固件。");
-        }
-    }
-
-    /** 取模块在硬件配置中的名字（失败时退回类名），仅用于日志。 */
-    private static String moduleName(HardwareMap hardwareMap, LynxModule module) {
-        try {
-            java.util.Set<String> names = hardwareMap.getNamesOf(module);
-            if (names != null && !names.isEmpty()) {
-                return names.iterator().next();
-            }
-        } catch (RuntimeException ignored) {
-            // 名字只用于日志，取不到不影响逻辑
-        }
-        return module.getClass().getSimpleName();
-    }
-
-    /**
-     * 构造函数：使用外部 Localizer（如 EKFLocalizer），并校验 Lynx 固件版本
-     * （能读到版本才严格比较，读不到只告警，不阻断初始化）。
-     *
+     * 构造函数 — 使用外部 Localizer（如 EKFLocalizer / AdaptiveEKFLocalizer）。
      * @param hardwareMap 硬件映射
      * @param localizer   外部定位器实例
      */
     public MecanumDrive(HardwareMap hardwareMap, Localizer localizer) {
-        // 检查 Lynx 模块固件（SDK 12：读不到版本时只告警，不再误判为过旧）
-        checkLynxFirmware(hardwareMap);
+        // 检查 Lynx 模块固件是否最新
+        LynxFirmware.throwIfModulesAreOutdated(hardwareMap);
 
         // 设置所有 Lynx 模块的缓存模式
         for (LynxModule module : hardwareMap.getAll(LynxModule.class)) {
@@ -492,7 +417,7 @@ public final class MecanumDrive {
         // 标准配置：左侧 FORWARD，右侧 REVERSE
         // 如果 X 前进时偏向某一侧，优先用 MecanumMotorDirectionDebugger 排查
         // 哪个电机方向反了，对应改为 REVERSE/FORWARD
-        leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
+        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -524,8 +449,8 @@ public final class MecanumDrive {
      * @param pose 初始位姿
      */
     public MecanumDrive(HardwareMap hardwareMap, Pose2d pose) {
-        // 检查 Lynx 模块固件（SDK 12：读不到版本时只告警，不再误判为过旧）
-        checkLynxFirmware(hardwareMap);
+        // 检查 Lynx 模块固件是否最新
+        LynxFirmware.throwIfModulesAreOutdated(hardwareMap);
 
         // 设置所有 Lynx 模块的缓存模式
         for (LynxModule module : hardwareMap.getAll(LynxModule.class)) {
@@ -539,10 +464,11 @@ public final class MecanumDrive {
         rightBack = hardwareMap.get(DcMotorEx.class, "bR");
         rightFront = hardwareMap.get(DcMotorEx.class, "fR");
         // 显式设置所有电机方向，确保运动学模型与物理方向一致
-        // 标准配置：左侧 FORWARD，右侧 REVERSE
+        // 标准配置：左侧 FORWARD，右侧 REVERSE；fL 实测反向，故为 REVERSE
+        // 注意：本类有两个构造函数，电机方向两处必须保持一致
         // 如果 X 前进时偏向某一侧，优先用 MecanumMotorDirectionDebugger 排查
         // 哪个电机方向反了，对应改为 REVERSE/FORWARD
-        leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
+        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -577,21 +503,58 @@ public final class MecanumDrive {
      * @param powers 机器人速度向量
      */
     public void setDrivePowers(PoseVelocity2d powers) {
+        setDrivePowers(powers, null, null);
+    }
+
+    /**
+     * 设置驱动功率（带逐轮正/反转 trim）。
+     *
+     * <p>trim 按轮速指令的符号选择：轮速为正用 forwardTrims，轮速为负用 reverseTrims，
+     * 然后按原有 maxPowerMag 规则归一化后下发。数组顺序必须与字段顺序一致：
+     * [leftFront(FL), leftBack(BL), rightBack(BR), rightFront(FR)]。
+     * 传 null 表示不做 trim（与原单参方法完全等价）；trim 值会被钳位到 [0,1]，NaN 按 1。
+     *
+     * @param powers        机器人速度向量
+     * @param forwardTrims  正向 trim 表，可为 null
+     * @param reverseTrims  反向 trim 表，可为 null
+     */
+    public void setDrivePowers(PoseVelocity2d powers, double[] forwardTrims, double[] reverseTrims) {
         // 计算轮速
         MecanumKinematics.WheelVelocities<Time> wheelVels = new MecanumKinematics(1).inverse(
                 PoseVelocity2dDual.constant(powers, 1));
 
-        // 计算最大功率幅度，用于归一化
+        double fl = applyWheelTrim(wheelVels.leftFront.get(0), 0, forwardTrims, reverseTrims);
+        double bl = applyWheelTrim(wheelVels.leftBack.get(0), 1, forwardTrims, reverseTrims);
+        double br = applyWheelTrim(wheelVels.rightBack.get(0), 2, forwardTrims, reverseTrims);
+        double fr = applyWheelTrim(wheelVels.rightFront.get(0), 3, forwardTrims, reverseTrims);
+
+        // 计算最大功率幅度，用于归一化（保持原有只取正值、从 1 起的语义）
         double maxPowerMag = 1;
-        for (DualNum<Time> power : wheelVels.all()) {
-            maxPowerMag = Math.max(maxPowerMag, power.value());
-        }
+        maxPowerMag = Math.max(maxPowerMag, fl);
+        maxPowerMag = Math.max(maxPowerMag, bl);
+        maxPowerMag = Math.max(maxPowerMag, br);
+        maxPowerMag = Math.max(maxPowerMag, fr);
 
         // 设置电机功率
-        leftFront.setPower(wheelVels.leftFront.get(0) / maxPowerMag);
-        leftBack.setPower(wheelVels.leftBack.get(0) / maxPowerMag);
-        rightBack.setPower(wheelVels.rightBack.get(0) / maxPowerMag);
-        rightFront.setPower(wheelVels.rightFront.get(0) / maxPowerMag);
+        leftFront.setPower(fl / maxPowerMag);
+        leftBack.setPower(bl / maxPowerMag);
+        rightBack.setPower(br / maxPowerMag);
+        rightFront.setPower(fr / maxPowerMag);
+    }
+
+    /** 按轮速符号选取正/反转 trim；null 或非法值按 1，结果钳位到 [0,1] */
+    private static double applyWheelTrim(double wheelVel, int index,
+                                         double[] forwardTrims, double[] reverseTrims) {
+        double[] table = wheelVel >= 0.0 ? forwardTrims : reverseTrims;
+        if (table == null || index >= table.length) {
+            return wheelVel;
+        }
+        double trim = table[index];
+        if (!Double.isFinite(trim)) {
+            trim = 1.0;
+        }
+        trim = Math.max(0.0, Math.min(1.0, trim));
+        return wheelVel * trim;
     }
 
     /**
@@ -997,6 +960,37 @@ public final class MecanumDrive {
                 beginPose, beginEndVel,
                 defaultTurnConstraints,
                 defaultVelConstraint, defaultAccelConstraint
+        );
+    }
+
+    /**
+     * 创建轨迹动作构建器，指定自定义最大轮速（覆盖 {@link PARAMS#maxWheelVel}）。
+     *
+     * <p>用于「长路径 / 短路径」使用不同速度上限的场景：只替换平移速度约束，
+     * 角速度与加速度约束仍沿用默认值。
+     *
+     * @param beginPose   起始位姿
+     * @param beginEndVel 轨迹首尾速度 (in/s)
+     * @param maxWheelVel 本轨迹的轮速上限 (in/s)
+     * @return 轨迹动作构建器
+     */
+    public TrajectoryActionBuilder actionBuilder(Pose2d beginPose, double beginEndVel, double maxWheelVel) {
+        VelConstraint velConstraint = new MinVelConstraint(Arrays.asList(
+                kinematics.new WheelVelConstraint(maxWheelVel),
+                new AngularVelConstraint(PARAMS.maxAngVel)
+        ));
+        return new TrajectoryActionBuilder(
+                TurnAction::new,
+                FollowTrajectoryAction::new,
+                new TrajectoryBuilderParams(
+                        1e-6,
+                        new ProfileParams(
+                                0.25, 0.1, 1e-2
+                        )
+                ),
+                beginPose, beginEndVel,
+                defaultTurnConstraints,
+                velConstraint, defaultAccelConstraint
         );
     }
 }

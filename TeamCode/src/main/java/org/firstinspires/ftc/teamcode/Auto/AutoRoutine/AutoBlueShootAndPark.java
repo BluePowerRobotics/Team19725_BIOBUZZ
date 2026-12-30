@@ -5,10 +5,11 @@ import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.ChassisAimShootAction;
+import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.FixedShootAction;
 import org.firstinspires.ftc.teamcode.Auto.AutoFullFeatured.AutoActions.GoToStopPose;
 import org.firstinspires.ftc.teamcode.Controllers.Chassis.Chassis;
 import org.firstinspires.ftc.teamcode.Controllers.Sweeper.Sweeper;
@@ -23,10 +24,10 @@ import org.firstinspires.ftc.teamcode.utility.AutoStartOptions;
 import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 
 /**
- * 蓝队极简自动 —— <b>原地发射 + 待机 + 最后 3s 停靠</b>。
+ * 蓝队极简自动 —— <b>原地发射 + 待机 + 最后 4s 停靠</b>。
  *
  * <p>起始位姿：{@link HypParams#startPoseBlue}。
- * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link AutoAimAction}，
+ * <p>START 后倒计时到 {@link #SHOOT_DELAY_MS}（默认 5000）触发 {@link FixedShootAction}，
  * 发射完成后回到待机，剩余时间 ≤ 3s 时前往 {@link HypParams#StopPoseBlue} 停靠。
  *
  * <p>waitForStart 前按 <b>gamepad1.X</b> 关闭自动发射。
@@ -34,6 +35,12 @@ import org.firstinspires.ftc.teamcode.utility.RobotStateStore;
 @Config
 @Autonomous(name = "AutoBlueShootAndPark", group = "AutoRoutine")
 public class AutoBlueShootAndPark extends LinearOpMode {
+
+    /**
+     * 本程序专属的盟友活动区（禁区）守卫开关：只影响本程序，各程序互不影响，
+     * 可在不改动任何全局参数的情况下单独开启 / 关闭本程序的禁区守卫。
+     */
+    public static boolean ENABLE_ALLY_ZONE_GUARD = false;
 
     /** START 后多少毫秒触发发射（Dashboard 可调）。默认 5s。 */
     public static long SHOOT_DELAY_MS = 5000;
@@ -44,7 +51,8 @@ public class AutoBlueShootAndPark extends LinearOpMode {
     private MecanumDrive drive;
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
 
     /** 队伍颜色（蓝方） */
     private final TeamColor teamColor = TeamColor.BLUE;
@@ -66,10 +74,11 @@ public class AutoBlueShootAndPark extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         actionRunner = new ActionRunner();
-        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose);
+        chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, startPose, false, false);
         drive = RobotPosition.getInstance().getDrive();
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Team", teamColor);
@@ -88,7 +97,6 @@ public class AutoBlueShootAndPark extends LinearOpMode {
 
         // 开局融合定位复位：MT1 视觉均值重设位姿（无有效观测则退回已知起点位姿），
         // 之后的开局自动发射才会在正确位姿上瞄准、计算仰角与射速。
-        RobotPosition.getInstance().resetWithVisionAtStart(startPose, 12);
         final boolean doShoot = AutoStartOptions.startShoot();
 
         RobotStateStore.clear();
@@ -102,7 +110,8 @@ public class AutoBlueShootAndPark extends LinearOpMode {
 
             // 剩 3s → 调度停靠
             if (!parkScheduled && remainingMs <= HypParams.PARK_TIME_THRESHOLD_MS) {
-                turret.stop();
+                turretBig.stop();
+                turretSmall.stop();
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
@@ -113,12 +122,13 @@ public class AutoBlueShootAndPark extends LinearOpMode {
 
             // ===== 盟友活动区（我方禁止活动区）守卫：闯入即中断当前动作并脱困 =====
             Pose2d guardPose = RobotPosition.getInstance().getPose2d();
-            AutoParams.AllyZone conflict = parkScheduled || !AutoParams.useAllyZones
+            AutoParams.AllyZone conflict = !ENABLE_ALLY_ZONE_GUARD || parkScheduled || !AutoParams.useAllyZones
                     ? null
                     : AutoParams.firstConflictingZone(teamColor, guardPose, matchMs);
             if (conflict != null && !zoneEscapeActive) {
                 zoneEscapeActive = true;
-                turret.stop();
+                turretBig.stop();
+                turretSmall.stop();
                 sweeper.setStop();
                 sweeper.update();
                 actionRunner.clear();
@@ -131,7 +141,7 @@ public class AutoBlueShootAndPark extends LinearOpMode {
                 switch (state) {
                     case IDLE:
                         if (doShoot && shotsFired < START_SHOTS && matchMs >= SHOOT_DELAY_MS) {
-                            actionRunner.add(new ChassisAimShootAction(drive, turret, sweeper));
+                            actionRunner.add(FixedShootAction.opening(drive, turretBig, turretSmall, sweeper));
                             shotsFired = START_SHOTS;
                             state = State.SHOOTING;
                         }
@@ -142,8 +152,9 @@ public class AutoBlueShootAndPark extends LinearOpMode {
                         break;
 
                     case PARKING:
-                        // 停靠阶段炮台回正：yaw 朝车头 (0 rad)、两炮最低收纳仰角、飞轮停、扳机关
-                        turret.updateStow();
+                        // 停靠阶段炮台复位到手动起始姿态：yaw 朝车头 (0 rad)、俯仰 0.5、飞轮停、扳机关
+                        turretBig.updateManualStartPose();
+                        turretSmall.updateManualStartPose();
                         state = State.STOP;
                         break;
 
@@ -155,12 +166,13 @@ public class AutoBlueShootAndPark extends LinearOpMode {
 
             actionRunner.update();
 
-            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台压回收纳姿态。
+            // 停靠阶段炮台复位：停靠一旦调度，每帧都把炮台拉回手动起始姿态。
             // 只在 PARKING 状态里下发一帧是无效的——停靠行驶全程炮台会保持瞄准位姿，
-            // 而最后一帧的回正又会立刻被收尾的 turret.stop() / 循环退出吞掉
+            // 而最后一帧的回正又会立刻被收尾的 turretBig/turretSmall.stop() / 循环退出吞掉
             // （yaw 是位置闭环，功率一归零就停在原处，只有舵机俯仰会被保持）。
             if (parkScheduled) {
-                turret.updateStow();
+                turretBig.updateManualStartPose();
+                turretSmall.updateManualStartPose();
             }
 
             Pose2d pose = RobotPosition.getInstance().getPose2d();
@@ -171,7 +183,8 @@ public class AutoBlueShootAndPark extends LinearOpMode {
             telemetry.addData("x", pose.position.x);
             telemetry.addData("y", pose.position.y);
             telemetry.addData("heading(deg)", Math.toDegrees(pose.heading.toDouble()));
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
             telemetry.update();
         }
 
@@ -179,7 +192,8 @@ public class AutoBlueShootAndPark extends LinearOpMode {
 
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
         chassis.stop();
         chassis.update(0, 0, 0);
     }

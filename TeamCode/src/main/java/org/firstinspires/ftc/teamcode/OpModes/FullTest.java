@@ -1,8 +1,4 @@
-
-
 package org.firstinspires.ftc.teamcode.OpModes;
-
-import org.firstinspires.ftc.teamcode.utility.LynxBulkCache;
 
 import org.firstinspires.ftc.teamcode.utility.DpadStepper;
 
@@ -48,7 +44,7 @@ import java.util.List;
  *   <li>LT / RT（按住） → 手动选择球门：LT = AudienceDown、RT = AudienceUp</li>
  *   <li>X（按下） → 循环手动平转模式 RELATIVE → ABSOLUTE → GOAL</li>
  *   <li>左摇杆 Y → 小球仰角速率；右摇杆 Y → 大球仰角速率（回中即停在当前角度）</li>
- *   <li>左摇杆 X → 平转角速度（回中停在当前角度）</li>
+ *   <li>左摇杆 X → 小球平转角速度；右摇杆 X → 大球平转角速度（回中停在当前角度）</li>
  *   <li>十字键 上/下 → 大球转速步进；左/右 → 小球转速步进</li>
  *   <li>A（按住） → 同时释放大球与小球扳机（启动后需先松开一次 A 才允许发射）</li>
  * </ul>
@@ -94,7 +90,8 @@ public class FullTest extends LinearOpMode {
 
     private Chassis chassis;
     private Sweeper sweeper;
-    private Turret turret;
+    private Turret turretBig;
+    private Turret turretSmall;
     private ActionRunner actionRunner;
     /** 球道光电门：复用 BallCounter 持有的同一实例，本类只读不采样 */
     private BreakBeamSensor beam;
@@ -118,7 +115,6 @@ public class FullTest extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        LynxBulkCache.installAuto(hardwareMap);
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         TeamColor teamColor = TeamColor.RED;
@@ -128,8 +124,10 @@ public class FullTest extends LinearOpMode {
         actionRunner = new ActionRunner();
         chassis = new Chassis(hardwareMap, teamColor, actionRunner, telemetry, HypParams.ResetPoseRed);
         sweeper = new Sweeper(hardwareMap, telemetry);
-        turret = new Turret(hardwareMap, telemetry);
-        turret.stop();
+        turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
+        turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
+        turretBig.stop();
+        turretSmall.stop();
 
         // 光电门复用 RobotPosition/BallCounter 已持有的实例（只读）。
         // 不在这里 new：同一模拟口被两个对象各采一次会让 EMA 每帧推进两次，
@@ -218,10 +216,13 @@ public class FullTest extends LinearOpMode {
             boolean fireKey = gamepad2.a && fireArmed;
 
             if (gamepad2.xWasReleased()) {
-                turret.cycleManualYawMode();
+                turretBig.cycleManualYawMode();
+                turretSmall.cycleManualYawMode();
             }
 
-            Turret.FireReady ready = updateManualTurret(fireKey);
+            boolean[] ready = updateManualTurret(fireKey);
+            boolean readyBig = ready[0];
+            boolean readySmall = ready[1];
 
             // ======== 送球联动：扳机释放 → 强制供球，其余时间恢复一操控制 ========
             boolean firing = fireKey;
@@ -249,8 +250,8 @@ public class FullTest extends LinearOpMode {
 
             telemetry.addData("Team", "RED");
             telemetry.addData("useNoHeadMode", chassis.getUseNoHeadMode());
-            telemetry.addData("Fire ready big", ready.big);
-            telemetry.addData("Fire ready small", ready.small);
+            telemetry.addData("Fire ready big", readyBig);
+            telemetry.addData("Fire ready small", readySmall);
             telemetry.addData("Ball count", "%d / %d",
                     RobotPosition.getInstance().getBallCount(), Sweeper.BallMax);
             // 光电门原始/滤波电压与遮挡读数（与 IntakeTest 同口径），用于核对阈值裕度
@@ -276,20 +277,16 @@ public class FullTest extends LinearOpMode {
 
             telemetry.addData("Aim goal side", RobotPosition.getInstance().isGoalDown()
                     ? "AUDIENCE_DOWN" : "AUDIENCE_UP");
-            // 扫到 HIVE 估算侧的对侧 TAG、或 HIVE 读数为 MIDDLE 时该帧位姿被拒绝进入 EKF
-            // （hive 观测仍照常输出），两种原因分开显示
             MT1Localizer mt1Now = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-            telemetry.addData("EKF update rejected",
-                    !mt1Now.isEkfUpdateRejected() ? "no"
-                            : (mt1Now.getHiveState() == MT1Localizer.HiveState.MIDDLE
-                                    ? "YES (middle)" : "YES (opposite-side tag)"));
+            telemetry.addData("Hive state", mt1Now.getHiveState());
 
             chassis.telemetry();
             sweeper.setTelemetry();
-            turret.setTelemetry();
+            turretBig.setTelemetry();
+            turretSmall.setTelemetry();
 
             telemetry.addLine("--- manual targets ---");
-            telemetry.addData("Manual yaw mode", turret.getManualYawMode());
+            telemetry.addData("Manual yaw mode", turretBig.getManualYawMode());
             telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
             telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
             telemetry.addData("Target pitch big / small", "%.3f / %.3f", targetPitchBig, targetPitchSmall);
@@ -310,7 +307,8 @@ public class FullTest extends LinearOpMode {
         chassis.update(0, 0, 0);
         sweeper.setStop();
         sweeper.update();
-        turret.stop();
+        turretBig.stop();
+        turretSmall.stop();
     }
 
     // ==================== 视觉校准 ====================
@@ -319,7 +317,7 @@ public class FullTest extends LinearOpMode {
      * 启动阶段的视觉均值校准：等待按 A 后采集 {@link #CALIB_DURATION_MS} 毫秒内的 MT1
      * 均值位姿（位置算术平均，朝向圆周平均）。
      *
-     * <p>可用帧判据与 EKF 门控同口径：{@code isValid() && isHiveEstimated() && !isEkfUpdateRejected()}，
+     * <p>可用帧判据：{@code isValid() && isHiveEstimated()}，
      * 即 HIVE 读数为 MIDDLE 或混入对侧 TAG 的帧不计入均值。
      *
      * <p>采样窗口内没有任何有效帧时提示重按 A，不会退回 {@code HypParams.ResetPoseRed}。
@@ -336,8 +334,8 @@ public class FullTest extends LinearOpMode {
             chassis.update(0, 0, 0);
             RobotPosition.getInstance().update();
 
-            // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不进均值）
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             addCalibrationTelemetry(mt1, usable ? mt1.getPose() : null, samples, -1);
 
             boolean a = gamepad1.a;
@@ -360,7 +358,7 @@ public class FullTest extends LinearOpMode {
     /**
      * 立即采集 {@link #CALIB_DURATION_MS} 毫秒的视觉均值位姿（不等待按键）。
      *
-     * @return 位置算术平均 / 朝向圆周平均的位姿；采样窗口内没有任何「解算成功且未被 EKF 拒绝」的
+     * @return 位置算术平均 / 朝向圆周平均的位姿；采样窗口内没有任何「解算成功」的
      *         帧时返回 {@code null}（调用方应保持原位姿）
      */
     private Pose2d sampleVisionMean() {
@@ -375,8 +373,8 @@ public class FullTest extends LinearOpMode {
             RobotPosition.getInstance().update();
 
             long elapsed = System.currentTimeMillis() - startMs;
-            // 与 EKF 门控同口径：解算成功且未被拒（MIDDLE / 对侧 TAG 帧的位姿不进均值）
-            boolean usable = mt1.isValid() && mt1.isHiveEstimated() && !mt1.isEkfUpdateRejected();
+            // 解算成功即可用（位姿不进均值的只有解算失败的帧）
+            boolean usable = mt1.isValid() && mt1.isHiveEstimated();
             if (usable && elapsed < CALIB_DURATION_MS) {
                 samples.add(mt1.getPose());
             }
@@ -437,9 +435,9 @@ public class FullTest extends LinearOpMode {
      * 直接给定 yaw / 仰角 / 转速 / 扳机。
      *
      * @param fireKey 扳机键（同时释放大球与小球）
-     * @return 本帧两个发射器是否具备发射条件
+     * @return {大球是否具备发射条件, 小球是否具备发射条件}
      */
-    private Turret.FireReady updateManualTurret(boolean fireKey) {
+    private boolean[] updateManualTurret(boolean fireKey) {
         // ---- 仰角：摇杆速率积分、松手保持 ----
         double now = getRuntime();
         double dt = (lastPitchTime == 0) ? 0.02 : (now - lastPitchTime);
@@ -452,8 +450,10 @@ public class FullTest extends LinearOpMode {
                 Shooter.SMALL_PARAMS.pitchMin, Shooter.SMALL_PARAMS.pitchMax);
         targetPitchBig = stepPitch(targetPitchBig, -gamepad2.right_stick_y, dt,
                 Shooter.BIG_PARAMS.pitchMin, Shooter.BIG_PARAMS.pitchMax);
+        // 平转：左摇杆 X → 小球，右摇杆 X → 大球（两个炮台独立转动）。
         // 推右（axis = +1）→ 顺时针，对应负角速度；摇杆回中即停在当前角度
-        double yawRate = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+        double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
+        double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
 
         // ---- 十字键步进飞轮目标转速 ----
         int v = vertical.step(gamepad2.dpad_down, gamepad2.dpad_up, repeatPeriodMs);
@@ -461,8 +461,9 @@ public class FullTest extends LinearOpMode {
         targetSpeedBig = clamp(targetSpeedBig + v * speedStep, 0, Shooter.BIG_PARAMS.flywheel.speedMax);
         targetSpeedSmall = clamp(targetSpeedSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
-        return turret.updateManual(yawRate, targetPitchBig, targetPitchSmall,
-                targetSpeedBig, targetSpeedSmall, fireKey, fireKey);
+        boolean readyBig = turretBig.updateManual(yawRateBig, targetPitchBig, targetSpeedBig, fireKey);
+        boolean readySmall = turretSmall.updateManual(yawRateSmall, targetPitchSmall, targetSpeedSmall, fireKey);
+        return new boolean[]{readyBig, readySmall};
     }
 
     /** 仰角的单步积分：摇杆偏量 × pitchRatePerSec × dt，并钳到机械行程。 */

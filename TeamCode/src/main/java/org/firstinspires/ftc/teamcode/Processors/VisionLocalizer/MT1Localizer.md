@@ -117,21 +117,28 @@ $$
    `getPose()` 回退为未修正的原始位姿（受污染位姿，消费方须自行门控）。
 2. **取根策略**：三角方程有两族解
    $\phi_1 = \alpha - \operatorname{atan2}(B,A)$ 与 $\phi_2 = \pi - \alpha - \operatorname{atan2}(B,A)$
-   （$\alpha = \arcsin(C/R)$），二者恒相差 $\pi - 2\alpha$，一般情况下只有一族落入窗口。
-   按 $|\phi| \le$ `hiveCellUpAngleDeg` 筛选；若两族都在窗口内则取 $|\phi|$ **较小**者。
+   （$\alpha = \arcsin(C/R)$）。按 $|\phi| \le$ `hiveCellUpAngleDeg` 收集全部候选根，
+   **不按 $|\phi|$ 大小直接取根**：两族都落入窗口时，较小 $|\phi|$ 的根可能是伪解
+   （$x'$ 较小、两族接近时尤其明显，且随倾斜方向不同会出现"只有一侧能复位"），
+   必须交给第 3 条的姿态残差挑选。
    本类无状态，不用上一帧 $\phi$ 做连续性选择。
-3. **姿态交叉校验（退化帧判别）**：$\phi$ 有两条相互独立的信息通路 ——
-   位置通路（上式，唯一载体是 $z'$）与姿态通路：
+3. **姿态交叉校验（退化帧判别 + 选根）**：$\phi$ 有两条相互独立的信息通路 ——
+   位置通路（上式，唯一载体是 $z'$）与姿态通路。
+   机器人贴地时真实 pitch = roll = 0，故对候选 $\phi$ 应有
    $$
-   R' = R_y(\phi)\,R,\qquad \text{机器人贴地} \Rightarrow pitch' \approx \arcsin\!\big(\sin\phi \cdot \cos(yaw')\big)
+   R_{\text{true}} = R_y(-\phi)\,R' \text{ 的第三行} = (0,\,0,\,1)
    $$
-   两者之差超过 `hivePitchCheckTolDeg` 即判为 $z'$ 退化帧，**整帧丢弃**。
+   用 `rawYaw/rawPitch/rawRoll` 重建 $R'$，对每个候选根计算逆旋转后的残余倾斜角
+   $\arcsin\sqrt{R_{20,\text{true}}^2 + R_{21,\text{true}}^2}$（pitch + roll 合成），
+   取残差最小者为 $\phi$；残差超过 `hivePitchCheckTolDeg` 即判为 $z'$ 退化帧/无匹配根，**整帧丢弃**。
    > 为什么必须做：由解算模型 $F(\phi) = x'\sin\phi + (z'-h)\cos\phi + h$ 恒有 $F(0) = z'$，
    > 因此 $|z'| \approx 0$ 时位置通路的解必然退化到 $\phi = 0$（$\theta = 0$），与 HIVE 真实倾角无关；
    > 而该帧的 `ambiguity` / 标签数等指标可能全部正常，无法用常规质量门剔除。
    > 姿态通路不依赖 $z'$，可作为独立仲裁。
-   > 局限：前提是机器人贴地平放（在斜坡上会误拒）；航向接近 $\pm 90^\circ$ 时 $\cos(yaw') \to 0$，
-   > 姿态通路本身不携带该旋转的信息，判据失去判别力。
+   > 为什么同时用 roll：若只看 pitch（$\arcsin(\sin\phi\cos yaw')$），航向接近 $\pm 90^\circ$ 时
+   > $\cos(yaw') \to 0$，姿态通路失去判别力，伪根也会通过校验并造成位姿错算；
+   > 用 $R_y(-\phi)R'$ 第三行的两个分量对任意航向都等价于 $|\sin(\phi_{\text{候选}}-\phi_{\text{真}})|$，无盲区。
+   > 局限：前提是机器人贴地平放（在斜坡上会误拒）。
 4. **不做时间滤波**：$\phi$ 的 EMA / 中值滤波由上层负责（本类只输出逐帧观测）。
 
 > 注：早期版本的「贴地残差校验」（由 $\phi$ 反算 $z$ 后与容差比较）在数学上恒等于 0 ——
@@ -234,7 +241,7 @@ HIVE 解算观测接口：
 | `getHiveAngle()`              | `double`    | HIVE 倾角 $\theta = -\phi$（弧度），未解出时 `Double.NaN`                           |
 | `getHiveState()`              | `HiveState` | `MIDDLE` / `AUDIENCE_UP` / `AUDIENCE_DOWN` / `UNKNOWN`（§3.4），无滞回           |
 | `isHiveEstimated()`           | `boolean`   | 本帧是否成功解出 $\theta$；用于区分"确为 MIDDLE"与"没看见 / 被拒"                            |
-| `getHivePitchCheckErrDeg()`   | `double`    | 姿态交叉校验偏差（度）；超过 `hivePitchCheckTolDeg` 的帧已被丢弃，无观测时 `NaN`（§3.2-3）        |
+| `getHivePitchCheckErrDeg()`   | `double`    | 姿态交叉校验残差（度，pitch+roll 合成残余倾斜角）；超过 `hivePitchCheckTolDeg` 的帧已被丢弃，无观测时 `NaN`（§3.2-3）        |
 | `getRawPose()`                | `Pose2d`    | Limelight 原始（未修正）位姿，调试对比用                                               |
 | `getRawZIn()` / `getRawPitch()` | `double`  | 原始位姿的 $z'$（英寸）/ pitch（弧度），退化帧诊断用（§3.2-3）                               |
 
@@ -288,7 +295,7 @@ HIVE 解算观测接口：
 | `hivePivotHeightIn`               | 枢轴相对地面高度 $h$（英寸）              | 必须标定，误差会线性传入 $x$ 修正量                |
 | `hiveCellDownAngleDeg`            | MIDDLE 的倾角上界（度）               | 同时也是"稳定位于一侧"的下界                     |
 | `hiveCellUpAngleDeg`              | 稳定位于一侧的倾角上界（度），同时是**取根窗口上界**   | 超过即直接拒绝该帧，必须 > `hiveCellDownAngleDeg` |
-| `hivePitchCheckTolDeg`            | 姿态交叉校验容差（度）                   | 位置通路与姿态通路 $\phi$ 之差超过该值 → 判为退化帧      |
+| `hivePitchCheckTolDeg`            | 姿态交叉校验容差（度）                   | 候选 $\phi$ 逆旋转后的残余倾斜角超过该值 → 判为退化帧/无匹配根      |
 | `hivePositiveAngleIsAudienceUp`   | 倾角符号约定（布尔）                    | 决定 $\theta > 0$ 对应哪一侧抬升，需实机标定         |
 
 待办：

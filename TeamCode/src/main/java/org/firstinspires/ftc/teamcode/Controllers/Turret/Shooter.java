@@ -27,10 +27,12 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  * {@code FlywheelParams.BIG}、小球持 {@code FlywheelParams.SMALL}，
  * 两套参数在 Dashboard 上独立可见、独立整定。
  *
- * <p><b>控制律与 {@code Controllers.Shooter.PrototypeShooter} 完全一致</b>（第 4 代，2026-10-22）：
+ * <p><b>飞轮基线控制律与 {@code Controllers.Shooter.PrototypeShooter} 一致</b>（第 4 代，2026-10-22）：
  * <pre>
  *   duty = s·(kS·sgn(ω*) + kff·ω*) + kp·(ω*-ωf) + ki·∫(ω*-ωf)
  * </pre>
+ * 现行默认（第五代：小飞轮独立，2026-12-18 定稿）：大飞轮保持第 4 代基线；小飞轮在基线上
+ * 独立启用掉速应对状态机（默认 {@code MODE2_LOCK_DUTY}）；自适应 PI 暂不启用。
  * 计算逻辑全部在 {@link FlywheelCalculator}（{@code utility/Shooter}）里，本类每帧
  * {@code params.flywheel.applyTo(calculator)} 后调用一次 {@code calculate(...)}，
  * 因此台架上用 PrototypeShooter 标出来的参数可以原样搬到这里，两份代码不会漂移。
@@ -343,9 +345,11 @@ public class Shooter {
         /**
          * 是否启用<b>飞轮掉速应对模式</b>（{@link FlywheelDropParams}）。
          *
-         * <p><b>仅小球为 {@code true}</b>。大球保持 {@code false}：每帧被强制写回
+         * <p>现行默认（第五代：小飞轮独立）：<b>仅小球为 {@code true}</b>，并默认启用
+         * {@code FlywheelDropParams.mode=MODE2_LOCK_DUTY}。大球保持 {@code false}：每帧被强制写回
          * {@link FlywheelCalculator.DropMode#MODE1_ORIGINAL}，控制算法与改动前逐位一致。
          * 这是一个实例开关而不是 Dashboard 字段：大球绝不允许被误切到实验模式。
+         * 自适应 PI 暂不启用。
          */
         public boolean dropModesEnabled = false;
 
@@ -374,32 +378,33 @@ public class Shooter {
         //       M3/M6: α ↔ 俯仰舵机位置标定点（用 PitchInterpCalibration 标定后粘贴数组）
         //       任一模型未填完时 solve 安全回退（pitchMax + 转速 0，即不自动发射）。
         // 有效射程（区间外取端点、不外推）与预载转速上限，按发射器分别设置
-        BIG_PARAMS.pitchCot.minRange = 15.0;
-        BIG_PARAMS.pitchCot.maxRange = 65.0;
-        BIG_PARAMS.speedModel.minRange = 15.0;
-        BIG_PARAMS.speedModel.maxRange = 65.0;
+        BIG_PARAMS.pitchCot.minRange = 40.0;
+        BIG_PARAMS.pitchCot.maxRange = 80.0;
+        BIG_PARAMS.speedModel.minRange = 40.0;
+        BIG_PARAMS.speedModel.maxRange = 80.0;
         BIG_PARAMS.preSpeedMax = 1700;
 
-        SMALL_PARAMS.pitchCot.minRange = 20.0;
-        SMALL_PARAMS.pitchCot.maxRange = 60.0;
-        SMALL_PARAMS.speedModel.minRange = 20.0;
-        SMALL_PARAMS.speedModel.maxRange = 60.0;
+        SMALL_PARAMS.pitchCot.minRange = 40.0;
+        SMALL_PARAMS.pitchCot.maxRange = 70.0;
+        SMALL_PARAMS.speedModel.minRange = 40.0;
+        SMALL_PARAMS.speedModel.maxRange = 70.0;
         SMALL_PARAMS.preSpeedMax = 1850;
 
         // 大球 M1/M2（实机标定）：
-        //   M1: cot α = 0.010089·R + 0.059100
-        //   M2: s²   = 128.299·R² + 2120782
-        BIG_PARAMS.pitchCot.cotSlope = 0.009089;
-        BIG_PARAMS.pitchCot.cotIntercept = 0.059100;
-        BIG_PARAMS.speedModel.speedSlope = 128.299;
-        BIG_PARAMS.speedModel.speedIntercept = 2119782.0;
+        //   M1: cot α = 0.007755·R + 0.097373
+        //   M2: s²   = 145.256·R² + 1885830
+        BIG_PARAMS.pitchCot.cotSlope = 0.007755;
+        BIG_PARAMS.pitchCot.cotIntercept = 0.097373;
+        BIG_PARAMS.speedModel.speedSlope = 145.256;
+        BIG_PARAMS.speedModel.speedIntercept = 1885830.0;
 
-        //   M4: cot α = 0.008664·R + 0.219052
-        //   M5: s²   = 198.1856·R² + 1485849
-        SMALL_PARAMS.pitchCot.cotSlope = 0.008664;
-        SMALL_PARAMS.pitchCot.cotIntercept = 0.219052;
-        SMALL_PARAMS.speedModel.speedSlope = 198.1856;
-        SMALL_PARAMS.speedModel.speedIntercept = 1485849.0;
+        // 小球 M4/M5（实机标定）：
+        //   M4: cot α = 0.010115·R + 0.003594   （R² = 0.975，θ 残差 ≤ 1.33°）
+        //   M5: s²   = 233.988·R² + 1417326     （R² = 0.992，ω 残差 ≤ 17.1 tick/s / 1.17%）
+        SMALL_PARAMS.pitchCot.cotSlope = 0.010115;
+        SMALL_PARAMS.pitchCot.cotIntercept = 0.003594;
+        SMALL_PARAMS.speedModel.speedSlope = 233.988;
+        SMALL_PARAMS.speedModel.speedIntercept = 1417326.0;
 
         // M3（大球）/ M6（小球）：仰角 ↔ 俯仰舵机位置标定点。
         // 第一维为舵机位置（必须升序、与仰角一一对应），第二维为实测物理仰角 (deg)。
@@ -408,17 +413,17 @@ public class Shooter {
                 new double[]{73, 72, 69.5, 65.8, 62.4, 59.7, 56.0, 53.5, 50.9, 49.5, 49.2});
         SMALL_PARAMS.pitchInterp.setPitchPoints(
                 new double[]{0, 0.1, 0.2, 0.3, 0.4, 0.5},
-                new double[]{66.4, 62.8, 59.3, 56.3, 54.3, 53.4});
+                new double[]{67.7, 63.6, 60.1, 57.0, 55.3, 53.9});
 
-        // 大球扳机位置：关闭 0.65 / 释放 0.4
-        BIG_PARAMS.triggerOffPos = 0.65;
-        BIG_PARAMS.triggerOnPos = 0.4;
-        // 小球扳机位置：关闭 0.55 / 释放 0.3
-        SMALL_PARAMS.triggerOffPos = 0.55;
+        // 大球扳机位置：关闭 0.43 / 释放 0.2
+        BIG_PARAMS.triggerOffPos = 0.43;
+        BIG_PARAMS.triggerOnPos = 0.2;
+        // 小球扳机位置：关闭 0.5 / 释放 0.3
+        SMALL_PARAMS.triggerOffPos = 0.5;
         SMALL_PARAMS.triggerOnPos = 0.3;
         // 小球俯仰机械行程上限
         SMALL_PARAMS.pitchMax = 0.5;
-        // 小飞轮启用掉速应对模式（大球固定模式一，见 Params#dropModesEnabled）
+        // 第五代默认（小飞轮独立）：小飞轮启用掉速应对模式（默认模式二）；大球固定第 4 代（模式一）
         SMALL_PARAMS.dropModesEnabled = true;
     }
 
@@ -446,8 +451,8 @@ public class Shooter {
     private int targetSpeed = 0;
     /** 最近一次下发的俯仰舵机位置（钳制后） */
     private double targetPitch = 0;
-    /** 最近一次下发的扳机状态：true = 释放（发射） */
-    private boolean triggerReleased = false;
+    /** 最近一次下发的扳机状态：true = 打开（放球进飞轮） */
+    private boolean triggerOpen = false;
 
     /** 上一次的俯仰目标，用于检测目标变更 */
     private double lastPitchCommand = Double.NaN;
@@ -536,8 +541,8 @@ public class Shooter {
 
         // 飞轮速度闭环：参数每帧同步，Dashboard 改动即时生效
         fw.applyTo(calculator);
-        // 掉速应对模式：只有小飞轮会把 Dashboard 上的模式与参数灌进来；
-        // 大飞轮每帧被钉回模式一，控制算法与改动前逐位一致（用户要求：大飞轮不变）。
+        // 第五代默认（小飞轮独立）：只有小飞轮会把 Dashboard 上的模式与参数灌进来（默认模式二）；
+        // 大飞轮每帧被钉回第 4 代模式一，控制算法与改动前逐位一致（大飞轮不变）。
         if (params.dropModesEnabled) {
             FlywheelDropParams.applyTo(calculator);
         } else {
@@ -688,11 +693,11 @@ public class Shooter {
      * 仅更新扳机状态与舵机位置，不重算速度环。
      * 供自动瞄准在「本帧解算就绪」后单独扣扳机，避免用上一帧状态提前发射。
      *
-     * @param release 扳机是否释放（true = 释放/发射）
+     * @param open 扳机是否打开（true = 放球进飞轮）
      */
-    public void setTrigger(boolean release) {
-        triggerReleased = release;
-        triggerServo.setPosition(release ? params.triggerOnPos : params.triggerOffPos);
+    public void setTrigger(boolean open) {
+        triggerOpen = open;
+        triggerServo.setPosition(open ? params.triggerOnPos : params.triggerOffPos);
     }
 
     /**
@@ -701,7 +706,7 @@ public class Shooter {
      */
     public void stop() {
         targetSpeed = 0;
-        triggerReleased = false;
+        triggerOpen = false;
         triggerServo.setPosition(params.triggerOffPos);
         motor.setPower(0);
         power = 0;
@@ -752,9 +757,9 @@ public class Shooter {
         return targetPitch;
     }
 
-    /** @return 最近一次下发的扳机状态 */
-    public boolean isTriggerReleased() {
-        return triggerReleased;
+    /** @return 最近一次下发的扳机状态（true = 打开） */
+    public boolean isTriggerOpen() {
+        return triggerOpen;
     }
 
     /** @return 最近一次下发的占空比 */
@@ -810,7 +815,7 @@ public class Shooter {
         telemetry.addData(name + " duty P", "%.4f", calculator.getPTerm());
         telemetry.addData(name + " duty I", "%.4f", calculator.getITerm());
         telemetry.addData(name + " pitch", "%.3f", targetPitch);
-        telemetry.addData(name + " trigger released", triggerReleased);
+        telemetry.addData(name + " trigger open", triggerOpen);
         telemetry.addData(name + " ready", isReady());
 
         if (telemetryDetailed) {
