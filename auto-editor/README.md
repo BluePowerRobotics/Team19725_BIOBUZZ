@@ -23,7 +23,7 @@ INIT/START/STOP、虚拟手柄注入与 `@Config` 实时标定。
 | `.../Auto/Studio/server/` | `AutoEditorServer`（8081 WS `auto-editor` 命名空间 + 8080 `/auto` 静态资源）与 `ProgramStore` |
 | `.../Auto/Studio/codegen/JavaPrinter.java` | 节点图 → 独立 `@Autonomous` Java 源码 |
 | `auto-editor/web/` | React + TypeScript + Vite 前端（离线 Mock / 在线机器人两种传输） |
-| `auto-editor/scripts/` | 生成 Java 编译门禁脚本（`compile-gate.ps1` / `.sh`） |
+| `auto-editor/scripts/` | 生成 Java 编译门禁脚本（`compile-gate.ps1` / `.sh`）与浏览器冒烟脚本（`browser-smoke.mjs`） |
 | `auto-editor/RR-Visualizer-Standalone/` | 团队 RR 可视化器（作为 iframe 嵌入）+ `auto-studio-bridge.js` postMessage 桥 |
 | `auto-editor/docs/` | 目标书、计划书、交接文档、研究笔记、测试矩阵与验收记录 |
 | `TeamCode/src/test/resources/auto-studio/` | 路径/程序 fixture（golden 测试数据） |
@@ -60,6 +60,16 @@ npm run build      # tsc --noEmit + vite build → dist/
 npm run serve      # 离线预览 dist：http://127.0.0.1:4173/auto/
 npm run deploy     # 同步 dist/ → TeamCode/src/main/assets/auto/（可重复执行）
 ```
+
+离线浏览器冒烟（headless Edge/Chrome + CDP，需先 `npm run build` 且 `npm run serve` 正在运行）：
+
+```powershell
+node auto-editor\scripts\browser-smoke.mjs            # 默认 http://127.0.0.1:4173/auto/
+node auto-editor\scripts\browser-smoke.mjs --page http://127.0.0.1:4173/auto/ --out .\smoke-out
+```
+
+覆盖：动作面板、时间轴路径块拖动与保存/刷新保持、可视化器 iframe 桥接、2 份真实 v3 `.pp.json` 经导出桥导入 v4、
+8000 面板渲染、Mock 运行；全部通过才退出 0（截图在 `--out`，默认系统临时目录）。
 
 - `npm run dev/build/deploy` 前会自动运行 `scripts/sync-visualizer.mjs`，把 `RR-Visualizer-Standalone/`
   与根级别名资源（`fields/`、`robot.png`、`logo-duck.svg`、`gif.worker.js` 等）同步到 `web/public/`。
@@ -140,7 +150,10 @@ OpMode（全部 `LinearOpMode`）：
   由网站与机器人 8080 服务器提供；首期也可沿用可视化器自身的导出/导入文件流程。
 - 一键导入桥：`RR-Visualizer-Standalone/auto-studio-bridge.js` 在 iframe 内注入「导入到 Auto Studio」按钮与
   `postMessage` 协议（`auto-studio` / `rr-visualizer`：`ping`、`load-path`、`request-export`、`ready`、`loaded`、
-  `path-exported`），网站收到路径后写入路径库并校验；HTML 中只增加了一行桥脚本引用，可视化器内部代码未改。
+  `path-exported`），网站收到路径后写入路径库并校验。为此需要两处补丁：`index.html` 末尾一行桥脚本引用；压缩 bundle
+  `assets/index-B0_9XJw-.js` 在锚点 `},y=Uf(v);function b()` 处插入 `window.__autoStudioRRV={app:v,parse:jf,serialize:Nf};`。
+  补丁必须用 Node 按 UTF-8 写入（bundle 含 U+FEFF，PowerShell 改写会损坏它）；可视化器升级后需对新 bundle 重新打补丁并通过
+  `node --check` 与 `browser-smoke.mjs` 复核。
 - 路径在可视化器中编辑并导出，网站负责导入、校验、版本/段数摘要与预览；程序引用路径名即可。
 - 测试调参面板：OpMode 控制台（8000）、程序参数 live/nextNode/restart 状态分区、`@Config` 面板、选点面板
   （实时位姿、记录、写入 poses、可选替换路径起点）。
@@ -149,7 +162,8 @@ OpMode（全部 `LinearOpMode`）：
 
 - T1 JVM 单测：`TeamCode/src/test/java/.../Auto/Studio/` 6 个测试套件覆盖 IR/表达式/参数时机/调度/路径 golden/
   Java 导出；fixtures 在 `TeamCode/src/test/resources/auto-studio/`。
-- T2 离线前端：`cd auto-editor\web && npm run test`（Vitest），以及离线端到端脚本覆盖创建→导入路径→保存→导出→Mock 运行。
+- T2 离线前端：`cd auto-editor\web && npm run test`（Vitest，6 文件 41 用例）；`node auto-editor\scripts\browser-smoke.mjs`
+  覆盖动作面板→时间轴拖动/保存/刷新保持→可视化器桥接与真实路径导入→保存校验→Mock 运行（9/9，需先 build + serve）。
 - T3 台架 / T4 真机 / T5 验收：见 `docs/test-matrix.md` 与 `docs/acceptance-record.md`。
 - 注意：仓库既有 `Chassis.ChassisCompensationTest#headingIntegralAccumulatesSteadyError` 与
   `Chassis.ChassisPowerLimitTest#limitedScaleFallsBackOnNaN` 两项测试当前失败，与 Auto Studio 无关，待硬件组处理。
@@ -193,4 +207,6 @@ OpMode（全部 `LinearOpMode`）：
 - `eeee6e07` 路径 golden / 程序 fixtures / 调度测试
 - `1805146e` Java 导出编译门禁（golden fixture + 生成源码独立目录）
 - `3cf9220a` W7：PickPose/GamepadTest OpMode、链路心跳/订阅计数、LinearOpMode 宿主
-- 其他提交见 `git log --oneline`（前端 Web 重写、文档等）。
+- `46d100e9` 前端重写（React + TS + Vite，Mock/机器人传输、时间轴路径泳道、可视化器 iframe、8000 面板）
+- `cdf06856` 时间轴布局修复、可视化器桥 bundle 修复与部署产物更新
+- 其他提交见 `git log --oneline`（文档、冒烟脚本等）。

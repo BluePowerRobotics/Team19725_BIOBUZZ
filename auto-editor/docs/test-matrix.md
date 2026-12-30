@@ -1,7 +1,7 @@
 # Auto Studio v2 测试矩阵与运行记录
 
 > 依据 `new-project-plan.md` §5。状态随时间更新；提交前以 `git log` 为准。
-> 最近更新：2026-12-30（overnight）
+> 最近更新：2026-12-31（收尾：前端交付 + 浏览器端到端复验）
 
 ## T1 JVM 单元测试（每次提交，已自动化）
 
@@ -36,11 +36,11 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-20"
 
 | 项 | 命令/方式 | 状态 |
 |---|---|---|
-| TS 单元（IR 校验、表达式、参数语义、时间轴 lane、协议编解码、导出） | `npm run test`（Vitest，node 环境） | 待 web-dev 交付后运行 |
-| 离线端到端（MockTransport）：创建程序 → 动作面板/参数表单 → 导入 `.pp.json` → 校验错误 → 保存/导出/导入 → Mock 运行 → 调参状态 → 选点 UI 模拟 | 浏览器/脚本（计划允许 Playwright 或等价） | 待 web-dev 交付后运行 |
-| 构建与静态预览 | `npm run build`、`npm run serve`（`http://127.0.0.1:4173/auto/`） | 待运行 |
-| 机器人端静态部署 | `npm run deploy` → `TeamCode/src/main/assets/auto/`，APK 重装后 `http://<ip>:8080/auto/` | 待运行 |
-| 可视化器 iframe 资源 | `/auto/visualizer/`、`/fields/*` 根别名、`./assets`、SW scope、manifest | 待浏览器实测 |
+| TS 单元（IR 校验、表达式、参数语义、时间轴 lane、协议编解码、导出） | `npm run test`（Vitest，node 环境） | 通过：6 测试文件 41 用例（2026-12-31，web-dev 交付后复核） |
+| 离线端到端（MockTransport）：创建程序 → 动作面板/参数表单 → 导入 `.pp.json` → 校验错误 → 保存/导出/导入 → Mock 运行 → 调参状态 → 选点 UI 模拟 | `node auto-editor/scripts/browser-smoke.mjs`（headless Edge/CDP，需先 `npm run build` + `npm run serve`） | 通过 9/9（2026-12-31）：动作面板；时间轴路径块右柄拖动 1.5→12.1 s、保存后刷新仍为 1.50/12.10 s；可视化器桥就绪（`__autoStudioRRV.app/parse/serialize`）；2 份真实 v3 路径（hivedown / pushgroundball）经导出桥导入 v4.0.0，程序校验通过并保存；8000 面板渲染；Mock 运行 RUNNING→DONE |
+| 构建与静态预览 | `npm run build`、`npm run serve`（`http://127.0.0.1:4173/auto/`） | 通过：`tsc --noEmit` + Vite 产出 `dist/`，`/auto/`、桥与可视化器资源 200 |
+| 机器人端静态部署 | `npm run deploy` → `TeamCode/src/main/assets/auto/`（45 文件），APK 重装后 `http://<ip>:8080/auto/` | 产物已同步（离线预览验证通过）；重装 APK 后 8080 实机访问待台架 |
+| 可视化器 iframe 资源 | `/auto/visualizer/`、`/fields/*` 根别名、`./assets`、SW scope、manifest | 通过（离线同源 iframe）：修复压缩 bundle 补丁编码/语法错误后桥接就绪，真实路径导入成功 |
 
 ## T3 台架集成（轮子垫高/机构卸载）— 需实机，待填写
 
@@ -68,9 +68,9 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-20"
 | 编号 | 验收项 | 状态 | 说明 |
 |---|---|---|---|
 | AC-01 | 新包独立编译通过，不引用旧 AutoEditor；干净 checkout 可复现 | 基本通过（待干净环境复核） | `JAVA_HOME=jdk-20` 编译成功；新包无旧 `AutoEditor` 引用；旧 `Auto/AutoEditor`、旧 `AutoRoutine` 已从源码集排除 |
-| AC-02 | 合法样例通过、非法样例（缺字段/坏引用/越界/未声明参数/未知 action/非法边）被拒并定位 | 通过（JVM）；前端待 T2 | `StudioProgramParserTest`/`StudioCoreTest` |
-| AC-03 | 路径 5 route × 4 headingMode、reversed、切线、wait、compound/sequence fixture 与可视化器 RR Java 语义一致；v2/非法值拒绝 | 基本通过（loader golden）；真实导出样本待 T2/T3 | `StudioPathJsonLoaderTest` 34 用例（含 3 份真实 v3 导出）；fixtures 在 `TeamCode/src/test/resources/auto-studio/paths/` |
-| AC-04 | 网站嵌入可视化器 PC/机器人端可加载；其导出的 `.pp.json` 可经网站导入并被程序引用 | 待执行 | 依赖 web 交付与部署；桥脚本已就绪 |
+| AC-02 | 合法样例通过、非法样例（缺字段/坏引用/越界/未声明参数/未知 action/非法边）被拒并定位 | 通过（JVM + 前端 T2） | `StudioProgramParserTest`/`StudioCoreTest`；前端 `validator` 对齐后端并用于 Mock 保存拒绝，`browser-smoke` 校验通过 |
+| AC-03 | 路径 5 route × 4 headingMode、reversed、切线、wait、compound/sequence fixture 与可视化器 RR Java 语义一致；v2/非法值拒绝 | 基本通过（loader golden + 前端桥导入） | `StudioPathJsonLoaderTest` 34 用例（含 3 份真实 v3 导出）；fixtures 在 `TeamCode/src/test/resources/auto-studio/paths/`；`browser-smoke` 2 份真实路径经导出桥导入 v4.0.0 |
+| AC-04 | 网站嵌入可视化器 PC/机器人端可加载；其导出的 `.pp.json` 可经网站导入并被程序引用 | 基本通过（开发机离线） | 离线同源 iframe 加载、桥接就绪，2 份真实路径经导出入库并保存；机器人端 8080 页面部署产物已同步，待重装 APK 后复核 |
 | AC-05 | 最小/带路径+参数/条件超时程序导出 Java 编译通过，生成类为 `@Autonomous` | 通过 | compile-gate 3/3 PASS |
 | AC-06 | 解释执行与导出 Java 在台架上节点顺序/最终结果一致 | 待实机 | 需台架对比 |
 | AC-07 | 无 DS 可列出 OpMode、INIT/START/STOP，状态/错误实时显示 | 待实机 | 8000 通道已由前端实现，待验证 |
@@ -78,7 +78,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-20"
 | AC-09 | `@Config` 即时生效；参数 live/nextNode/restart 生效；非法新程序被拒且旧程序保留 | 部分通过（JVM 语义）；实机待执行 | `StudioRuntimeParamsTest`/`StudioProgramRunnerTest` |
 | AC-10 | 手柄选点 OpMode 控制底盘并写 poses（可选替换路径起点）；停止/取消/断流零输出 | 待实机 | `PickPoseOpMode` 已实现 2 s 链路心跳与零输出 |
 | AC-11 | 黄金路径端到端演示并留存记录 | 待实机 | 需真机低速 |
-| AC-12 | 使用/排障/安全文档与回退说明交付；已知限制评审 | 基本通过（待最终补全） | 见 `README.md`、本文件、`acceptance-record.md` |
+| AC-12 | 使用/排障/安全文档与回退说明交付；已知限制评审 | 通过（文档已交付并补全限制/回退） | 见 `README.md`、本文件、`acceptance-record.md`；真机项仍未执行并如实标注 |
 
 ## 已知非阻断限制
 
