@@ -4,7 +4,7 @@ import android.os.SystemClock;
 
 import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.Auto.Studio.Json;
 import org.firstinspires.ftc.teamcode.Auto.Studio.actions.BuiltinActions;
@@ -27,17 +27,24 @@ import java.util.Map;
  * hardware access and advances {@link ProgramRunner} one tick per loop; the
  * web frontend talks to it through {@link AutoEditorServer}.
  *
- * <p>On start the saved {@code main} program is loaded and run when present, so
- * the robot can run standalone from the Driver Station. The web UI can run any
- * program, stop it, and change parameters while the OpMode is active.</p>
+ * <p>LinearOpMode is required: the FtcDashboard gamepad-injection watchdog
+ * only protects LinearOpModes, and every program/test OpMode in this project
+ * follows that rule.</p>
+ *
+ * <p>During INIT the server is attached so the web UI can already inspect the
+ * registry and saved programs. After START the saved {@code main} program is
+ * loaded and run when present, so the robot can run standalone from the Driver
+ * Station. The web UI can run any program, stop it, and change parameters
+ * while the OpMode is active.</p>
  */
 @Autonomous(name = "Auto Studio", group = "Auto Studio")
-public class AutoHostOpMode extends OpMode {
+public class AutoHostOpMode extends LinearOpMode {
     private AutoEditorServer server;
     private MecanumDrive drive;
     private Sweeper sweeper;
     private Turret turretBig;
     private Turret turretSmall;
+    private ActionServices services;
     private ActionRegistry registry;
     private ProgramRunner runner;
     private String lastStatusKey;
@@ -45,7 +52,7 @@ public class AutoHostOpMode extends OpMode {
     private long lastTelemetryMs;
 
     @Override
-    public void init() {
+    public void runOpMode() {
         server = AutoEditorServer.get();
         registry = BuiltinActions.registry();
         try {
@@ -56,7 +63,7 @@ public class AutoHostOpMode extends OpMode {
         sweeper = new Sweeper(hardwareMap, telemetry);
         turretBig = new Turret(hardwareMap, telemetry, Turret.Side.BIG);
         turretSmall = new Turret(hardwareMap, telemetry, Turret.Side.SMALL);
-        ActionServices services = new ActionServices() {
+        services = new ActionServices() {
             @Override
             public MecanumDrive drive() {
                 return drive;
@@ -85,10 +92,13 @@ public class AutoHostOpMode extends OpMode {
         publish(false);
         telemetry.addData("Auto Studio", "Ready - open http://<robot-ip>:8080/auto/");
         telemetry.update();
-    }
 
-    @Override
-    public void start() {
+        waitForStart();
+        if (isStopRequested()) {
+            cleanup();
+            return;
+        }
+
         // Standalone behavior: run the saved main program if it exists.
         try {
             String raw = ProgramStore.load(ProgramStore.MAIN);
@@ -103,35 +113,39 @@ public class AutoHostOpMode extends OpMode {
             telemetry.addData("Auto Studio", "main program failed to load: " + t.getMessage());
             telemetry.update();
         }
-    }
 
-    @Override
-    public void loop() {
-        long now = SystemClock.elapsedRealtime();
-        AutoEditorServer.Request req;
-        while ((req = server.pollHostRequest(0)) != null) {
-            try {
-                handleRequest(req);
-            } catch (Throwable t) {
-                server.error(req, "INTERNAL", describe(t));
+        while (opModeIsActive()) {
+            long now = SystemClock.elapsedRealtime();
+            AutoEditorServer.Request req;
+            while ((req = server.pollHostRequest(0)) != null) {
+                try {
+                    handleRequest(req);
+                } catch (Throwable t) {
+                    server.error(req, "INTERNAL", describe(t));
+                }
             }
+            try {
+                runner.tick(now);
+            } catch (Throwable t) {
+                server.error(null, "INTERNAL", "runner tick failed: " + describe(t));
+            }
+            publish(true);
+            if (now - lastTelemetryMs >= 100) {
+                lastTelemetryMs = now;
+                broadcastTelemetry(now);
+            }
+            sleep(5);
         }
-        try {
-            runner.tick(now);
-        } catch (Throwable t) {
-            server.error(null, "INTERNAL", "runner tick failed: " + describe(t));
-        }
-        publish(true);
-        if (now - lastTelemetryMs >= 100) {
-            lastTelemetryMs = now;
-            broadcastTelemetry(now);
-        }
+        cleanup();
     }
 
-    @Override
-    public void stop() {
+    private void cleanup() {
         try {
             runner.stop();
+        } catch (Throwable ignored) {
+        }
+        try {
+            services.safeStop();
         } catch (Throwable ignored) {
         }
         try {

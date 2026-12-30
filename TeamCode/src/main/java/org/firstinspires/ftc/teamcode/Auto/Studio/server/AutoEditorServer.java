@@ -54,10 +54,19 @@ public final class AutoEditorServer {
     private static final String CACHE_CONTROL_REVALIDATE = "no-cache";
     private static final String CACHE_CONTROL_NO_STORE = "no-store";
 
+    /** A websocket subscriber counts as a live link only while it keeps sending (any) traffic. */
+    public static final long WEB_LINK_TIMEOUT_MS = 2000L;
+
     private volatile WebSocketManager wsManager;
     private volatile boolean hostActive;
+    private volatile boolean pickActive;
     private volatile Map<String, Object> lastStatus = defaultStatus();
     private volatile Map<String, Object> pickPose;
+    private volatile boolean pickValid;
+    private volatile boolean pickConfirmed;
+    private volatile long lastWebActivityMs;
+    private final java.util.concurrent.atomic.AtomicInteger subscribers =
+            new java.util.concurrent.atomic.AtomicInteger();
     private final LinkedBlockingQueue<Request> hostQueue = new LinkedBlockingQueue<>();
 
     private AutoEditorServer() {
@@ -286,6 +295,46 @@ public final class AutoEditorServer {
         return hostActive;
     }
 
+    /** Called by the PickPose OpMode during init. */
+    public void attachPick() {
+        hostQueue.clear();
+        pickActive = true;
+        pickValid = false;
+        pickConfirmed = false;
+        markWebActivity();
+    }
+
+    /** Called by the PickPose OpMode during stop: clears the pick state for every client. */
+    public void detachPick() {
+        pickActive = false;
+        pickValid = false;
+        pickConfirmed = false;
+        pickPose = null;
+        broadcast("pick.state", pickPayload(null, false, false, false, false));
+    }
+
+    public boolean isPickActive() {
+        return pickActive;
+    }
+
+    public int subscriberCount() {
+        return subscribers.get();
+    }
+
+    public long lastWebActivityMs() {
+        return lastWebActivityMs;
+    }
+
+    /** Refreshes the web link liveness timestamp. */
+    public void markWebActivity() {
+        lastWebActivityMs = System.currentTimeMillis();
+    }
+
+    /** True while at least one websocket subscriber has sent traffic within the timeout. */
+    public boolean isWebLinkAlive(long nowMs) {
+        return subscribers.get() > 0 && (nowMs - lastWebActivityMs) <= WEB_LINK_TIMEOUT_MS;
+    }
+
     /** Blocking poll with timeout for the host OpMode loop. */
     public Request pollHostRequest(long timeoutMs) {
         if (timeoutMs <= 0) {
@@ -311,10 +360,43 @@ public final class AutoEditorServer {
         pose.put("x", x);
         pose.put("y", y);
         pose.put("headingDeg", headingDeg);
+        publishPickState(pose, true, pickConfirmed, pickActive, isWebLinkAlive(System.currentTimeMillis()));
+    }
+
+    /**
+     * Structured pick.state broadcast. Web reads {@code payload.pose}; the flags clarify
+     * whether the pose is valid, frozen (confirmed), driven by an active PickPose OpMode and
+     * whether the live web link is still healthy.
+     */
+    public void publishPickState(Map<String, Object> pose, boolean valid, boolean confirmed,
+                                 boolean active, boolean link) {
+        pickPose = pose == null ? null : asPoseEnvelope(pose);
+        pickValid = valid;
+        pickConfirmed = confirmed;
+        broadcast("pick.state", pickPayload(pose, valid, confirmed, active, link));
+    }
+
+    public Map<String, Object> currentPickPayload() {
+        Map<String, Object> pose = pickPose == null ? null : Json.object(pickPose.get("pose"), "pose");
+        return pickPayload(pose, pickValid, pickConfirmed, pickActive,
+                isWebLinkAlive(System.currentTimeMillis()));
+    }
+
+    private static Map<String, Object> asPoseEnvelope(Map<String, Object> pose) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("pose", pose);
+        return m;
+    }
+
+    private static Map<String, Object> pickPayload(Map<String, Object> pose, boolean valid,
+                                                   boolean confirmed, boolean active, boolean link) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("pose", pose);
-        pickPose = payload;
-        broadcast("pick.state", payload);
+        payload.put("valid", valid);
+        payload.put("confirmed", confirmed);
+        payload.put("active", active);
+        payload.put("link", link);
+        return payload;
     }
 
     public Map<String, Object> lastStatus() {
@@ -410,7 +492,14 @@ public final class AutoEditorServer {
 
         @Override
         public void onSubscribe(FtcWebSocket webSocket) {
+            INSTANCE.subscribers.incrementAndGet();
+            INSTANCE.markWebActivity();
             INSTANCE.sendTo(webSocket, "welcome", null, INSTANCE.welcomePayload());
+        }
+
+        @Override
+        public void onUnsubscribe(FtcWebSocket webSocket) {
+            INSTANCE.subscribers.updateAndGet(n -> Math.max(0, n - 1));
         }
 
         @Override
@@ -427,13 +516,17 @@ public final class AutoEditorServer {
         m.put("state", lastStatus);
         m.put("programs", ProgramStore.list());
         m.put("registry", BuiltinActions.registry().descriptorsJson());
-        m.put("pick", pickPose);
+        m.put("pick", pickPose == null ? null : pickPose.get("pose"));
+        m.put("pickActive", pickActive);
+        m.put("pickValid", pickValid);
+        m.put("pickConfirmed", pickConfirmed);
         return m;
     }
 
     private void handleIncoming(FtcWebSocketMessage message, FtcWebSocket webSocket) {
         String type = message.getType();
         String rid = null;
+        markWebActivity();
         try {
             Map<String, Object> envelope;
             try {
@@ -459,7 +552,8 @@ public final class AutoEditorServer {
                 return;
             }
             if (isHostType(type)) {
-                if (!hostActive) {
+                boolean pickRequest = "pick.record".equals(type);
+                if (!hostActive && !(pickRequest && pickActive)) {
                     sendError(webSocket, rid, "HOST_INACTIVE", "no AutoHost OpMode is running on the robot");
                     return;
                 }
@@ -565,9 +659,15 @@ public final class AutoEditorServer {
             return true;
         }
         if ("pick.state".equals(type)) {
+            sendTo(socket, "pick.state", rid, currentPickPayload());
+            return true;
+        }
+        if ("pick.heartbeat".equals(type)) {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("pose", pickPose == null ? null : pickPose.get("pose"));
-            sendTo(socket, "pick.state", rid, m);
+            m.put("t", System.currentTimeMillis());
+            m.put("hostActive", hostActive);
+            m.put("pickActive", pickActive);
+            sendTo(socket, "pick.ack", rid, m);
             return true;
         }
         if ("program.export".equals(type)) {
