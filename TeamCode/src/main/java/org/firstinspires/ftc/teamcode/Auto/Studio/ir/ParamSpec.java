@@ -169,6 +169,9 @@ public final class ParamSpec {
                 options.add((String) o);
             }
         }
+        if (type == Type.ENUM && (options == null || options.isEmpty())) {
+            throw new IllegalArgumentException("param '" + name + "': enum requires options");
+        }
         Ref ref = Ref.NONE;
         if (allowRef && map.get("ref") != null) {
             if (!(map.get("ref") instanceof String)) {
