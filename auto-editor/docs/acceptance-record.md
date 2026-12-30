@@ -8,7 +8,7 @@
 | 命令 | 结果 |
 |---|---|
 | `$env:JAVA_HOME='C:\Program Files\Java\jdk-20'; .\gradlew.bat :TeamCode:compileDebugJavaWithJavac --console=plain` | `BUILD SUCCESSFUL`（PowerShell 因 stderr 警告报 exit 1，属已知现象） |
-| `.\gradlew.bat :TeamCode:testDebugUnitTest --tests "org.firstinspires.ftc.teamcode.Auto.Studio.*"` | 6 个套件 85 用例全部通过（Core 11 / Parser 11 / RuntimeParams 10 / Runner 15 / PathJsonLoader 31 / JavaPrinter 7） |
+| `.\gradlew.bat :TeamCode:testDebugUnitTest --tests "org.firstinspires.ftc.teamcode.Auto.Studio.*"` | 6 个套件 88 用例全部通过（Core 11 / Parser 11 / RuntimeParams 10 / Runner 15 / PathJsonLoader 34 / JavaPrinter 7） |
 | 全量 `testDebugUnitTest` | 187 用例，2 个既有 Chassis 用例失败（非本功能；见 `test-matrix.md`） |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File auto-editor\scripts\compile-gate.ps1` | PASS：3 个 golden 程序导出 3 个 `@Autonomous` 类并编译出 `.class` |
 | `npm run test`（前端 Vitest） | 待 web-dev 交付后运行（见 §2） |

@@ -18,7 +18,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-20"
 | `StudioProgramParserTest` | 11 | 根字段校验、未声明参数/未知动作/坏引用/非法边、时间窗 `startMs/endMs`、循环/不可达告警 | 通过 |
 | `StudioRuntimeParamsTest` | 10 | 默认值/类型范围/枚举、`live`/`nextNode`/`restart` 生效边界、覆盖值合法性 | 通过 |
 | `StudioProgramRunnerTest` | 15 | 顺序/事件边/GATE/超时/取消、非法切换保留旧程序、状态序列、超时重试、假时钟 | 通过 |
-| `StudioPathJsonLoaderTest` | 31 | `.pp.json` v3/v4、5 条 route × 4 种 headingMode、切线、reversed、wait、sequence/compound、v2/非法值拒绝、坐标系单次转换 | 通过 |
+| `StudioPathJsonLoaderTest` | 34 | `.pp.json` v3/v4、5 条 route × 4 种 headingMode、切线、reversed、wait、sequence/compound、v2/非法值拒绝、坐标系单次转换、3 份真实 v3 导出（HiveDown / PushGroundBall / ParkAfterHiveDown） | 通过 |
 | `StudioJavaPrinterTest` | 7 | 最小/带参数/带路径/条件超时程序导出源码快照与关键片段、命名/包名清洗、生成文件独立目录 | 通过 |
 
 **Java 导出真实编译门禁**（`auto-editor/scripts/compile-gate.ps1` / `.sh`）：
@@ -69,7 +69,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-20"
 |---|---|---|---|
 | AC-01 | 新包独立编译通过，不引用旧 AutoEditor；干净 checkout 可复现 | 基本通过（待干净环境复核） | `JAVA_HOME=jdk-20` 编译成功；新包无旧 `AutoEditor` 引用；旧 `Auto/AutoEditor`、旧 `AutoRoutine` 已从源码集排除 |
 | AC-02 | 合法样例通过、非法样例（缺字段/坏引用/越界/未声明参数/未知 action/非法边）被拒并定位 | 通过（JVM）；前端待 T2 | `StudioProgramParserTest`/`StudioCoreTest` |
-| AC-03 | 路径 5 route × 4 headingMode、reversed、切线、wait、compound/sequence fixture 与可视化器 RR Java 语义一致；v2/非法值拒绝 | 基本通过（loader golden）；真实导出样本待 T2/T3 | `StudioPathJsonLoaderTest` 31 用例；fixtures 在 `TeamCode/src/test/resources/auto-studio/paths/` |
+| AC-03 | 路径 5 route × 4 headingMode、reversed、切线、wait、compound/sequence fixture 与可视化器 RR Java 语义一致；v2/非法值拒绝 | 基本通过（loader golden）；真实导出样本待 T2/T3 | `StudioPathJsonLoaderTest` 34 用例（含 3 份真实 v3 导出）；fixtures 在 `TeamCode/src/test/resources/auto-studio/paths/` |
 | AC-04 | 网站嵌入可视化器 PC/机器人端可加载；其导出的 `.pp.json` 可经网站导入并被程序引用 | 待执行 | 依赖 web 交付与部署；桥脚本已就绪 |
 | AC-05 | 最小/带路径+参数/条件超时程序导出 Java 编译通过，生成类为 `@Autonomous` | 通过 | compile-gate 3/3 PASS |
 | AC-06 | 解释执行与导出 Java 在台架上节点顺序/最终结果一致 | 待实机 | 需台架对比 |
