@@ -24,7 +24,7 @@ public final class ProgramParser {
     private static final Set<String> TOP_LEVEL = new HashSet<>(Arrays.asList(
             "schema", "name", "teamColor", "params", "paramValues", "poses", "paths", "entry", "nodes", "edges"));
     private static final Set<String> NODE_FIELDS = new HashSet<>(Arrays.asList(
-            "id", "action", "args", "timeoutMs"));
+            "id", "action", "args", "timeoutMs", "startMs", "endMs"));
     private static final Set<String> EDGE_FIELDS = new HashSet<>(Arrays.asList(
             "from", "to", "when", "expr"));
     private static final Set<String> POSE_FIELDS = new HashSet<>(Arrays.asList(
@@ -262,7 +262,15 @@ public final class ProgramParser {
                 }
                 timeoutMs = (long) d;
             }
-            nodes.put(id, new NodeSpec(id, action, args, timeoutMs));
+            long startMs = parseTimelineMs(nm, loc, "startMs", -1L);
+            long endMs = parseTimelineMs(nm, loc, "endMs", -1L);
+            if (endMs >= 0 && startMs < 0) {
+                startMs = 0L;
+            }
+            if (endMs >= 0 && endMs <= startMs) {
+                throw new IllegalArgumentException(loc + ": endMs must be greater than startMs");
+            }
+            nodes.put(id, new NodeSpec(id, action, args, timeoutMs, startMs, endMs));
         }
         if (!nodes.containsKey(entry)) {
             throw new IllegalArgumentException("entry references unknown node '" + entry + "'");
@@ -549,6 +557,25 @@ public final class ProgramParser {
             throw new IllegalArgumentException(loc + ": '" + key + "' must be a non-empty string");
         }
         return (String) v;
+    }
+
+    /** Parses an optional non-negative integer millisecond field; absent/null yields {@code absent}. */
+    private static long parseTimelineMs(Map<String, Object> map, String loc, String key, long absent) {
+        if (!map.containsKey(key) || map.get(key) == null) {
+            return absent;
+        }
+        Object v = map.get(key);
+        if (!(v instanceof Number)) {
+            throw new IllegalArgumentException(loc + ": " + key + " must be a number");
+        }
+        double d = ((Number) v).doubleValue();
+        if (Double.isNaN(d) || Double.isInfinite(d) || d != Math.rint(d) || d < 0) {
+            throw new IllegalArgumentException(loc + ": " + key + " must be a non-negative integer");
+        }
+        if (d > Long.MAX_VALUE / 2.0) {
+            throw new IllegalArgumentException(loc + ": " + key + " is too large");
+        }
+        return (long) d;
     }
 
     private static double requireFiniteNumber(Map<String, Object> map, String key, String loc) {

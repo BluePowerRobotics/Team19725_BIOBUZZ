@@ -42,6 +42,8 @@ public final class ProgramRunner {
     private NodeAction currentAction;
     private long nodeStartMs;
     private boolean nodeEntered;
+    /** Clock reading of the first tick of this run; timeline offsets are relative to it. */
+    private long runStartMs = -1L;
     private String buildError;
     private String lastError;
     private String lastOutcome;
@@ -74,6 +76,7 @@ public final class ProgramRunner {
         this.currentNodeId = null;
         this.lastNodeId = null;
         this.nodeEntered = false;
+        this.runStartMs = -1L;
         this.buildError = null;
         this.lastError = null;
         this.lastOutcome = null;
@@ -95,6 +98,7 @@ public final class ProgramRunner {
         this.currentNodeId = program.entry;
         this.lastNodeId = null;
         this.nodeEntered = false;
+        this.runStartMs = -1L;
         this.buildError = null;
         this.lastError = null;
         this.lastOutcome = null;
@@ -130,6 +134,7 @@ public final class ProgramRunner {
         this.currentNodeId = program.entry;
         this.lastNodeId = null;
         this.nodeEntered = false;
+        this.runStartMs = -1L;
         this.buildError = null;
         this.lastError = null;
         this.lastOutcome = null;
@@ -152,12 +157,21 @@ public final class ProgramRunner {
         if (state != State.RUNNING) {
             return;
         }
+        if (runStartMs < 0) {
+            runStartMs = nowMs;
+        }
         int transitions = 0;
         while (state == State.RUNNING) {
             if (currentAction == null) {
                 if (buildError == null) {
                     if (currentNodeId == null) {
                         finish(State.DONE, null);
+                        return;
+                    }
+                    // Timeline scheduling: a node with a startMs window is not entered
+                    // until that offset has elapsed since the first tick of this run.
+                    NodeSpec pending = program.nodes.get(currentNodeId);
+                    if (pending != null && pending.hasStart() && nowMs - runStartMs < pending.startMs) {
                         return;
                     }
                     enterNode(nowMs);
@@ -225,7 +239,7 @@ public final class ProgramRunner {
         if (outcome != null) {
             return outcome;
         }
-        long timeoutMs = program.nodes.get(nodeId).timeoutMs;
+        long timeoutMs = program.nodes.get(nodeId).effectiveTimeoutMs();
         if (timeoutMs > 0 && nodeEntered && nowMs - nodeStartMs >= timeoutMs) {
             lastError = "node '" + nodeId + "' timed out after " + timeoutMs + " ms";
             return Outcome.TIMEOUT;
