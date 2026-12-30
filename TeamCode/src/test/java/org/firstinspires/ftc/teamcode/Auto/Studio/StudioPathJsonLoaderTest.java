@@ -481,4 +481,88 @@ public class StudioPathJsonLoaderTest {
         assertEquals(1, plan.warnings.size());
         assertTrue(plan.warnings.get(0).contains("lineToY"));
     }
+
+    // ---- real team exports from the shipped visualizer (v3.0.0) -------------
+
+    @Test
+    public void realHiveDownExportLoads() throws Exception {
+        PathPlan plan = load(readResource("real-hivedown-v3.pp.json"));
+        assertEquals(-8.75, plan.startX, EPS);
+        assertEquals(61.43031496, plan.startY, EPS);
+        assertEquals(90.0, plan.startHeadingDeg, EPS);
+        assertEquals(1, plan.commands.size());
+        PathPlan.Command c = plan.commands.get(0);
+        assertEquals(PathPlan.Kind.CALL, c.kind);
+        assertEquals("strafeTo", c.method);
+        assertEquals(-9.05, c.x, EPS);
+        assertEquals(-57.85, c.y, EPS);
+        assertTrue(plan.warnings.isEmpty());
+    }
+
+    @Test
+    public void realPushGroundBallExportKeepsSegmentsTangentsAndWaits() throws Exception {
+        PathPlan plan = load(readResource("real-pushgroundball-v3.pp.json"));
+        assertEquals(-11.75, plan.startX, EPS);
+        assertEquals(-61.93031496, plan.startY, EPS);
+        assertEquals(90.0, plan.startHeadingDeg, EPS);
+        List<PathPlan.Command> cs = plan.commands;
+        assertEquals(13, cs.size());
+        assertEquals(Arrays.asList(
+                PathPlan.Kind.CALL, PathPlan.Kind.CALL, PathPlan.Kind.SET_REVERSED,
+                PathPlan.Kind.CALL, PathPlan.Kind.WAIT, PathPlan.Kind.CALL, PathPlan.Kind.WAIT,
+                PathPlan.Kind.CALL, PathPlan.Kind.WAIT, PathPlan.Kind.CALL, PathPlan.Kind.WAIT,
+                PathPlan.Kind.SET_REVERSED, PathPlan.Kind.CALL), kinds(cs));
+        String[] methods = {"splineToSplineHeading", "splineTo", "splineToSplineHeading",
+                "strafeToLinearHeading", "strafeToConstantHeading", "strafeToLinearHeading",
+                "splineToSplineHeading"};
+        double[] xs = {-9.05, -57.64, -57.64, -34.05, -24.75, -10.93, -61.91};
+        double[] ys = {-47.25, -56.85, -22.75, 51.35, 56.85, 46.25, 25.25};
+        int ci = 0;
+        for (PathPlan.Command c : cs) {
+            if (c.kind == PathPlan.Kind.CALL) {
+                assertEquals(methods[ci], c.method);
+                assertEquals(xs[ci], c.x, EPS);
+                assertEquals(ys[ci], c.y, EPS);
+                ci++;
+            }
+        }
+        assertEquals(7, ci);
+        assertEquals(2.5, cs.get(4).value, EPS);
+        assertEquals(3.0, cs.get(6).value, EPS);
+        assertEquals(2.5, cs.get(8).value, EPS);
+        assertEquals(3.0, cs.get(10).value, EPS);
+        assertTrue(plan.warnings.isEmpty());
+    }
+
+    @Test
+    public void realParkAfterHiveDownExportLoads() throws Exception {
+        PathPlan plan = load(readResource("real-parkafterhivedown-v3.pp.json"));
+        assertEquals(-10.75, plan.startX, EPS);
+        assertEquals(-57.85, plan.startY, EPS);
+        assertEquals(90.0, plan.startHeadingDeg, EPS);
+        assertEquals(Arrays.asList("splineTo", "splineToSplineHeading"), methods(plan.commands));
+        assertEquals(-47.95, plan.commands.get(0).x, EPS);
+        assertEquals(-30.05, plan.commands.get(0).y, EPS);
+        assertEquals(-61.91, plan.commands.get(1).x, EPS);
+        assertEquals(25.25, plan.commands.get(1).y, EPS);
+        assertEquals(110.0, plan.commands.get(1).endTangentDeg, EPS);
+    }
+
+    private static List<PathPlan.Kind> kinds(List<PathPlan.Command> cs) {
+        List<PathPlan.Kind> out = new java.util.ArrayList<>();
+        for (PathPlan.Command c : cs) {
+            out.add(c.kind);
+        }
+        return out;
+    }
+
+    private static List<String> methods(List<PathPlan.Command> cs) {
+        List<String> out = new java.util.ArrayList<>();
+        for (PathPlan.Command c : cs) {
+            if (c.kind == PathPlan.Kind.CALL) {
+                out.add(c.method);
+            }
+        }
+        return out;
+    }
 }
