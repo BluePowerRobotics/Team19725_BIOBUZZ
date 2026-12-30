@@ -18,6 +18,22 @@ apply from: '../build.dependencies.gradle'
 android {
     namespace = 'org.firstinspires.ftc.teamcode'
 
+    // Legacy AutoEditor (pre-v2) referenced classes lost in a branch merge; AE2 replaces it.
+    // Keep it on disk for reference only, excluded from compilation until removed.
+    sourceSets {
+        main {
+            java {
+                exclude 'org/firstinspires/ftc/teamcode/Auto/AutoEditor/**'
+                exclude 'org/firstinspires/ftc/teamcode/Auto/AutoRoutine/**'
+            }
+        }
+        test {
+            java {
+                exclude 'org/firstinspires/ftc/teamcode/Auto/AutoEditor/**'
+            }
+        }
+    }
+
     packagingOptions {
         jniLibs.useLegacyPackaging true
     }
