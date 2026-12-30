@@ -42,12 +42,12 @@ export function Timeline() {
     previewRef.current = preview;
   }, [preview]);
 
-  const allBlocks = model.lanes.flatMap((lane) => lane.blocks);
+  const pathBlocks = model.pathBlocks;
   const selected =
-    allBlocks.find((block) => block.nodeId === selectedBlock) ??
-    allBlocks.find((block) => block.nodeId === state.selectedNodeId) ??
+    pathBlocks.find((block) => block.nodeId === selectedBlock) ??
+    pathBlocks.find((block) => block.nodeId === state.selectedNodeId) ??
     null;
-  const selectedPathBlock = selected && selected.action === 'motion.followPath' ? selected : null;
+  const selectedPathBlock = selected;
 
   const beginDrag = (event: ReactPointerEvent, block: TimelineBlock, mode: DragMode) => {
     if (!block.editable || event.button !== 0) return;
@@ -104,28 +104,30 @@ export function Timeline() {
         }
       >
         <div className="tl-scroll">
-          <div className="tl-inner">
-            <div className="tl-label-col">
-              <div className="tl-label-spacer" />
-              {model.lanes.map((lane) => (
-                <div className="tl-lane-label" key={lane.key}>
-                  <span>{lane.label}</span>
-                  <span className="muted">{lane.blocks.length}</span>
+          <div className="tl-grid">
+            <TopRuler />
+            {model.lanes.map((lane) => (
+              <div className={`tl-lane ${lane.key === 'path' ? 'tl-lane-path' : ''}`} key={lane.key}>
+                <div className="tl-label-col">
+                  <div className="tl-lane-label">
+                    <span>{lane.label}</span>
+                  </div>
+                  <span className="muted tl-count">{lane.blocks.length}</span>
                 </div>
-              ))}
-            </div>
-            <div className="tl-track-col">
-              <TopRuler />
-              <div className="tl-track" ref={trackRef}>
-                {TICKS.filter((second) => second % 5 === 0).map((second) => (
-                  <div
-                    key={second}
-                    className="tl-grid"
-                    style={{ left: `${(second / 30) * 100}%` }}
-                  />
-                ))}
-                {model.lanes.map((lane) => (
-                  <div className={`tl-lane ${lane.key === 'path' ? 'tl-lane-path' : ''}`} key={lane.key}>
+                <div
+                  className="tl-track-col"
+                  ref={(el) => {
+                    if (el && lane.key === 'path') trackRef.current = el;
+                  }}
+                >
+                  <div className="tl-track">
+                    {TICKS.filter((second) => second % 5 === 0).map((second) => (
+                      <div
+                        key={second}
+                        className="tl-gridline"
+                        style={{ left: `${(second / 30) * 100}%` }}
+                      />
+                    ))}
                     {lane.blocks.length === 0 && lane.key === 'path' && (
                       <div className="tl-empty">暂无路径块：添加 motion.followPath 节点并绑定路径后显示；可拖动。</div>
                     )}
@@ -195,9 +197,9 @@ export function Timeline() {
                       );
                     })}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </div>
       </Panel>

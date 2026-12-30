@@ -53,9 +53,11 @@ export function ActionPalette() {
                     }\n事件: ${action.events.join(', ')}`}
                     onClick={() => store.addNode(action.id)}
                   >
-                    <span className="palette-item-title">{action.title}</span>
-                    <span className="palette-item-id mono">{action.id}</span>
-                    <span className="palette-item-desc">{action.description}</span>
+                    <span className="palette-item-main">
+                      <span className="palette-item-title">{action.title}</span>
+                      <span className="palette-item-id mono">{action.id}</span>
+                      <span className="palette-item-desc">{action.description}</span>
+                    </span>
                     <span className="palette-item-plus">＋</span>
                   </button>
                 ))}
