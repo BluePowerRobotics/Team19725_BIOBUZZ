@@ -23,6 +23,9 @@ android {
     sourceSets {
         main {
             java {
+                // Auto Studio Java export compile gate: generated OpModes are written here
+                // (build output, never source tree) and compiled with the module.
+                srcDir "${project.buildDir}/generated/auto-studio/java"
                 exclude 'org/firstinspires/ftc/teamcode/Auto/AutoEditor/**'
                 exclude 'org/firstinspires/ftc/teamcode/Auto/AutoRoutine/**'
             }
@@ -41,6 +44,8 @@ android {
     testOptions {
         unitTests.returnDefaultValues = true
         unitTests.all {
+            // StudioJavaPrinterTest writes exported OpModes here for the compile gate.
+            systemProperty 'autoStudio.generatedDir', "${project.buildDir}/generated/auto-studio/java"
             // JDK 16+ 模块访问限制：Mockito inline mock maker（mockito-inline）
             // 需要字节码 instrument，需开放 java.base 内部包，否则无法 mock 普通类/final 类。
             jvmArgs '--add-opens', 'java.base/java.lang=ALL-UNNAMED'
