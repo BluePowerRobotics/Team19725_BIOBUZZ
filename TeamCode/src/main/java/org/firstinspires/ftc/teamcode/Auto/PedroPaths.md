@@ -90,9 +90,9 @@ RoadRunner(x, y, heading)  <--  Pedro(x_p, y_p, heading_p)
 
 | 组件 | 位置 | 职责 |
 |---|---|---|
-| `PathEngine` | `Auto/AutoAllPath/AutoRoutine/PathBuild/PathEngine.java` | 段声明 → `Action`；`route × headingMode` 1:1 直译 RR 原语；蓝方镜像；起点吸附 |
-| `RoutinePathDataBase` | `Auto/AutoAllPath/AutoRoutine/Routine/RoutineBasicPath/` | Pedro→RR 换算 `pedro()/pedroAngle()/pedroPoint()`、`mirror(Pose2d)`、`run(...)`、速度档常量、`smartPark(...)` |
-| `*PathJsonData` | 各 `AutoAllPath/...` 子目录 | 只按 JSON line 顺序写「每段一个 `Seg`」，红方直写、蓝方 `mirror(...)` 生成 |
+| `PathEngine` | `Auto/Route/PathEngine.java` | 段声明 → `Action`；`route × headingMode` 1:1 直译 RR 原语；蓝方镜像；起点吸附 |
+| `RoutinePathDataBase` | `Auto/Route/` | Pedro→RR 换算 `pedro()/pedroAngle()/pedroPoint()`、`mirror(Pose2d)`、`run(...)`、速度档常量、`smartPark(...)` |
+| `*PathJsonData` | 各 `Route/...` 子目录 | 只按 JSON line 顺序写「每段一个 `Seg`」，红方直写、蓝方 `mirror(...)` 生成 |
 
 #### 4.0.1 段声明（对应 JSON 一条 line）
 
@@ -157,7 +157,7 @@ public static double START_SNAP_TOLERANCE_IN = 1.0;   // 起点吸附容差
 
 #### 4.0.5 JSON 族坐标系开关
 
-JSON 族路线（`Auto/AutoAllPath/AutoRoutine/**` 下的 `path*.java` + `path*_waypoints.java` + `*PathJsonData`）
+JSON 族路线（`Auto/Route/**` 下的 `path*.java` + `path*_waypoints.java` + `*PathJsonData`）
 的坐标来自 Road Runner 生成文件，**生成文件帧与实车帧不同**，由开关二选一：
 
 ```java
@@ -180,7 +180,7 @@ public static boolean useGeneratedFrameAsIs = false;   // 默认 false
   都走它，**不给 `PathEngine` 加第二处变换**。`setReversed` 语义与开关无关。
 - **顺序**：先做帧变换，再做蓝方镜像（`PathEngine.mirror`，绕场地中心 180°）。两者都是二维旋转，
   可交换，固定顺序只为全项目一致。
-- **起点同步**：JSON 族 OpMode（`Auto/AutoRoutine/*` 与 `Auto/AutoPath/AutoRoutine/*`）传给 `Chassis` 的起点统一写
+- **起点同步**：JSON 族 OpMode（`Auto/OpModes/Routine/*` 与 `Auto/OpModes/PathOnly/*`）传给 `Chassis` 的起点统一写
   `XxxPathJsonData.startPose()` / `startPoseBlue()`（方法按当前开关实时计算），不再直接引用
   `START_POSE` 常量，因此「起点」与「首段路线起点」永远一致。
 - **切换后需重跑程序**：开关在构建轨迹 / 复位时读取，且 `START_POSE` 一类常量按类加载时机快照；
@@ -683,8 +683,7 @@ Action act = build(drive, B_BACK_FLOWER, B12);
 10. **自适应停靠**：`RoutinePathDataBase.smartPark(...)` —— 触发时若距 JSON 末段的**设计起点** ≤ 6 in，
     走固定末段；否则说明还在别的段上（例如 path3 往返途中），改用 `GoToStopPose + RoutineRoutes.outerLaneVia`
     沿外车道绕开 Hive 再停靠，避免固定控制点把车带出场外。
-11. **盟友活动区守卫**：开关已下放到各程序内部的 `ENABLE_ALLY_ZONE_GUARD` 字段（`Auto/AutoRoutine` 与
-    `Auto/AutoPath/AutoRoutine` 的内联脱困守卫默认 `false`，`AllyZoneHoldAction` 暂停守卫默认 `true`），
-    因此可以只给需要的程序单独开启；`AutoParams.useAllyZones` 仍是禁区区域表总开关。
+11. **盟友活动区守卫**：开关统一由 `AutoOpModeBase.enableAllyZoneGuard`（FTC Dashboard）控制，
+    `routeOnly()` 的 PathOnly 程序恒为关闭；`AutoParams.useAllyZones` 仍是禁区区域表总开关。
 12. **蓝方一律中心对称**：`(x,y)→(−x,−y)`、`heading→+180°`；不要写成 `heading→−heading`（那是关于 x 轴镜像，
     车头会差一个反号，实机表现为蓝方朝向不镜像）。`PathEngine.mirror` 与 `Seg#mirror` 均已按中心对称实现。
