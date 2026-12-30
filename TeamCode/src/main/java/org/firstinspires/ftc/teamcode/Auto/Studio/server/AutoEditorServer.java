@@ -15,6 +15,7 @@ import org.firstinspires.ftc.robotcore.internal.webserver.websockets.WebSocketNa
 import org.firstinspires.ftc.robotserver.internal.webserver.MimeTypesUtil;
 import org.firstinspires.ftc.teamcode.Auto.Studio.Json;
 import org.firstinspires.ftc.teamcode.Auto.Studio.actions.BuiltinActions;
+import org.firstinspires.ftc.teamcode.Auto.Studio.codegen.JavaPrinter;
 import org.firstinspires.ftc.teamcode.Auto.Studio.ir.AutoProgram;
 import org.firstinspires.ftc.teamcode.Auto.Studio.ir.ProgramParser;
 import org.firstinspires.ftc.teamcode.Auto.Studio.registry.ActionRegistry;
@@ -122,6 +123,11 @@ public final class AutoEditorServer {
         }
         registerAsset(assets, manager, "/auto", indexAsset, CACHE_CONTROL_NO_STORE);
         registerAsset(assets, manager, "/auto/", indexAsset, CACHE_CONTROL_NO_STORE);
+        String visualizerIndex = "auto/visualizer/index.html";
+        if (assetExists(assets, visualizerIndex)) {
+            registerAsset(assets, manager, "/auto/visualizer", visualizerIndex, CACHE_CONTROL_NO_STORE);
+            registerAsset(assets, manager, "/auto/visualizer/", visualizerIndex, CACHE_CONTROL_NO_STORE);
+        }
         List<String> assetsList = new ArrayList<>();
         collectAssetPaths(assets, "auto", assetsList);
         for (String assetPath : assetsList) {
@@ -130,6 +136,26 @@ public final class AutoEditorServer {
             }
             String url = "/" + assetPath;
             registerAsset(assets, manager, url, assetPath, cacheControlFor(url));
+        }
+        // The RR Visualizer (embedded as a same-origin iframe at /auto/visualizer/)
+        // references field images and a few helper assets by root-absolute URLs.
+        // Mirror those files onto the root paths so the black-box app loads unchanged.
+        List<String> fieldAssets = new ArrayList<>();
+        collectAssetPaths(assets, "auto/fields", fieldAssets);
+        for (String assetPath : fieldAssets) {
+            if (assetPath.endsWith("/") || !assetPath.startsWith("auto/fields/")) {
+                continue;
+            }
+            String rel = assetPath.substring("auto/fields/".length());
+            registerAsset(assets, manager, "/fields/" + rel, assetPath, cacheControlFor(rel));
+        }
+        String[] rootHelpers = {
+                "robot.png", "logo-duck.svg", "gif.worker.js", "loading.svg",
+                "MecanumDuck.png", "JefferyThePotato.png", "favicon.ico",
+                "manifest.webmanifest"
+        };
+        for (String helper : rootHelpers) {
+            registerAsset(assets, manager, "/" + helper, "auto/" + helper, cacheControlFor(helper));
         }
         if (manager.getRegistered("/auto") == null) {
             Log.e(TAG, "/auto handler was not registered");
@@ -542,6 +568,32 @@ public final class AutoEditorServer {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("pose", pickPose == null ? null : pickPose.get("pose"));
             sendTo(socket, "pick.state", rid, m);
+            return true;
+        }
+        if ("program.export".equals(type)) {
+            Object programObj = payload.get("program");
+            if (programObj == null) {
+                sendError(socket, rid, "BAD_REQUEST", "program required");
+                return true;
+            }
+            try {
+                ActionRegistry registry = BuiltinActions.registry();
+                AutoProgram parsed = new ProgramParser(registry).parse(programObj);
+                String packageName = asString(payload.get("packageName"));
+                String className = asString(payload.get("className"));
+                if (className == null || className.trim().isEmpty()) {
+                    className = JavaPrinter.suggestClassName(parsed);
+                }
+                String source = JavaPrinter.generate(parsed, packageName, className);
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("packageName", JavaPrinter.normalizePackage(packageName));
+                m.put("className", JavaPrinter.sanitizeClassName(className));
+                m.put("fileName", JavaPrinter.fileName(className));
+                m.put("source", source);
+                sendTo(socket, "program.java", rid, m);
+            } catch (RuntimeException e) {
+                sendError(socket, rid, "PROGRAM_INVALID", describe(e));
+            }
             return true;
         }
         return false;
