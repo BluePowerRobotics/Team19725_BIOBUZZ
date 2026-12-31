@@ -9,10 +9,16 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 /**
  * {@code Route/ParkAfterHiveDown} 组的<b>统一调用程序</b>：
- * HIVE 下方发射之后的专用停车路线（2 段、不含掉头）。
+ * HIVE 下方发射之后的专用停车路线（3 段，链上无 {@code turnTo} / 原地掉头）。
  *
- * <p>与 {@code Route/ParkMirrorY} 的区别：本组从 {@code HiveDownRoutes.endPose(team)}
- * 出发、直接进格，不再走「等待点 + 最后 4 s 进位」的两段式。
+ * <p>数据在 {@link ParkAfterHiveDownPathJsonData}，3 段（生成文件帧）依次为
+ * {@code splineTo → (-8.624332, -28.481795)}、
+ * {@code strafeTo → (-8.541225, 30.921955)}、
+ * {@code splineTo → (-61.91, 47.446082)}（末段切线 180°）。
+ *
+ * <p>与 {@code Route/ParkMirrorY} 的区别：本组起点直接取 {@code HiveDownRoutes.endPose(team)}
+ * （与 HiveDown 末点接缝 &lt; 0.01 in），一口气跑完全程进格，
+ * 不再拆成「先到停靠格外等待点 + 比赛最后 4 s 补末段」的两段式。
  */
 public final class ParkAfterHiveDownRoutes {
 

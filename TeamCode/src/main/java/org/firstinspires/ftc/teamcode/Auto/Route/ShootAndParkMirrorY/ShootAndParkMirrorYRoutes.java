@@ -11,7 +11,9 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
  * {@code Route/ShootAndParkMirrorY} 组的<b>统一调用程序</b>：原地发射后单段停靠。
  *
  * <p>本组只有一条路线（{@link RouteKey#SHOOT_AND_PARK_MIRROR_Y}），数据在
- * {@link ShootAndParkMirrorYPathJsonData} 中，蓝方由红方中心对称得到。
+ * {@link ShootAndParkMirrorYPathJsonData} 中，蓝方由红方中心对称得到。唯一一段（生成文件帧）：
+ * 起点 (-37.822041, 61.85, -90°) → {@code splineToSplineHeading (-61.91, 47.25, 0°, 切线 -180°)}；
+ * 无 {@code setReversed}、无 {@code turnTo}。
  */
 public final class ShootAndParkMirrorYRoutes {
 

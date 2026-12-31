@@ -21,7 +21,7 @@ Auto/
 │   ├── RoutinePathDataBase.java Pedro→RR 换算、mirror、smartPark
 │   ├── ParkMirrorY/  HiveDown/  ParkAfterHiveDown/
 │   ├── ShootAndParkMirrorY/  ShootAndParkPushGroundBall/  ShootAndParkTakeGroundBall/
-│   ├── Routine/  RoutinePushGroundBall/      各组路线数据类（path* / *PathJsonData / *_waypoints / *.pp.json）
+│   ├── Routine/  RoutinePushGroundBall/      各组路线数据类（path* / *PathJsonData / *.pp.json；点位表 = path* 的 POINTS）
 │   └── tools/                   离线查看器：PathViewer / SmartParkViewer / PathOnlyRoutes / AllAutoRoutesViewer
 ├── Action/                      底层 Action
 │   ├── Move/                    移动类（25）：GoTo* / *RouteAction / RoutineMove / SplineMove / SweepMove / ParkInZone / HiveSideSwap

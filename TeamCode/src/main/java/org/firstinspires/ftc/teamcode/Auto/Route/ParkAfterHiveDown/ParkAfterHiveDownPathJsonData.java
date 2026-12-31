@@ -14,29 +14,31 @@ import java.util.List;
 import org.firstinspires.ftc.teamcode.Auto.Route.HiveDown.HiveDownPathJsonData;
 
 /**
- * {@code pathParkAfterHiveDown.java}（<b>HIVE 下方发射后的专用停车路线</b>）的路线数据类。
+ * {@code PathParkAfterHiveDown.java}（<b>HIVE 下方发射后的专用停车路线</b>）的路线数据类。
  *
- * <p><b>唯一权威</b>：本类照抄生成文件 {@code pathParkAfterHiveDown.java} 里
+ * <p><b>唯一权威</b>：本类照抄生成文件 {@link PathParkAfterHiveDown} 里
  * {@code route(MecanumDrive)} 的 builder 调用链，点位取自
- * {@link pathParkAfterHiveDown_waypoints#points}（0 = 起点，1 = 第 1 段终点，2 = 第 2 段终点），
- * 不再出现任何坐标字面量。
+ * {@link PathParkAfterHiveDown#POINTS}（0 = 起点，1 / 2 / 3 = 三段终点），
+ * 本类不再出现任何坐标字面量；生成文件无 {@code waitSeconds}、无 {@code turnTo}。
  *
  * <p><b>用途</b>：开局 7 s 未检测到 HIVE 时走 {@link HiveDownPathJsonData#buildFirstSegRed()} 下到
- * HIVE 下方并发射，之后用本路线回自家角落停靠（2 段、不含掉头）。
+ * HIVE 下方并发射，之后用本路线回自家角落停靠（3 段）。
  *
- * <p><b>起点</b>：<b>由 {@link HiveDownPathJsonData} 的终点派生</b>（{@link HiveDownPathJsonData#hiveDownEndRed()} /
- * {@link HiveDownPathJsonData#hiveDownEndBlue()}），避免两段之间出现 1.7 in 接缝
- * ——生成文件 {@code pathParkAfterHiveDown_waypoints.points[0]} 仍写着 hiveDown 的旧终点
- * {@code (-10.75,-57.85)}，与 hiveDown 现终点 {@code (-9.05,-57.85)} 相差 1.7 in，已超出
- * {@link PathEngine#START_SNAP_TOLERANCE_IN} 吸附阈值，所以起点不再取自己的 {@code points[0]}。
- * 航向沿用 hiveDown 的终点航向（红方 180°、蓝方 0°），保证与上一条路线的终点位姿无缝衔接。
+ * <p><b>起点（接缝）</b>：<b>由 {@link HiveDownPathJsonData} 的终点派生</b>
+ * （{@link HiveDownPathJsonData#hiveDownEndRed()} / {@link HiveDownPathJsonData#hiveDownEndBlue()}），
+ * 保证两条路线零间隙。新生成文件里本类自己的 {@code START_POSE} 是
+ * {@code (-32.75,-55.82,90°)}，与 {@code PathHiveDown} 的末点 {@code (-32.745869,-55.816756,90°)}
+ * 相差 &lt; 0.01 in（同一点的四舍五入），航向也一致，两侧数值已经对齐。
  */
 public final class ParkAfterHiveDownPathJsonData extends RoutinePathDataBase {
 
     /** 停车路线轮速上限 (in/s)：横跨半场的长路径，走长路径档 */
     private static final double PARK_AFTER_HIVE_DOWN_MAX_VEL = LONG_PATH_MAX_VEL;
 
-    /** 生成文件该段无 {@code waitSeconds}，此开关仅为与兄弟类对齐；设 true 也无实际停顿。 */
+    /**
+     * 生成文件该链没有 {@code waitSeconds}，本开关不产生任何停顿；
+     * 保留字段只为兼容 {@code ParkAfterHiveDownRoutes#setWaitAtSegmentEnd} 的既有调用。
+     */
     public static boolean WAIT_AT_SEGMENT_END = false;
 
     private ParkAfterHiveDownPathJsonData() {
@@ -44,12 +46,12 @@ public final class ParkAfterHiveDownPathJsonData extends RoutinePathDataBase {
 
     /** 位姿表：生成文件帧 → 下发帧（每次构建时按当前坐标系开关重新换算）。 */
     private static Pose2d[] p() {
-        return toFieldFrame(new pathParkAfterHiveDown_waypoints().points);
+        return toFieldFrame(PathParkAfterHiveDown.POINTS);
     }
 
     /**
      * 按<b>当前</b>坐标系开关实时计算的红方起点：直接取 hiveDown 的终点位姿
-     * （位置 {@code (-9.05,-57.85)} → 实车帧 {@code (59.10,-10.30)}，航向 180°）。
+     * （位置 {@code (-32.745869,-55.816756)}，航向下发帧 180°）。
      */
     public static Pose2d startPose() {
         return HiveDownPathJsonData.hiveDownEndRed();
@@ -64,18 +66,20 @@ public final class ParkAfterHiveDownPathJsonData extends RoutinePathDataBase {
      * 停车段（红方）。
      *
      * <pre>
-     *   [1] splineTo(p[1], tan 90°)                                              // Tangent 模式
-     *   [2] splineToSplineHeading(p[2], tan 110°)                                 // Spline 模式
+     *   [1] splineTo(p[1], tan 90°)
+     *   [2] strafeToConstantHeading(p[2])
+     *   [3] splineTo(p[3], tan 180°)
      * </pre>
      */
     private static List<Seg> segsParkAfterHiveDown() {
         Pose2d[] p = p();
         return Arrays.asList(
                 Seg.splineTo(HeadingMode.TANGENT, p[1], toFieldFrameAngle(Math.toRadians(90.0))),
-                Seg.splineTo(HeadingMode.SPLINE, p[2], toFieldFrameAngle(Math.toRadians(110.0))));
+                Seg.strafeTo(HeadingMode.CONSTANT, p[2], p[2].heading.toDouble()),
+                Seg.splineTo(HeadingMode.TANGENT, p[3], toFieldFrameAngle(Math.toRadians(180.0))));
     }
 
-    /** 红方 HIVE 下方发射后的停车路径（2 段，不含掉头）。 */
+    /** 红方 HIVE 下方发射后的停车路径（3 段）。 */
     public static Action buildPathRed() {
         return run(PARK_AFTER_HIVE_DOWN_MAX_VEL, segsParkAfterHiveDown(), startPose());
     }

@@ -27,33 +27,40 @@ public class HypParams {
      * 红队初始姿态（单位：英寸，弧度）。
      * <p>实机测量（2026-12 标定）：底盘后端贴场地右边界（x=72），
      * 故底盘中心 x = 72 - {@link #chassisHalfLengthIn} ≈ 63.18 in；
-     * y = -12（红方后场中位线），heading = π（朝左，面向 HIVE / 球门）。
+     * y = -13（取自新路线 {@code pathShootAndPark_PushGroundBall.POINTS[0]} 换算结果），
+     * heading = π（朝左，面向 HIVE / 球门）。
+     *
+     * <p>其它族新路线的首点 y 略有不同（{@code path1} = -20、
+     * {@code PathAutoRoutine_PushGroundBall} / {@code PathShootAndPark_TakeGroundBall} = -30.4），
+     * 由 {@code PathEngine} 的 1 in 起点吸附按实车位姿自动修正，不另设字段。
      */
-    public static Pose2d startPoseRed = new Pose2d(72 - 8.81968504, -12, Math.PI);
+    public static Pose2d startPoseRed = new Pose2d(72 - 8.81968504, -13, Math.PI);
 
     /**
      * 蓝队初始姿态（单位：英寸，弧度）：红队起点的原点中心对称 (x,y)→(-x,-y)、heading→heading+π。
-     * <p>推导：(-(72-L), 12, 0) ≈ (-63.18, 12, 0)，车头朝右（面向蓝方 HIVE / 球门）。
+     * <p>推导：(-(72-L), 13, 0) ≈ (-63.18, 13, 0)，车头朝右（面向蓝方 HIVE / 球门）。
      */
-    public static Pose2d startPoseBlue = new Pose2d(-(72 - 8.81968504), 12, 0);
+    public static Pose2d startPoseBlue = new Pose2d(-(72 - 8.81968504), 13, 0);
 
     /**
-     * 红队起始姿态的 y 轴镜像（x 取反、heading→π-heading）。
-     * <p>场地左侧起点：(-(72-L), -12, 0) ≈ (-63.18, -12, 0)。
-     * 适用于从红方前场左侧（靠近蓝色 Alliance）出发的自动。
+     * 红队 MirrorY 起始姿态（单位：英寸，弧度）。
+     * <p>取自新路线 {@code PathParkMirrorY / PathShootAndParkMirrorY / PathHiveDown} 的
+     * {@code POINTS[0] = }(-37.82, 61.85)（Pedro 生成文件帧），经
+     * {@code RoutinePathDataBase.toFieldFrame} 换算为
+     * {@code (72-(61.85+70.75), (-37.82+70.75)-72, -90°+90°) = }**(-60.60, -39.07, 0)**。
+     * <p>场地左侧起点，适用于从红方前场左侧（靠近蓝色 Alliance）出发的自动。
      */
-    public static Pose2d startPoseRedMirrorY = new Pose2d(-(72 - 8.81968504), -12, 0);
+    public static Pose2d startPoseRedMirrorY = new Pose2d(-(72 - 11.40), -(72 - 32.93), 0);
 
     /**
      * 蓝队 MirrorY 起始姿态 = {@link #startPoseRedMirrorY} 的原点<b>中心对称</b>：
      * {@code (x,y) ↦ (-x,-y)}、{@code heading ↦ heading+π}，
-     * 即 {@code (-(-(72-L)), -(-12), 0+π) = (72-L, 12, π)} ≈ (63.18, 12, π)。
+     * 即 {@code (60.60, 39.07, π)}。
      *
-     * <p><b>不是</b>「y 轴镜像（x 取反、y 不变、heading↦π-heading）」：那样会得到
-     * {@code (63.18, -12, π)}，与 {@link #startPoseRedMirrorY} 差 24 in，红蓝不成对。
+     * <p><b>不是</b>「y 轴镜像（x 取反、y 不变、heading↦π-heading）」：红蓝必须成对。
      * <p>场地右侧起点，适用于从蓝方前场右侧（靠近红色 Alliance）出发的自动。
      */
-    public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 8.81968504, 12, Math.PI);
+    public static Pose2d startPoseBlueMirrorY = new Pose2d(72 - 11.40, 72 - 32.93, Math.PI);
 
     /**
      * 红队自动停靠位姿（单位：英寸，弧度）。

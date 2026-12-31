@@ -18,19 +18,20 @@ import java.util.List;
  * 不做任何运行时判定——不判断直线是否可行、不选最短侧、不做被阻挡重规划、不加圆弧。
  * 每次移动都使用同一组固定途径点，行为可预测、可逐段调参。
  *
- * <p>绕行路线（{@link #outerLaneVia}）为「外车道 L 形」：
+ * <p>绕行路线（{@link #outerLaneVia}）为「外车道 L 形」，x 用固定值、y 用车道公式：
  * <pre>
- *   起点 → (approachX(起点侧), outerY) → [(approachX(终点侧), outerY)] → (approachX(终点侧), 终点y) → 终点
+ *   起点 → (24·终点侧, sideY·44.28) → (18·终点侧, sideY·54) → 终点
+ *   跨侧（起点 / 终点分居 x=0 两侧）时，最前面再插一个 (36·起点侧, sideY·outerY)
  * </pre>
- * 其中 {@code approachX = ±(矩形半宽 24 + 对角半长 + hiveAvoidClearanceIn)}、
- * {@code outerY = ±(矩形外边界 25 + 对角半长 + hiveAvoidClearanceIn)}，均满足
- * 「Hive 矩形外扩 对角半长 + 安全间隙」的约束，因此全程不进入禁区、不触碰 Hive 禁线。
+ * 其中 {@code outerY = ±(矩形外边界 25 + 对角半长 + hiveAvoidClearanceIn + 额外余量)}，
+ * 满足「Hive 矩形外扩 对角半长 + 安全间隙」的约束，因此全程不进入禁区、不触碰 Hive 禁线。
  *
  * <p>穿 Hive 路线（{@link #underHiveVia}）为「Hive 正下方走廊」：
  * <pre>
  *   起点 → (approachX(起点侧), traverseY) → (0, traverseY) → (approachX(终点侧), traverseY)
  *        → (approachX(终点侧), 终点y) → 终点
  * </pre>
+ * 其中 {@code approachX = ±(矩形半宽 24 + 对角半长 + hiveAvoidClearanceIn + 额外余量)}，
  * {@code traverseY} 位于禁线与矩形内侧边界之间，且由
  * {@link HiveRoutePlanner#traverseY} 夹到「整机轮廓距禁线 ≥ hiveAvoidClearanceIn」的安全区间。
  *

@@ -12,8 +12,18 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
  *
  * <p>数据在 {@link AutoRoutine_PathJsonData}，几何照抄 Road Runner 生成文件，蓝方由红方中心对称得到。
  *
- * <p>与 {@code Route/RoutinePushGroundBall} 的区别：本组不含推球段，只做
- * 「起点 → 第二发射点 → 第一/第二发射点往返 → 停靠」的纯行驶序列。
+ * <p>与 {@code Route/RoutinePushGroundBall} 的区别：本组不含推球段，只做纯行驶序列：
+ * <ul>
+ *   <li>{@code path1}（起点 (-18.75, -61.930315, 90°)）：5 段 + 1 个 {@code turnTo(10°)} ——
+ *       {@code splineToLinearHeading → (-54.534661, -26.75)}、
+ *       {@code strafeToSplineHeading → (-34.05, 51.35)}、{@code → (-24.75, 56.85)}、
+ *       {@code → (-10.929365, 46.25)}、{@code turnTo(10°)}，
+ *       末段 {@code setReversed} + {@code splineToSplineHeading → (-61.91, 25.25)}（切线 180°）；</li>
+ *   <li>{@code path3new}（起点 (-40.55, 54.35, -70°)）：2 段 {@code strafeToSplineHeading} ——
+ *       {@code → (-46.75, -2.45, 75°)}、{@code → (-33.25, -55.25, 75°)}，<b>无</b> {@code setReversed}；
+ *       回程按「原路逆行」推导。</li>
+ * </ul>
+ * 以上坐标均为生成文件帧；生成文件里的 {@code waitSeconds} 一律忽略，不产生停顿。
  *
  * <p>本组的固定途经点车道见 {@code RoutineRoutes}（外车道 / Hive 正下方走廊）。
  */

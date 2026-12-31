@@ -8,11 +8,17 @@ import org.firstinspires.ftc.teamcode.Auto.Route.RouteKey;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 /**
- * {@code Route/HiveDown} 组的<b>统一调用程序</b>：HIVE 备用路线（直线下到 HIVE 下方 + 终点原地转 180°）。
+ * {@code Route/HiveDown} 组的<b>统一调用程序</b>：HIVE 备用路线（横穿场地下到 HIVE 下方，3 段，无原地掉头）。
  *
- * <p>数据在 {@link HiveDownPathJsonData}：起点航向固定 0（蓝方中心对称为 180°），
- * 行进航向与起点是否自适应吸附无关；终点航向为 π（蓝方 0），可直接衔接
- * {@code Route/ParkAfterHiveDown} 的停靠路线。
+ * <p>数据在 {@link HiveDownPathJsonData}，3 段（生成文件帧）依次为
+ * {@code splineToLinearHeading → (-7.616132, 31.54758)}、
+ * {@code strafeTo → (-8.326215, -29.019228)}、
+ * {@code strafeToLinearHeading → (-32.745869, -55.816756)}。
+ * 生成文件该链<b>没有</b> {@code turnTo}：末段自己把航向转到 +90°（下发帧 180° 红 / 0° 蓝），
+ * 恰好就是 {@code Route/ParkAfterHiveDown} 的起点航向，两条路线可无缝衔接。
+ *
+ * <p>起点航向 -90°（生成文件帧）经 {@code toFieldFrame} 的 +90° 变换后为 0°（红）/ 180°（蓝），
+ * 不再强制覆写成 0°；行进航向与起点是否自适应吸附无关。
  */
 public final class HiveDownRoutes {
 
@@ -52,7 +58,7 @@ public final class HiveDownRoutes {
     }
 
     /**
-     * 备用路线终点（已原地转 180°）：该点用固定参数发射，
+     * 备用路线终点（航向来自末段 {@code strafeToLinearHeading}，链上<b>没有</b> {@code turnTo}）：该点用固定参数发射，
      * 见 {@code Action/Score/FixedShootAction.JsonPoint#HIVE_DOWN_START}。
      */
     public static Pose2d endPose(TeamColor team) {

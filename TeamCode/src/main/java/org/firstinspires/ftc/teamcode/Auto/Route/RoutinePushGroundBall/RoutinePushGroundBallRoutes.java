@@ -10,7 +10,18 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 /**
  * {@code Route/RoutinePushGroundBall} 组的<b>统一调用程序</b>：固定路线 + 推球。
  *
- * <p>数据在 {@link Routine_PushGroundBall_PathJsonData}。推球段
+ * <p>数据在 {@link Routine_PushGroundBall_PathJsonData}：起点 (-29.15, -61.930315, 90°)（生成文件帧），
+ * 共 9 个动作 ——
+ * ①{@code splineToSplineHeading → (-9.05, -45.75)}（切线 100°，推球段）
+ * ②{@code splineTo → (-57.64, -56.85)}（切线 -90°）
+ * ③{@code setReversed} + {@code splineToSplineHeading → (-57.64, -24.15)}（切线 180°）
+ * ④{@code strafeToLinearHeading → (-40.55, 54.35, -70°)} ⑤{@code turnTo(90°)}
+ * ⑥{@code setReversed} + {@code splineToSplineHeading → (-24.75, 56.05)}（切线 90°）
+ * ⑦{@code strafeToLinearHeading → (-38.75, 51.05, -75°)} ⑧{@code turnTo(20°)}
+ * ⑨{@code setReversed} + {@code splineToSplineHeading → (-61.91, 25.25)}（切线 180°）。
+ * 生成文件里的 {@code waitSeconds} 一律忽略，段间不停顿。
+ *
+ * <p>推球段
  * （{@link RouteKey#ROUTINE_PUSH_SEG_ONLY}）到终点末速度为 0，推完再由
  * {@link RouteKey#ROUTINE_PUSH_AFTER} 接回发射点。
  */

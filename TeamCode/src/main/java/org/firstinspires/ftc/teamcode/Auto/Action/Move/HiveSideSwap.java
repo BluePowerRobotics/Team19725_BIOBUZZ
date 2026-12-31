@@ -14,7 +14,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.Geometry.ConvexPolygon;
 import org.firstinspires.ftc.teamcode.utility.Vector2D;
 import org.firstinspires.ftc.teamcode.Parameter.HypParams;
-import org.firstinspires.ftc.teamcode.Auto.Route.HiveDown.pathHiveDown;
 
 /**
  * HIVE <b>换侧</b>工具：发射前若判定机器不在 HIVE 抬升侧，可沿 {@code pathHiveDown}

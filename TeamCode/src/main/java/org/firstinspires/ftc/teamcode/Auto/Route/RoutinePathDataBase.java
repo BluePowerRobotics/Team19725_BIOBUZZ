@@ -47,7 +47,7 @@ public abstract class RoutinePathDataBase {
 
     /** 场地半边长 (in)：Pedro 地图 0..144 的中心是 72。 */
     protected static final double FIELD_HALF_IN = 72;
-    /** {@code path*_waypoints} 居中时用的 Pedro 半场值 (in)：生成文件按 70.75 平移，比 72 少 1.25。 */
+    /** {@code path*.java} 的 {@code POINTS} 居中时用的 Pedro 半场值 (in)：生成文件按 70.75 平移，比 72 少 1.25。 */
     protected static final double PEDRO_HALF_FIELD = 70.75;
 
     /**
@@ -57,7 +57,7 @@ public abstract class RoutinePathDataBase {
      *
      * <p><b>两种帧</b>：
      * <ul>
-     *   <li><b>生成文件帧</b>（{@code path*.java} / {@code path*_waypoints.java} 的 {@code POINTS}）：
+     *   <li><b>生成文件帧</b>（{@code path*.java} 里的 {@code POINTS}）：
      *       Pedro 地图坐标（0..144、原点在角上）整体平移 {@link #PEDRO_HALF_FIELD} 后的居中值，
      *       即 {@code (xp - 70.75, yp - 70.75)}；</li>
      *   <li><b>RoadRunner / 实车帧</b>（{@link #pedro}、{@code HypParams}、{@code RobotPosition}）：
@@ -89,7 +89,7 @@ public abstract class RoutinePathDataBase {
     /**
      * 按 {@link #useGeneratedFrameAsIs} 把<b>生成文件帧</b>的位姿转到<b>下发帧</b>。
      *
-     * <p>生成文件与 {@code *_waypoints} 的点位都建立在 <b>Pedro 地图坐标</b>上（0..144、原点在角上），
+     * <p>生成文件与各 {@code path*.java} 的 {@code POINTS} 都建立在 <b>Pedro 地图坐标</b>上（0..144、原点在角上），
      * 只是把坐标整体平移了 {@link #PEDRO_HALF_FIELD}（Pedro 半场 70.75 in）后居中；
      * 还原出 Pedro 坐标 {@code (xp, yp) = (x + 70.75, y + 70.75)} 后，再按项目统一的
      * Pedro→RoadRunner 换算 {@code (72 - yp, xp - 72)} 落到 RR 帧，航向 / 切线 {@code +90°}。
@@ -116,7 +116,7 @@ public abstract class RoutinePathDataBase {
         return useGeneratedFrameAsIs ? rad : rad + Math.PI / 2;
     }
 
-    /** 按 {@link #useGeneratedFrameAsIs} 把整张 waypoint 表转到下发帧（逐项走 {@link #toFieldFrame}）。 */
+    /** 按 {@link #useGeneratedFrameAsIs} 把整张点位表转到下发帧（逐项走 {@link #toFieldFrame}）。 */
     protected static Pose2d[] toFieldFrame(Pose2d[] points) {
         Pose2d[] out = new Pose2d[points.length];
         for (int i = 0; i < points.length; i++) {

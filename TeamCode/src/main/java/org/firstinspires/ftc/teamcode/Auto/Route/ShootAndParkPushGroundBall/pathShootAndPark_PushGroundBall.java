@@ -3,6 +3,10 @@ package org.firstinspires.ftc.teamcode.Auto.Route.ShootAndParkPushGroundBall;
 import com.acmerobotics.roadrunner.Action;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.Vector2d;
+import com.acmerobotics.roadrunner.AngularVelConstraint;
+import com.acmerobotics.roadrunner.MinVelConstraint;
+import com.acmerobotics.roadrunner.TranslationalVelConstraint;
+import java.util.List;
 
 import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 /**
@@ -15,14 +19,25 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 public class pathShootAndPark_PushGroundBall {
     private static final Pose2d START_POSE = new Pose2d(-11.75, -61.930315, Math.toRadians(90.0));
 
+    /**
+     * 点位表（生成文件帧）：[0] = {@code START_POSE}，[1] / [2] 为两次 {@code splineTo}
+     * 的目标点（航向取该段切线），[3] = 停靠段终点；无 {@code turnTo}。
+     */
+    public static final Pose2d[] POINTS = new Pose2d[] {
+            START_POSE,
+            new Pose2d(-16.65, -37.35, Math.toRadians(180.0)),
+            new Pose2d(-56.25, -58.45, Math.toRadians(-90.0)),
+            new Pose2d(-53.55, 25.25, Math.toRadians(0.0)),
+    };
+
     /** The planned route as a single Road Runner action. */
     public static Action route(MecanumDrive drive) {
-        return drive.actionBuilder(START_POSE)
-                .splineTo(new Vector2d(-16.65, -37.35), Math.toRadians(180.0))
-                .splineTo(new Vector2d(-56.25, -60.75), Math.toRadians(-90.0))
+            return drive.actionBuilder(START_POSE)
+                .splineTo(new Vector2d(-16.65, -37.35), Math.toRadians(180.0), new MinVelConstraint(List.of(new TranslationalVelConstraint(26.0), new AngularVelConstraint(Math.PI))))
+                .splineTo(new Vector2d(-56.25, -58.45), Math.toRadians(-90.0), new MinVelConstraint(List.of(new TranslationalVelConstraint(26.0), new AngularVelConstraint(Math.PI))))
                 .waitSeconds(2.5)
                 .setReversed(true)
-                .splineToSplineHeading(new Pose2d(-59.55, 25.25, Math.toRadians(0.0)), Math.toRadians(180.0))
-                .build();
+                .splineToSplineHeading(new Pose2d(-53.55, 25.25, Math.toRadians(0.0)), Math.toRadians(180.0))
+                    .build();
     }
 }

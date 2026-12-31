@@ -197,6 +197,11 @@ public abstract class TakeGroundballBase extends AutoOpModeBase {
     }
 
     @Override
+    protected long parkThresholdMs() {
+        return HypParams.PARK_TIME_THRESHOLD_LONG_MS;
+    }
+
+    @Override
     protected void onParkWindow() {
         startParking();
     }

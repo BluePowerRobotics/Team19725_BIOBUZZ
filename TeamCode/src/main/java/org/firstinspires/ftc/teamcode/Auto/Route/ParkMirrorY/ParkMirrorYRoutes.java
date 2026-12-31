@@ -13,6 +13,10 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
  * <p>本组唯一的对外入口。数据与几何都在 {@link ParkMirrorYPathJsonData}（照抄 Road Runner 生成文件，
  * 蓝方由红方中心对称得到），本类只做「路线标识 → 段构建」的派发，<b>不做任何坐标或几何运算</b>。
  *
+ * <p>共 2 段（生成文件帧）：{@code splineToSplineHeading → (-61.85, 52.75)}（切线 -180°）到停靠格外等待点，
+ * 再 {@code strafeToConstantHeading → (-61.91, 47.25)} 进位。生成文件该链<b>没有</b> {@code setReversed}
+ * 也没有 {@code turnTo}，起始切线就是起点航向（-90° 经 {@code toFieldFrame} 为 0° 红 / 180° 蓝）。
+ *
  * <p>分段用途：程序先跑第 1 段到停靠格外等待点，比赛最后 4 s 再跑
  * {@link RouteKey#PARK_LAST_SEG} 进位，避免提前进格被判接触。
  */

@@ -15,19 +15,29 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 public class path1 {
     private static final Pose2d START_POSE = new Pose2d(-18.75, -61.930315, Math.toRadians(90.0));
 
+    /**
+     * 点位表（生成文件帧）：[0] = {@code START_POSE}，其后每次 builder 调用的目标位姿一项；
+     * {@code turnTo(10°)} 不占点，所以第 5 项仍是最后一段（{@code splineToSplineHeading}）的终点。
+     */
+    public static final Pose2d[] POINTS = new Pose2d[] {
+            START_POSE,
+            new Pose2d(-54.534661, -26.75, Math.toRadians(180.0)),
+            new Pose2d(-34.05, 51.35, Math.toRadians(-70.0)),
+            new Pose2d(-24.75, 56.85, Math.toRadians(90.0)),
+            new Pose2d(-10.929365, 46.25, Math.toRadians(-75.0)),
+            new Pose2d(-55.91, 25.25, Math.toRadians(0.0)),
+    };
+
     /** The planned route as a single Road Runner action. */
     public static Action route(MecanumDrive drive) {
-        return drive.actionBuilder(START_POSE)
+            return drive.actionBuilder(START_POSE)
                 .splineToLinearHeading(new Pose2d(-54.534661, -26.75, Math.toRadians(180.0)), Math.toRadians(180.0))
-                .waitSeconds(2.5)
                 .strafeToSplineHeading(new Vector2d(-34.05, 51.35), Math.toRadians(-70.0))
-                .waitSeconds(3.0)
                 .strafeToSplineHeading(new Vector2d(-24.75, 56.85), Math.toRadians(90.0))
-                .waitSeconds(2.5)
-                .strafeToSplineHeading(new Vector2d(-11.05, 46.25), Math.toRadians(-75.0))
-                .waitSeconds(3.0)
+                .strafeToSplineHeading(new Vector2d(-10.929365, 46.25), Math.toRadians(-75.0))
+                .turnTo(Math.toRadians(10.0))
                 .setReversed(true)
-                .splineToSplineHeading(new Pose2d(-61.91, 25.25, Math.toRadians(0.0)), Math.toRadians(180.0))
-                .build();
+                .splineToSplineHeading(new Pose2d(-55.91, 25.25, Math.toRadians(0.0)), Math.toRadians(180.0))
+                    .build();
     }
 }

@@ -157,7 +157,7 @@ public static double START_SNAP_TOLERANCE_IN = 1.0;   // 起点吸附容差
 
 #### 4.0.5 JSON 族坐标系开关
 
-JSON 族路线（`Auto/Route/**` 下的 `path*.java` + `path*_waypoints.java` + `*PathJsonData`）
+JSON 族路线（`Auto/Route/**` 下的 `path*.java` + `*PathJsonData`，点位表在各 `path*.java` 的 `POINTS`）
 的坐标来自 Road Runner 生成文件，**生成文件帧与实车帧不同**，由开关二选一：
 
 ```java
@@ -170,7 +170,7 @@ public static boolean useGeneratedFrameAsIs = false;   // 默认 false
 | `false`（默认） | 生成文件的 **Pedro 坐标换算到 RoadRunner / 实车帧** | 先还原 `xp = x + 70.75`、`yp = y + 70.75`，再 `pos' = (72 − yp, xp − 72)`；`heading' = heading + 90°`，`tangent' = tangent + 90°` |
 | `true` | **原样**使用生成文件坐标（Pedro 居中帧，仅供对照） | `pos' = pos`，`heading' = heading`，`tangent' = tangent` |
 
-- **两种帧**：`path*.java` 与 `*_waypoints.java` 的点位建立在 **Pedro 地图坐标**（0..144、原点在角上）之上，
+- **两种帧**：`path*.java` 的 `POINTS` 建立在 **Pedro 地图坐标**（0..144、原点在角上）之上，
   生成时整体平移了 `PEDRO_HALF_FIELD = 70.75` in 居中，即文件里写的是 `(xp − 70.75, yp − 70.75)`；
   RoadRunner / 实车帧 = `(72 − yp, xp − 72)`（`pedro()`、`HypParams`、`RobotPosition` 同一帧）。
 - **换算结果**：`false` 下逐点等于旧的 `pedro(xp, yp)` 值（例：`path1` 起点 `(−18.75, −61.93)` →

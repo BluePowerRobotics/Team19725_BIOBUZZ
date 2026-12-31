@@ -10,7 +10,13 @@ import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 /**
  * {@code Route/ShootAndParkPushGroundBall} 组的<b>统一调用程序</b>：推球 + 停靠路线族。
  *
- * <p>数据在 {@link PushGroundBallPathJsonData}。按段调用时注意：
+ * <p>数据在 {@link PushGroundBallPathJsonData}：起点 (-11.75, -61.930315, 90°)（生成文件帧），
+ * 共 3 段 —— ①{@code splineTo → (-16.65, -37.35)}（切线 180°，推球段）
+ * ②{@code splineTo → (-56.25, -58.45)}（切线 -90°）
+ * ③{@code setReversed} + {@code splineToSplineHeading → (-59.55, 25.25)}（切线 180°）。
+ * 生成文件里的 {@code waitSeconds(2.5)} 已忽略，段间不停顿。
+ *
+ * <p>按段调用时注意：
  * 推球段（{@link RouteKey#SP_PUSH_SEG_ONLY}）到达终点<b>末速度为 0</b>，
  * 后续由 {@code Action/Move} 或得分动作接管，不要在推球段上串联高速段。
  */

@@ -13,8 +13,6 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
 import org.firstinspires.ftc.teamcode.utility.HiveRoutePlanner;
 
 import java.util.List;
-import org.firstinspires.ftc.teamcode.Auto.Route.Routine.RoutineRoutes;
-import org.firstinspires.ftc.teamcode.Auto.Route.Routine.RoutineRoutes;
 
 /**
  * 停车Action：前往 StopPose 并停车。
@@ -29,14 +27,17 @@ import org.firstinspires.ftc.teamcode.Auto.Route.Routine.RoutineRoutes;
  * <p>未给队伍颜色时退化为单段直线（仅测试场景使用）。
  */
 public class GoToStopPose implements Action {
+    /** null 表示已在停靠点、无需移动（避免零长度段产生 NaN 切线）。 */
     private final Action trajectoryAction;
 
     /** 单段直线版本（无 Hive 绕行，仅用于无队伍颜色的测试场景）。 */
     public GoToStopPose(MecanumDrive drive, Pose2d stopPose) {
         Pose2d currentPose = RobotPosition.getInstance().getPose2d();
-        this.trajectoryAction = drive.actionBuilder(currentPose)
-                .strafeToLinearHeading(stopPose.position, stopPose.heading.toDouble())
-                .build();
+        this.trajectoryAction = samePosition(currentPose, stopPose)
+                ? null
+                : drive.actionBuilder(currentPose)
+                        .strafeToLinearHeading(stopPose.position, stopPose.heading.toDouble())
+                        .build();
     }
 
     /** 带 Hive 绕行的版本：沿外侧车道绕开 Hive 矩形后前往 StopPose（全程样条）。 */
@@ -63,10 +64,15 @@ public class GoToStopPose implements Action {
      *
      * <p>每段切线 = 上一点指向本点的方向角；与上一点重合的途径点自动跳过，
      * 避免零长度段导致样条退化。
+     *
+     * @return 轨迹 Action；若所有点都与起点重合（已在停靠点）则返回 {@code null}，
+     *         因为零长度的 {@code strafeToLinearHeading} 会在库内 {@code diff / norm}
+     *         处产生 NaN 切线并抛异常
      */
     private static Action splineRoute(TrajectoryActionBuilder builder, Pose2d start,
                                       List<Pose2d> viaWaypoints, Pose2d stopPose) {
         Pose2d prev = start;
+        boolean hasSegment = false;
         if (viaWaypoints != null) {
             for (Pose2d wp : viaWaypoints) {
                 if (samePosition(prev, wp)) {
@@ -74,14 +80,13 @@ public class GoToStopPose implements Action {
                 }
                 builder = builder.splineToLinearHeading(wp, tangent(prev, wp));
                 prev = wp;
+                hasSegment = true;
             }
         }
-        if (!samePosition(prev, stopPose)) {
-            builder = builder.splineToLinearHeading(stopPose, tangent(prev, stopPose));
-        } else {
-            builder = builder.strafeToLinearHeading(stopPose.position, stopPose.heading.toDouble());
+        if (samePosition(prev, stopPose)) {
+            return hasSegment ? builder.build() : null;
         }
-        return builder.build();
+        return builder.splineToLinearHeading(stopPose, tangent(prev, stopPose)).build();
     }
 
     /** 两点的位置是否重合（1e-6 in 容差）。 */
@@ -98,6 +103,10 @@ public class GoToStopPose implements Action {
 
     @Override
     public boolean run(@NonNull TelemetryPacket packet) {
+        if (trajectoryAction == null) {
+            packet.put("GoToStopPose", "Already at stop pose");
+            return false;
+        }
         packet.put("GoToStopPose", "Parking...");
         return trajectoryAction.run(packet);
     }

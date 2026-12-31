@@ -30,6 +30,8 @@ import java.util.List;
  *   strafeTo    linear        →  strafeToLinearHeading(pos, heading)
  *   strafeTo    spline        →  strafeToSplineHeading(pos, heading)
  *   strafeTo    tangent       →  strafeToSplineHeading(pos, tangent)
+ *   ─────────   ───────────   ─────────────────────────────────────────────
+ *   turn        （不用）      →  turnTo(heading)            // 原地转向，无位移
  * </pre>
  * 其中 {@code pos}/{@code heading} 来自段终点位姿，{@code tangent} 来自 {@link Seg#endTangentRad}。
  *
@@ -52,7 +54,9 @@ public final class PathEngine {
         /** 样条到点（曲线段）。 */
         SPLINE_TO,
         /** 直线平移到点（直线段）。 */
-        STRAFE_TO
+        STRAFE_TO,
+        /** 原地转向、无位移（对应生成文件的 {@code turnTo(angle)}）。 */
+        TURN
     }
 
     /** JSON 的 {@code headingMode}。 */
@@ -114,6 +118,16 @@ public final class PathEngine {
         /** 直线段（对应生成文件的 {@code strafeTo*}）；{@code headingRad} 仅 {@link HeadingMode#LINEAR} 使用。 */
         public static Seg strafeTo(HeadingMode headingMode, Pose2d end, double headingRad) {
             return new Seg(Route.STRAFE_TO, headingMode, end, headingRad, null, 0);
+        }
+
+        /**
+         * 原地转向段（对应生成文件的 {@code turnTo(angle)}）：<b>零位移</b>，只转到
+         * {@code headingRad}。位置取 {@code (0, 0)}（本段不使用位置）；
+         * {@link HeadingMode} 固定 {@link HeadingMode#CONSTANT}（本段不使用航向模式）。
+         */
+        public static Seg turnTo(double headingRad) {
+            return new Seg(Route.TURN, HeadingMode.CONSTANT,
+                    new Pose2d(new Vector2d(0, 0), headingRad), headingRad, null, 0);
         }
 
         /** 返回「本段结束后停顿 {@code sec} 秒」的副本。 */
@@ -231,6 +245,10 @@ public final class PathEngine {
         // reversed 表示车体背对行进方向，这一信息已由段终点航向表达（heading ≈ 切线 + 180°），
         // 若在这里再给切线加 180°，样条末端的切线会与真实行进方向相反，路径会外鼓/绕圈。
         double tangent = seg.endTangentRad;
+        if (seg.route == Route.TURN) {
+            // 原地转向：零位移，只改车头朝向（对应生成文件的 turnTo(angle)）
+            return b.turnTo(heading);
+        }
         if (seg.route == Route.STRAFE_TO) {
             switch (seg.headingMode) {
                 case CONSTANT:

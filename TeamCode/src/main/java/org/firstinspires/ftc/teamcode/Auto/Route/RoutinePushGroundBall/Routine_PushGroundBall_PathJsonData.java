@@ -6,57 +6,62 @@ import com.acmerobotics.roadrunner.Pose2d;
 import org.firstinspires.ftc.teamcode.Auto.Route.PathEngine;
 import org.firstinspires.ftc.teamcode.Auto.Route.PathEngine.HeadingMode;
 import org.firstinspires.ftc.teamcode.Auto.Route.PathEngine.Seg;
-import org.firstinspires.ftc.teamcode.Auto.Route.Routine.path3new_waypoints;
+import org.firstinspires.ftc.teamcode.Auto.Route.Routine.Path3new;
 import org.firstinspires.ftc.teamcode.Auto.Route.RoutinePathDataBase;
 import org.firstinspires.ftc.teamcode.Parameter.TeamColor;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import org.firstinspires.ftc.teamcode.Auto.Route.Routine.path3new;
 
 /**
- * {@code pathAutoRoutine_PushGroundBall.java}（+ {@code path3new.java} 派生返回段）的路线数据类。
+ * {@code PathAutoRoutine_PushGroundBall.java}（+ {@code Path3new.java} 派生返回段）的路线数据类。
  *
- * <p><b>唯一权威</b>：本类逐段照抄 {@code pathAutoRoutine_PushGroundBall.java} 里
+ * <p><b>唯一权威</b>：本类逐段照抄 {@link PathAutoRoutine_PushGroundBall} 里
  * {@code route(MecanumDrive)} 的 builder 调用链（RR 方法、切线常量、{@code setReversed} 位置、
- * {@code waitSeconds} 位置），点位<b>一律</b>取自同目录的
- * {@link pathAutoRoutine_PushGroundBall_waypoints#POINTS}，本类不再出现任何坐标字面量。
+ * {@code turnTo} 位置），点位<b>一律</b>取自 {@link PathAutoRoutine_PushGroundBall#POINTS}，
+ * 本类不再出现任何坐标字面量。
  *
- * <p>{@code path*_waypoints.POINTS} 的索引约定：0 = 起点，i = 第 i 次 builder 调用的目标位姿。
+ * <p>{@code POINTS} 的索引约定：0 = 起点，i = 第 i 次 builder 调用的目标位姿
+ * （两次 {@code turnTo} 不占点）。生成文件里的 {@code waitSeconds} 一律<b>忽略</b>，不产生停顿段。
  *
  * <p>速度分配沿用原实现：前往第二发射点（第 1~4 段）走长路径档 54 in/s；
  * 第 5~6 段（继续）与第 7 段（停靠）走短路径档 47 in/s。
  */
 public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBase {
 
-    /** 是否按生成文件的 {@code waitSeconds(...)} 在段末停顿（实际程序 false）。 */
+    /**
+     * 生成文件里的 {@code waitSeconds} 已按统一规则<b>忽略</b>，本开关不再产生任何停顿；
+     * 保留字段只为兼容 {@code RoutinePushGroundBallRoutes#applyProgramDefaults()} 与
+     * {@code *RoutinePushGroundBallPathOnly} 的既有调用。
+     */
     public static boolean WAIT_AT_SEGMENT_END = false;
 
     private Routine_PushGroundBall_PathJsonData() {
     }
 
     // =====================================================================
-    // 关键位姿（全部取自 waypoints）
+    // 关键位姿（全部取自 PathAutoRoutine_PushGroundBall.POINTS / Path3new.POINTS）
     // =====================================================================
 
-    /** 起点（waypoints[0]） */
-    public static final Pose2d START_POSE = toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS[0]);
+    /** 起点（{@code POINTS[0]}） */
+    public static final Pose2d START_POSE =
+            toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS[0]);
 
-    /** 第二发射点 = 第 4 段终点（waypoints[4]） */
+    /** 第二发射点 = 第 4 段终点（{@code POINTS[4]}） */
     public static final Pose2d SECOND_SHOOT_POSE =
-            toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS[4]);
+            toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS[4]);
 
-    /** 第一发射点 = path3new 第 2 段终点 */
-    public static final Pose2d FIRST_SHOOT_POSE = toFieldFrame(path3new_waypoints.POINTS[2]);
+    /** 第一发射点 = Path3new 第 2 段终点 */
+    public static final Pose2d FIRST_SHOOT_POSE = toFieldFrame(Path3new.POINTS[2]);
 
-    /** 停靠段终点 = 第 7 段终点（waypoints[7]） */
+    /** 停靠段终点 = 第 7 段终点（{@code POINTS[7]}） */
     public static final Pose2d PARK_END_POSE =
-            toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS[7]);
+            toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS[7]);
 
-    /** 固定停靠段（第 7 段）的设计起点 = 第 6 段终点（waypoints[6]） */
+    /** 固定停靠段（第 7 段）的设计起点 = 第 6 段终点（{@code POINTS[6]}） */
     public static final Pose2d PARKING_SEG_START =
-            toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS[6]);
+            toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS[6]);
 
     /** 蓝方起点 = 红方起点中心对称 */
     public static final Pose2d START_POSE_BLUE = mirror(START_POSE);
@@ -65,28 +70,23 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
     /** 蓝方固定停靠段设计起点 */
     public static final Pose2d PARKING_SEG_START_BLUE = mirror(PARKING_SEG_START);
 
-    /** 段末停顿秒数；{@link #WAIT_AT_SEGMENT_END} 为 false 时一律 0。 */
-    private static double waitSec(double sec) {
-        return WAIT_AT_SEGMENT_END ? sec : 0.0;
-    }
-
     // =====================================================================
     // 位姿表（每次构建时按当前坐标系开关重新换算，Dashboard 切换后立即生效）
     // =====================================================================
 
-    /** pathAutoRoutine_PushGroundBall 位姿表：生成文件帧 → 下发帧 */
+    /** PathAutoRoutine_PushGroundBall 位姿表：生成文件帧 → 下发帧 */
     private static Pose2d[] p() {
-        return toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS);
+        return toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS);
     }
 
-    /** path3new 位姿表：生成文件帧 → 下发帧 */
+    /** Path3new 位姿表：生成文件帧 → 下发帧 */
     private static Pose2d[] p3() {
-        return toFieldFrame(path3new_waypoints.POINTS);
+        return toFieldFrame(Path3new.POINTS);
     }
 
     /** 按<b>当前</b>坐标系开关实时计算的红方起点（供需要热切换的调用方）。 */
     public static Pose2d startPose() {
-        return toFieldFrame(pathAutoRoutine_PushGroundBall_waypoints.POINTS[0]);
+        return toFieldFrame(PathAutoRoutine_PushGroundBall.POINTS[0]);
     }
 
     /** 按<b>当前</b>坐标系开关实时计算的蓝方起点（红方起点中心对称）。 */
@@ -95,106 +95,108 @@ public final class Routine_PushGroundBall_PathJsonData extends RoutinePathDataBa
     }
 
     // =====================================================================
-    // pathAutoRoutine_PushGroundBall.java 各段
+    // PathAutoRoutine_PushGroundBall.java 各段
     // =====================================================================
 
     /**
      * 第 1~4 段：起点 → 第二发射点。
      *
      * <pre>
-     *   [1] splineToSplineHeading(p[1], tan 90°)
+     *   [1] splineToSplineHeading(p[1], tan 100°)
      *   [2] splineTo(p[2], tan -90°)
-     *   setReversed(true); [3] splineToSplineHeading(p[3], tan 180°)   wait 2.5
-     *   [4] strafeToLinearHeading(p[4], p[4].heading)                  wait 3.0
+     *   setReversed(true); [3] splineToSplineHeading(p[3], tan 180°)
+     *   [4] strafeToLinearHeading(p[4], p[4].heading)
      * </pre>
      */
     private static List<Seg> segsToSecondShoot() {
         Pose2d[] p = p();
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.SPLINE, p[1], toFieldFrameAngle(Math.toRadians(90.0))),
+                Seg.splineTo(HeadingMode.SPLINE, p[1], toFieldFrameAngle(Math.toRadians(100.0))),
                 Seg.splineTo(HeadingMode.TANGENT, p[2], toFieldFrameAngle(Math.toRadians(-90.0))),
                 Seg.splineTo(HeadingMode.SPLINE, p[3], toFieldFrameAngle(Math.toRadians(180.0)))
-                        .reversed().waitAfter(waitSec(2.5)),
-                Seg.strafeTo(HeadingMode.LINEAR, p[4], p[4].heading.toDouble())
-                        .waitAfter(waitSec(3.0)));
+                        .reversed(),
+                Seg.strafeTo(HeadingMode.LINEAR, p[4], p[4].heading.toDouble()));
     }
 
     /**
      * {@link #segsToSecondShoot()} 的「<b>仅推球段沿切线向前</b>」变体（PathOnly 调试用）。
      *
      * <p>只有第 1 段改成 {@code tangent}（车头始终对准行进方向），其余三条与正式版完全一致。
-     * 该段的航向与切线同为 90°，两种写法几何一致，保留本方法只为兼容 {@code *PathOnly} OpMode。
+     * 该段的航向与切线同为 100°，两种写法几何一致，保留本方法只为兼容 {@code *PathOnly} OpMode。
      */
     private static List<Seg> segsToSecondShootTangential() {
         Pose2d[] p = p();
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.TANGENT, p[1], toFieldFrameAngle(Math.toRadians(90.0))),
+                Seg.splineTo(HeadingMode.TANGENT, p[1], toFieldFrameAngle(Math.toRadians(100.0))),
                 Seg.splineTo(HeadingMode.TANGENT, p[2], toFieldFrameAngle(Math.toRadians(-90.0))),
                 Seg.splineTo(HeadingMode.SPLINE, p[3], toFieldFrameAngle(Math.toRadians(180.0)))
-                        .reversed().waitAfter(waitSec(2.5)),
-                Seg.strafeTo(HeadingMode.LINEAR, p[4], p[4].heading.toDouble())
-                        .waitAfter(waitSec(3.0)));
+                        .reversed(),
+                Seg.strafeTo(HeadingMode.LINEAR, p[4], p[4].heading.toDouble()));
     }
 
     /**
      * 第 5~6 段：第二发射点 → 固定停靠段起点。
      *
      * <pre>
-     *   [5] strafeToConstantHeading(p[5])                              wait 2.5
-     *   [6] strafeToLinearHeading(p[6], p[6].heading)                  wait 3.0
+     *   turnTo(90°)
+     *   setReversed(true); [5] splineToSplineHeading(p[5], tan 90°)
+     *   [6] strafeToLinearHeading(p[6], p[6].heading)
      * </pre>
+     *
+     * <p>{@code turnTo(90°)} 在生成文件里紧接第 4 段之后、第 5 段之前，放进本方法首段，
+     * 于是 {@code 第 1~4 段 + 第 5~6 段} 串起来与生成文件的链完全一致。
      */
     private static List<Seg> segsContinue() {
         Pose2d[] p = p();
         return Arrays.asList(
-                Seg.strafeTo(HeadingMode.CONSTANT, p[5], p[5].heading.toDouble())
-                        .waitAfter(waitSec(2.5)),
-                Seg.strafeTo(HeadingMode.LINEAR, p[6], p[6].heading.toDouble())
-                        .waitAfter(waitSec(3.0)));
+                Seg.turnTo(toFieldFrameAngle(Math.toRadians(90.0))),
+                Seg.splineTo(HeadingMode.SPLINE, p[5], toFieldFrameAngle(Math.toRadians(90.0)))
+                        .reversed(),
+                Seg.strafeTo(HeadingMode.LINEAR, p[6], p[6].heading.toDouble()));
     }
 
     /**
-     * 第 7 段：停靠段。
+     * 第 7 段（停靠）：原地转向 + 停靠样条。
      *
      * <pre>
+     *   turnTo(20°)
      *   setReversed(true); [7] splineToSplineHeading(p[7], tan 180°)
      * </pre>
      */
     private static List<Seg> segsParking() {
         Pose2d[] p = p();
-        return Collections.singletonList(
+        return Arrays.asList(
+                Seg.turnTo(toFieldFrameAngle(Math.toRadians(20.0))),
                 Seg.splineTo(HeadingMode.SPLINE, p[7], toFieldFrameAngle(Math.toRadians(180.0)))
                         .reversed());
     }
 
     /**
-     * path3new 全程（2 段）：第二发射点 → 第一发射点。
+     * Path3new 全程（2 段）：第二发射点 → 第一发射点。
      *
      * <pre>
-     *   setReversed(true); [1] splineToSplineHeading(p[1], tan -90°)
-     *   setReversed(true); [2] splineToSplineHeading(p[2], tan -90°)
+     *   [1] strafeToSplineHeading(p[1], p[1].heading)
+     *   [2] strafeToSplineHeading(p[2], p[2].heading)
      * </pre>
      */
     private static List<Seg> segs3ToFirstShoot() {
         Pose2d[] p = p3();
-        double tan = toFieldFrameAngle(Math.toRadians(-90.0));
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.SPLINE, p[1], tan).reversed(),
-                Seg.splineTo(HeadingMode.SPLINE, p[2], tan).reversed());
+                Seg.strafeTo(HeadingMode.SPLINE, p[1], p[1].heading.toDouble()),
+                Seg.strafeTo(HeadingMode.SPLINE, p[2], p[2].heading.toDouble()));
     }
 
     /**
-     * path3new 原路返回：第一发射点 → 第二发射点。
+     * Path3new 原路返回：第一发射点 → 第二发射点。
      *
-     * <p>path3new 只有「去程」，返回按<b>原路逆行</b>生成（不新增坐标）：
-     * 终点依次取去程各段起点（p[1] → p[0]），切线沿用去程切线。
+     * <p>Path3new 只有「去程」，返回按<b>原路逆行</b>生成（不新增坐标）：
+     * 终点依次取去程各段起点（p[1] → p[0]），航向沿用去程各点的航向，末段反打。
      */
     private static List<Seg> segs3Back() {
         Pose2d[] p = p3();
-        double tan = toFieldFrameAngle(Math.toRadians(-90.0));
         return Arrays.asList(
-                Seg.splineTo(HeadingMode.SPLINE, p[1], tan).reversed(),
-                Seg.splineTo(HeadingMode.SPLINE, p[0], tan).reversed());
+                Seg.strafeTo(HeadingMode.SPLINE, p[1], p[1].heading.toDouble()),
+                Seg.strafeTo(HeadingMode.SPLINE, p[0], p[0].heading.toDouble()).reversed());
     }
 
     // =====================================================================
