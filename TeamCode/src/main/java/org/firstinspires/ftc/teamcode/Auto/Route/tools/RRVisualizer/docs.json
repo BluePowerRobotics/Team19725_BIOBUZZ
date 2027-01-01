@@ -1,0 +1,1960 @@
+[
+ {
+  "name": "ParkMirrorY",
+  "cls": "Route/ParkMirrorY/PathParkMirrorY",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -37.82,
+    "y": 61.85,
+    "headingDeg": -90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ParkMirrorY_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -61.85,
+      "y": 52.75,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -180.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkMirrorY_red-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -55.91,
+      "y": 47.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ParkMirrorY_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkMirrorY_red-1"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "ParkMirrorY",
+  "cls": "Route/ParkMirrorY/PathParkMirrorY",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 37.82,
+    "y": -61.85,
+    "headingDeg": 90.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ParkMirrorY_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 61.85,
+      "y": -52.75,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 0.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkMirrorY_blue-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 55.91,
+      "y": -47.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ParkMirrorY_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkMirrorY_blue-1"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "ShootAndParkMirrorY",
+  "cls": "Route/ShootAndParkMirrorY/PathShootAndParkMirrorY",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -37.822041,
+    "y": 61.85,
+    "headingDeg": -90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ShootAndParkMirrorY_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -55.91,
+      "y": 47.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -180.0
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ShootAndParkMirrorY_red-0"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "ShootAndParkMirrorY",
+  "cls": "Route/ShootAndParkMirrorY/PathShootAndParkMirrorY",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 37.822041,
+    "y": -61.85,
+    "headingDeg": 90.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ShootAndParkMirrorY_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 55.91,
+      "y": -47.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 0.0
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ShootAndParkMirrorY_blue-0"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "HiveDown",
+  "cls": "Route/HiveDown/PathHiveDown",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -37.82,
+    "y": 61.85,
+    "headingDeg": -90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -7.616132,
+      "y": 31.54758,
+      "headingDeg": -90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_red-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -8.326215,
+      "y": -29.019228,
+      "headingDeg": -90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_red-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -32.745869,
+      "y": -55.816756,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_red-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "HiveDown",
+  "cls": "Route/HiveDown/PathHiveDown",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 37.82,
+    "y": -61.85,
+    "headingDeg": 90.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 7.616132,
+      "y": -31.54758,
+      "headingDeg": 90.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_blue-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 8.326215,
+      "y": 29.019228,
+      "headingDeg": 90.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-HiveDown_blue-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 32.745869,
+      "y": 55.816756,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-HiveDown_blue-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "ParkAfterHiveDown",
+  "cls": "Route/ParkAfterHiveDown/PathParkAfterHiveDown",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -32.75,
+    "y": -55.82,
+    "headingDeg": 90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -8.624332,
+      "y": -28.481795,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_red-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -8.541225,
+      "y": 30.921955,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_red-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -55.91,
+      "y": 47.446082,
+      "headingDeg": 180
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_red-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "ParkAfterHiveDown",
+  "cls": "Route/ParkAfterHiveDown/PathParkAfterHiveDown",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 32.75,
+    "y": 55.82,
+    "headingDeg": 270.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 8.624332,
+      "y": 28.481795,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 270.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_blue-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 8.541225,
+      "y": -30.921955,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-ParkAfterHiveDown_blue-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 55.91,
+      "y": -47.446082,
+      "headingDeg": 360.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-ParkAfterHiveDown_blue-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "PushGroundBall",
+  "cls": "Route/ShootAndParkPushGroundBall/pathShootAndPark_PushGroundBall",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -11.75,
+    "y": -61.930315,
+    "headingDeg": 90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -16.65,
+      "y": -37.35,
+      "headingDeg": 180
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_red-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -56.25,
+      "y": -58.45,
+      "headingDeg": -90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_red-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -53.55,
+      "y": 25.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_red-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "PushGroundBall",
+  "cls": "Route/ShootAndParkPushGroundBall/pathShootAndPark_PushGroundBall",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 11.75,
+    "y": 61.930315,
+    "headingDeg": 270.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 16.65,
+      "y": 37.35,
+      "headingDeg": 360.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_blue-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 56.25,
+      "y": 58.45,
+      "headingDeg": 90.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-PushGroundBall_blue-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 53.55,
+      "y": -25.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-PushGroundBall_blue-2"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "TakeGroundBall",
+  "cls": "Route/ShootAndParkTakeGroundBall/PathShootAndPark_TakeGroundBall",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -29.15,
+    "y": -61.93,
+    "headingDeg": 90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -11.676936,
+      "y": -44.60558,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_red-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -53.55,
+      "y": -59.95,
+      "headingDeg": -90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_red-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -39.213334,
+      "y": 52.86892,
+      "headingDeg": -70
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_red-3",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -39.213334,
+      "y": 52.86892,
+      "headingDeg": 40
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_red-4",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -55.91,
+      "y": 25.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_red-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_red-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_red-4"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "TakeGroundBall",
+  "cls": "Route/ShootAndParkTakeGroundBall/PathShootAndPark_TakeGroundBall",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 29.15,
+    "y": 61.93,
+    "headingDeg": 270.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 11.676936,
+      "y": 44.60558,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 270.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_blue-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 53.55,
+      "y": 59.95,
+      "headingDeg": 90.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_blue-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 39.213334,
+      "y": -52.86892,
+      "headingDeg": 110.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_blue-3",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 39.213334,
+      "y": -52.86892,
+      "headingDeg": 220.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-TakeGroundBall_blue-4",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 55.91,
+      "y": -25.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_blue-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_blue-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-TakeGroundBall_blue-4"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "Routine_path1",
+  "cls": "Route/Routine/path1",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -18.75,
+    "y": -61.930315,
+    "headingDeg": 90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -54.534661,
+      "y": -26.75,
+      "headingDeg": 180
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -34.05,
+      "y": 51.35,
+      "headingDeg": -70
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -24.75,
+      "y": 56.85,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-3",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -10.929365,
+      "y": 46.25,
+      "headingDeg": -75
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-4",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -10.929365,
+      "y": 46.25,
+      "headingDeg": 10
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_red-5",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -55.91,
+      "y": 25.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-4"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_red-5"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "Routine_path1",
+  "cls": "Route/Routine/path1",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 18.75,
+    "y": 61.930315,
+    "headingDeg": 270.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 54.534661,
+      "y": 26.75,
+      "headingDeg": 360.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 34.05,
+      "y": -51.35,
+      "headingDeg": 110.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-2",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 24.75,
+      "y": -56.85,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-3",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 10.929365,
+      "y": -46.25,
+      "headingDeg": 105.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-4",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 10.929365,
+      "y": -46.25,
+      "headingDeg": 190.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_path1_blue-5",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 55.91,
+      "y": -25.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-4"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_path1_blue-5"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "Routine_Path3new",
+  "cls": "Route/Routine/Path3new",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -40.55,
+    "y": 54.35,
+    "headingDeg": -70,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_Path3new_red-0",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -46.75,
+      "y": -2.45,
+      "headingDeg": 75
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_Path3new_red-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -33.25,
+      "y": -55.25,
+      "headingDeg": 75
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_Path3new_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_Path3new_red-1"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "Routine_Path3new",
+  "cls": "Route/Routine/Path3new",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 40.55,
+    "y": -54.35,
+    "headingDeg": 110.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_Path3new_blue-0",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 46.75,
+      "y": 2.45,
+      "headingDeg": 255.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-Routine_Path3new_blue-1",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 33.25,
+      "y": 55.25,
+      "headingDeg": 255.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_Path3new_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-Routine_Path3new_blue-1"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "RoutinePushGroundBall",
+  "cls": "Route/RoutinePushGroundBall/PathAutoRoutine_PushGroundBall",
+  "team": "red",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": -29.15,
+    "y": -61.930315,
+    "headingDeg": 90,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -9.05,
+      "y": -45.75,
+      "headingDeg": 100
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 100.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": -57.64,
+      "y": -56.85,
+      "headingDeg": -90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": -90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -57.64,
+      "y": -24.15,
+      "headingDeg": 180
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0,
+     "reversed": true
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-3",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -40.55,
+      "y": 54.35,
+      "headingDeg": -70
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-4",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -40.55,
+      "y": 54.35,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-5",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -24.75,
+      "y": 56.05,
+      "headingDeg": 90
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0,
+     "reversed": true
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-6",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": -38.75,
+      "y": 51.05,
+      "headingDeg": -75
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-7",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": -38.75,
+      "y": 51.05,
+      "headingDeg": 20
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_red-8",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": -55.91,
+      "y": 25.25,
+      "headingDeg": 0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 180.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-4"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-5"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-6"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-7"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_red-8"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ },
+ {
+  "name": "RoutinePushGroundBall",
+  "cls": "Route/RoutinePushGroundBall/PathAutoRoutine_PushGroundBall",
+  "team": "blue",
+  "doc": {
+   "version": "4.0.0",
+   "coordinateSystem": "roadrunner",
+   "startPoint": {
+    "x": 29.15,
+    "y": 61.930315,
+    "headingDeg": 270.0,
+    "locked": false
+   },
+   "lines": [
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-0",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 9.05,
+      "y": 45.75,
+      "headingDeg": 280.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 280.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-1",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "tangent",
+     "endPoint": {
+      "x": 57.64,
+      "y": 56.85,
+      "headingDeg": 90.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 90.0
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-2",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 57.64,
+      "y": 24.15,
+      "headingDeg": 360.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0,
+     "reversed": true
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-3",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 40.55,
+      "y": -54.35,
+      "headingDeg": 110.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-4",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 40.55,
+      "y": -54.35,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-5",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 24.75,
+      "y": -56.05,
+      "headingDeg": 270.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 270.0,
+     "reversed": true
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-6",
+     "name": "",
+     "route": "strafeTo",
+     "headingMode": "linear",
+     "endPoint": {
+      "x": 38.75,
+      "y": -51.05,
+      "headingDeg": 105.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-7",
+     "name": "",
+     "route": "turn",
+     "headingMode": "constant",
+     "endPoint": {
+      "x": 38.75,
+      "y": -51.05,
+      "headingDeg": 200.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": ""
+    },
+    {
+     "kind": "atomic",
+     "id": "ln-RoutinePushGroundBall_blue-8",
+     "name": "",
+     "route": "splineTo",
+     "headingMode": "spline",
+     "endPoint": {
+      "x": 55.91,
+      "y": -25.25,
+      "headingDeg": 180.0
+     },
+     "color": "#ffc516",
+     "locked": false,
+     "waitBeforeMs": 0,
+     "waitAfterMs": 0,
+     "waitBeforeName": "",
+     "waitAfterName": "",
+     "endTangentDeg": 360.0,
+     "reversed": true
+    }
+   ],
+   "sequence": [
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-0"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-1"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-2"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-3"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-4"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-5"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-6"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-7"
+    },
+    {
+     "kind": "path",
+     "lineId": "ln-RoutinePushGroundBall_blue-8"
+    }
+   ],
+   "shapes": [],
+   "fieldPoints": [],
+   "robot": {},
+   "activePaths": []
+  }
+ }
+]
