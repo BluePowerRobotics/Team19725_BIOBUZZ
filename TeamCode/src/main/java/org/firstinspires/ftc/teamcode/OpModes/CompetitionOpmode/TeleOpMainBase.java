@@ -40,9 +40,21 @@ import java.util.Locale;
  *   <li>LT / RT → 按住时车头指向由该扳机选择的球门（见 {@link #chassisAimGoal(boolean)}），
  *       松开恢复常规驾驶；<b>不改写炮台球门</b></li>
  *   <li>X → 切换无头模式；A（按住） → 底盘静止并采集视觉位姿，松开后用位姿均值重设定位
- *       （期间无有效视觉帧时回退到本方 ResetPose）</li>
+ *       （无有效视觉帧则不复位）；<b>A + LB + RB</b> → 视觉故障组合键（见下方「视觉复位」）</li>
  *   <li>LB → 吃球；松开瞬间先 0.16 s 双反转退球，再 0.04 s intake 正转回正；RB → 吐出</li>
  *   <li>Start（按下） → 切换铲子抬起 / 放下</li>
+ * </ul>
+ *
+ * <p><b>视觉复位 / 关闭视觉</b>（应对 Limelight 被撞歪后持续给出错误位姿）：
+ * <ul>
+ *   <li>A（按住，不按其它键） → 底盘静止并采集 MT1 位姿，松开后：<b>视觉开启</b>时用均值
+ *       {@link RobotPosition#ResetPoseTo}（按住期间没有有效视觉帧则不复位）；<b>视觉已关闭</b>时
+ *       直接复位到本方 {@code ResetPoseRed/Blue}（视觉不可信，不能用均值）</li>
+ *   <li><b>A + LB + RB（同时按下）</b> → 强制复位到本方 {@code ResetPoseRed/Blue}
+ *       （不论有无视觉读数），并关闭视觉融合：此后 MT1 视觉位姿与 HIVE 抬升侧估计一律拒绝，
+ *       球门保持最后一次有效选择，定位只靠里程计 + IMU</li>
+ *   <li>视觉已关闭时再次 A + LB + RB，且按住期间采到了有效视觉位姿 → 复位到视觉均值并
+ *       <b>重新开启</b>视觉融合；没有有效视觉读数则保持关闭且不复位</li>
  * </ul>
  *
  * <p><b>副控（gamepad2）</b>
@@ -112,9 +124,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     public static double autoPitchTrimRatePerSec = 0.2;
 
     /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
-    public static double eatEndRetractSec = 0.16;
+    public static double eatEndRetractSec = 0;
     /** 吸球长按结束后的「回正」阶段持续时长 (s)：intake 正转、transfer 停转 */
-    public static double eatEndRecoverSec = 0.06;
+    public static double eatEndRecoverSec = 0;
 
     // ==================== 部件 ====================
 
@@ -194,6 +206,13 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     private final List<Pose2d> resetSamples = new ArrayList<>();
     /** 上一帧复位键是否按住，用于识别新一轮按住并清空样本 */
     private boolean prevResetHeld = false;
+    /**
+     * 本次按住 A 期间是否出现过「A + LB + RB」组合键。
+     *
+     * <p>松开 A 时两个肩键未必仍按着（人手先后松键），因此按「按过即记住」锁存：
+     * 只要本轮按住期间三者同时成立过，松开时就走强制复位 / 恢复视觉分支。
+     */
+    private boolean resetComboSeen = false;
     /** 采样上限（超出丢最旧），避免长时间按住时样本无界增长 */
     private static final int resetSampleLimit = 1000;
     /**
@@ -300,11 +319,12 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     /**
      * 复位键（GP1 A）松开、但按住期间没有采到任何有效视觉位姿时的处理方式。
      *
-     * @return true = 保持当前融合定位不变（不调用 {@link RobotPosition#ResetPoseTo}）；
-     *         false（默认）= 回退到本方 {@code ResetPoseRed/Blue} 起始位姿
+     * @return true（默认）= 保持当前融合定位不变（不调用 {@link RobotPosition#ResetPoseTo}）；
+     *         false = 回退到本方 {@code ResetPoseRed/Blue} 起始位姿。
+     *         <b>无视觉输入不复位</b>是默认行为：视觉失效时定位只会更差，不应被拽回起点。
      */
     protected boolean keepPoseWhenNoVisionOnReset() {
-        return false;
+        return true;
     }
 
     /**
@@ -365,10 +385,15 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             if (resetHeld) {
                 if (!prevResetHeld) {
                     resetSamples.clear();   // 新一轮按住：丢弃上次残留
+                    resetComboSeen = false;
+                }
+                // 视觉故障组合键：A + LB + RB 同时按住即锁存，松手顺序不影响判定
+                if (gamepad1.left_bumper && gamepad1.right_bumper) {
+                    resetComboSeen = true;
                 }
                 chassis.stop(true);
                 MT1Localizer mt1 = RobotPosition.getInstance().getFusionLocalizer().getMT1();
-                if (mt1.isValid() && mt1.isHiveEstimated()) {
+                if (mt1.isValid()) {
                     if (resetSamples.size() >= resetSampleLimit) {
                         resetSamples.remove(0);
                     }
@@ -398,17 +423,35 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             }
 
             if (gamepad1.aWasReleased()) {
-                if (!resetSamples.isEmpty()) {
-                    // 有采集到的有效视觉位姿 → 用均值重设定位
-                    RobotPosition.getInstance().ResetPoseTo(computeMeanPose(resetSamples));
+                RobotPosition position = RobotPosition.getInstance();
+                boolean hasVision = !resetSamples.isEmpty();
+                boolean visionOn = position.isVisionFusionEnabled();
+                if (resetComboSeen) {
+                    // ---- 视觉故障组合键（A + LB + RB）：视觉开关 ----
+                    if (visionOn) {
+                        // 视觉开启：不论有无视觉读数，强制回到本方 ResetPose 并关闭视觉闭环
+                        position.ResetPoseTo(teamResetPose());
+                        position.setVisionFusionEnabled(false);
+                    } else if (hasVision) {
+                        // 视觉已关闭：有视觉读数才复位到均值并重新开启视觉闭环
+                        position.ResetPoseTo(computeMeanPose(resetSamples));
+                        position.setVisionFusionEnabled(true);
+                    }
+                    // 已关闭且无有效视觉读数：保持关闭，不复位
+                } else if (!visionOn) {
+                    // 视觉已关闭：视觉位姿不可信，普通复位键直接回到本方 ResetPose
+                    // （要恢复视觉只能走上面的组合键）
+                    position.ResetPoseTo(teamResetPose());
+                } else if (hasVision) {
+                    // 视觉开启：用按住期间的视觉均值重设定位
+                    position.ResetPoseTo(computeMeanPose(resetSamples));
                 } else if (!keepPoseWhenNoVisionOnReset()) {
-                    // 无有效视觉 → 默认回退到本方 ResetPose
-                    Pose2d resetPose = (teamColor == TeamColor.BLUE)
-                            ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed;
-                    RobotPosition.getInstance().ResetPoseTo(resetPose);
+                    // 视觉开启但无有效视觉 → 只有子类显式要求时才回退到本方 ResetPose（默认不复位）
+                    position.ResetPoseTo(teamResetPose());
                 }
-                // 子类要求保持定位时这里什么都不做：沿用当前融合定位
+                // 视觉开启且无有效视觉读数（默认）：沿用当前融合定位
                 resetSamples.clear();
+                resetComboSeen = false;
             }
 
             // ======== P1：吃球 ========
@@ -664,6 +707,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             telemetry.addData("Pose Y", "%.2f in", RobotPosition.getInstance().getY());
             telemetry.addData("Pose Theta", "%.2f deg", Math.toDegrees(RobotPosition.getInstance().getTheta()));
             telemetry.addData("Reset vision samples", resetSamples.size());
+            telemetry.addData("Reset combo (A+LB+RB)", resetComboSeen);
+            telemetry.addData("Vision fusion (Limelight)",
+                    RobotPosition.getInstance().isVisionFusionEnabled() ? "ON" : "DISABLED");
             telemetry.addData("Fire armed (A re-press)", fireArmed);
             //turretBig.setTelemetry();
             //turretSmall.setTelemetry();
@@ -836,6 +882,18 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         }
         double omega = robotPosition.currentVelocity2d.angVel;
         return Double.isFinite(omega) ? Math.abs(omega) : Double.NaN;
+    }
+
+    /**
+     * 本方固定的起始位姿（{@code HypParams.ResetPoseRed / ResetPoseBlue}）。
+     *
+     * <p>视觉故障组合键（A + LB + RB）强制复位时使用：不论当前视觉读数如何，
+     * 直接把定位拉回该已知位姿。
+     *
+     * @return 本方 ResetPose
+     */
+    private Pose2d teamResetPose() {
+        return teamColor == TeamColor.BLUE ? HypParams.ResetPoseBlue : HypParams.ResetPoseRed;
     }
 
     /**

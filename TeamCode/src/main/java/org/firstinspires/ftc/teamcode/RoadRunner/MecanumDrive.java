@@ -417,7 +417,7 @@ public final class MecanumDrive {
         // 标准配置：左侧 FORWARD，右侧 REVERSE
         // 如果 X 前进时偏向某一侧，优先用 MecanumMotorDirectionDebugger 排查
         // 哪个电机方向反了，对应改为 REVERSE/FORWARD
-        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
+        leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);

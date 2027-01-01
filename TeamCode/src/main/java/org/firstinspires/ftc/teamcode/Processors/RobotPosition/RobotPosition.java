@@ -76,6 +76,16 @@ public class RobotPosition {
     /** 当前球门的缓存值：在 init 与每帧 update 中刷新，getGoalPose 只读该缓存 */
     private Pose2d cachedGoalPose = HypParams.RedAudienceUp;
 
+    /**
+     * 视觉融合开关（运行中可由操作手关闭，默认开启）。
+     *
+     * <p>false 时 {@link #update()} 既不推进 MT1 视觉位姿融合，也不更新 HIVE 抬升侧与球门估计
+     * （{@code hiveState} / {@code goalDown} / {@code cachedGoalPose} 全部保持最后一次有效值）。
+     * 用于 Limelight 被撞歪后持续给出错误位姿的场景：
+     * 操作手强制复位到已知位姿后关闭视觉闭环，之后全程只靠里程计 + IMU。
+     */
+    private boolean visionFusionEnabled = true;
+
     /** 球道计数器（对射光电门上升沿计数，reset 时清零），对外只做透传 */
     private BallCounter ballCounter;
 
@@ -365,7 +375,9 @@ public class RobotPosition {
 
         // 仅融合定位模式有 MT1/HIVE 观测；纯 Pinpoint 模式（无 Limelight）跳过本段，
         // 球门保持默认 AudienceUp 或手动设置值。
-        if (fusionLocalizer != null) {
+        // 视觉融合被手动关闭时同样整段跳过：视觉位姿与 HIVE 抬升侧估计一律拒绝，
+        // 球门沿用最后一次有效选择（lastLiftedSide / goalDown / cachedGoalPose 均冻结）。
+        if (fusionLocalizer != null && visionFusionEnabled) {
             // HIVE 状态跟踪：MT1 成功解出倾角观测时更新，否则保持上一状态
             MT1Localizer mt1 = fusionLocalizer.getMT1();
             boolean freshObservation = mt1.isHiveEstimated();
@@ -523,6 +535,26 @@ public class RobotPosition {
      *         无观测 / 解算被拒时保持上一状态，永不为 UNKNOWN。
      */
     public MT1Localizer.HiveState getHiveState(){return hiveState;}
+
+    /**
+     * 手动开关视觉融合（默认开启）。
+     *
+     * <p>关闭后 {@link #update()} 不再把 MT1 视觉位姿写入 EKF，也不再更新 HIVE 抬升侧与球门
+     * （见 {@link #visionFusionEnabled}）；Limelight 仍在轮询，{@code MT1Localizer.isValid()} 与
+     * {@code getPose()} 保持可用，供操作手判断能否重新启用视觉。
+     *
+     * @param enabled true = 允许视觉位姿与 HIVE 估计，false = 始终拒绝两者
+     */
+    public void setVisionFusionEnabled(boolean enabled) {
+        visionFusionEnabled = enabled;
+        if (fusionLocalizer != null) {
+            fusionLocalizer.setVisionEnabled(enabled);
+        }
+    }
+
+    /** @return 视觉融合与 HIVE 估计是否开启 */
+    public boolean isVisionFusionEnabled() { return visionFusionEnabled; }
+
     public double getOmega(){return currentVelocity2d.angVel;}
 
     // ---- 球道计数透传（BallCounter：进球上升沿 +1 / 出球下降沿 -1，reset 时重置为光路中的球数） ----

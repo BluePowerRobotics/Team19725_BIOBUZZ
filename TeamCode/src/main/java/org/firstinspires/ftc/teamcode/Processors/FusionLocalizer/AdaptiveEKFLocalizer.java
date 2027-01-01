@@ -200,6 +200,15 @@ public class AdaptiveEKFLocalizer implements Localizer {
     /** 最近一帧是否通过绝对新息门控绕过了马氏门控 (调试展示) */
     private boolean lastBypassAccepted = false;
 
+    /**
+     * 视觉融合开关 (运行时可手动关闭, 默认开启)。
+     *
+     * <p>false 时 {@link #update()} 仍每帧推进 MT1 轮询 ({@code isValid()} / {@code getPose()}
+     * 保持新鲜, 供操作手复位采样), 但<b>不</b>把视觉位姿写入 EKF —— 里程计与 IMU 继续独立推进。
+     * 用途: Limelight 被撞歪后持续给出错误位姿, 操作手强制复位到已知位姿并关闭视觉闭环。
+     */
+    private boolean visionEnabled = true;
+
     // ==================== 构造 ====================
 
     /**
@@ -320,7 +329,7 @@ public class AdaptiveEKFLocalizer implements Localizer {
         // 拒收会导致视觉校准采不到样本。
         lastGatePassed = false;
         lastBypassAccepted = false;
-        if (mt1.isValid() && mt1.isHiveEstimated()) {
+        if (visionEnabled && mt1.isValid() && mt1.isHiveEstimated()) {
             // 重捕获 R 斜坡：距上次「成功应用视觉更新」超过 REACQUIRE_GAP_SEC 时触发。
             // 启动/复位后 lastVisionTime = NaN：视为“无历史”，不进入重捕获窗口（走严格档），
             // 避免把操作手摆放位姿的首段视觉误当成漂移而放宽界限；之后的长期盲区照常触发宽档。
@@ -708,6 +717,31 @@ public class AdaptiveEKFLocalizer implements Localizer {
 
     /** @return MT1 视觉定位器 */
     public MT1Localizer getMT1() { return mt1; }
+
+    /**
+     * 手动开关视觉融合 (默认开启)。
+     *
+     * <p>关闭时 {@link #update()} 仍推进 MT1 轮询, 但不把视觉位姿写入 EKF (见
+     * {@link #visionEnabled})。同时清空重捕获斜坡与连续确认帧计数: 重新开启后按「首次视觉」
+     * 走严格门控, 避免把禁用期间的长时间盲区误判成重捕获而放宽界限。
+     *
+     * @param enabled true = 允许视觉位姿更新, false = 始终拒绝视觉位姿更新
+     */
+    public void setVisionEnabled(boolean enabled) {
+        visionEnabled = enabled;
+        if (!enabled) {
+            lastVisionTime = Double.NaN;
+            reacquirePending = false;
+            reacquireStartTime = Double.NaN;
+            reacquireScale = 1.0;
+            reacquireCandidateCount = 0;
+            lastGatePassed = false;
+            lastBypassAccepted = false;
+        }
+    }
+
+    /** @return 视觉融合是否开启 */
+    public boolean isVisionEnabled() { return visionEnabled; }
 
     /** @return 里程计定位器 (D2: PinpointLocalizer, D3: PinpointD3Localizer) */
     public Localizer getOdom() { return odom; }
