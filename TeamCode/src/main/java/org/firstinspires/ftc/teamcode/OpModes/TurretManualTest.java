@@ -26,8 +26,6 @@ import org.firstinspires.ftc.teamcode.Processors.Sensors.BreakBeamSensor;
  *       约定"推右 → 顺时针（负 yaw）"</li>
  *   <li>右摇杆 左右 → <b>大球</b> yaw 平转（同样映射到 {@code [-yawRange, +yawRange]}）；
  *       两个炮台各自独立转动</li>
- *   <li>小球 / 大球仰角舵机位置 → 由 Dashboard 的 {@link #targetPitchSmall} /
- *       {@link #targetPitchBig} 直接设置，手柄不控制仰角</li>
  *   <li>方向键 上 / 下 → 大球飞轮目标转速 ±{@link #speedStep}，范围 0 至
  *       {@code Shooter.BIG_PARAMS.speedMax}</li>
  *   <li>方向键 右 / 左 → 小球飞轮目标转速 ±{@link #speedStep}，范围 0 至
@@ -71,11 +69,6 @@ public class TurretManualTest extends LinearOpMode {
     public static int speedStep = 100;
     /** 长按方向键的连续步进周期（毫秒） */
     public static int repeatPeriodMs = 120;
-
-    /** 大球仰角舵机目标位置 [0,1]，由 Dashboard 直接设置 */
-    public static double targetPitchBig = 0.5;
-    /** 小球仰角舵机目标位置 [0,1]，由 Dashboard 直接设置 */
-    public static double targetPitchSmall = 0.5;
 
     /** 光电门模拟输入在 Robot Configuration 中的名称 */
     private static final String BEAM_DEVICE = "breakBeam";
@@ -144,7 +137,6 @@ public class TurretManualTest extends LinearOpMode {
         beam = ballCounter.getBreakBeam();
 
         telemetry.addLine("GP2 LstickX: small yaw | RstickX: big yaw");
-        telemetry.addLine("pitch from Dashboard (targetPitchBig/Small)");
         telemetry.addLine("GP2 Dpad U/D: big speed | Dpad L/R: small speed");
         telemetry.addLine("GP2 LB: small trigger | RB: big trigger");
         telemetry.addLine("--- ball lane ---");
@@ -155,9 +147,7 @@ public class TurretManualTest extends LinearOpMode {
         waitForStart();
 
         while (opModeIsActive()) {
-            // ---- 摇杆：仰角改由 Dashboard 设置，手柄只控制 yaw ----
-            double pitchSmall = targetPitchSmall;
-            double pitchBig = targetPitchBig;
+            // ---- 摇杆：只控制 yaw（仰角由机械固定） ----
             // 平转：左摇杆 X → 小球，右摇杆 X → 大球（两个炮台独立转动）。
             // 推右（axis = +1）→ 顺时针，对应负 yaw
             targetYawSmall = -gamepad2.left_stick_x * YawController.yawRange;
@@ -194,8 +184,8 @@ public class TurretManualTest extends LinearOpMode {
             }
 
             // ---- 下发炮台目标 ----
-            boolean readyBig = turretBig.update(targetYawBig, pitchBig, targetSpeedBig, triggerBig);
-            boolean readySmall = turretSmall.update(targetYawSmall, pitchSmall, targetSpeedSmall, triggerSmall);
+            boolean readyBig = turretBig.update(targetYawBig, targetSpeedBig, triggerBig);
+            boolean readySmall = turretSmall.update(targetYawSmall, targetSpeedSmall, triggerSmall);
 
             // ---- 球道电机下发（必须在 setRawPowers 之后）----
             sweeper.update();
@@ -211,8 +201,6 @@ public class TurretManualTest extends LinearOpMode {
             telemetry.addData("Target yaw small (deg)", "%.1f", Math.toDegrees(targetYawSmall));
             telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
             telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
-            telemetry.addData("Target pitch big", "%.3f", targetPitchBig);
-            telemetry.addData("Target pitch small", "%.3f", targetPitchSmall);
             telemetry.addData("Fire ready big", readyBig);
             telemetry.addData("Fire ready small", readySmall);
             telemetry.addData("speedStep", speedStep);

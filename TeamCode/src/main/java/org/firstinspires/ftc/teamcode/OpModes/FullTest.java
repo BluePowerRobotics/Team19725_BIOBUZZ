@@ -43,7 +43,6 @@ import java.util.List;
  * <ul>
  *   <li>LT / RT（按住） → 手动选择球门：LT = AudienceDown、RT = AudienceUp</li>
  *   <li>X（按下） → 循环手动平转模式 RELATIVE → ABSOLUTE → GOAL</li>
- *   <li>左摇杆 Y → 小球仰角速率；右摇杆 Y → 大球仰角速率（回中即停在当前角度）</li>
  *   <li>左摇杆 X → 小球平转角速度；右摇杆 X → 大球平转角速度（回中停在当前角度）</li>
  *   <li>十字键 上/下 → 大球转速步进；左/右 → 小球转速步进</li>
  *   <li>A（按住） → 同时释放大球与小球扳机（启动后需先松开一次 A 才允许发射）</li>
@@ -71,10 +70,6 @@ public class FullTest extends LinearOpMode {
     public static int repeatPeriodMs = 120;
     /** 手动瞄准：平转角速度上限（度/秒），摇杆满偏对应此速率 */
     public static double maxYawRateDegPerSec = 120.0;
-    /** 手动瞄准：仰角舵机速率（行程/秒），摇杆满偏对应此速率（0→1 约 1.25 s） */
-    public static double pitchRatePerSec = 0.8;
-    /** 手动瞄准：仰角摇杆死区，|axis| 小于该值视为不动 */
-    public static double pitchAxisDeadband = 0.08;
     /** 开始后视觉校准的采样时长 (毫秒) */
     public static int CALIB_DURATION_MS = 2000;
 
@@ -104,11 +99,6 @@ public class FullTest extends LinearOpMode {
     private int targetSpeedSmall = 0;
     private final DpadStepper vertical = new DpadStepper();
     private final DpadStepper horizontal = new DpadStepper();
-
-    private double targetPitchBig = 0.5;
-    private double targetPitchSmall = 0.5;
-    /** 上一次手动仰角积分时刻 (s)；0 = 尚未建立，首帧用标称周期 */
-    private double lastPitchTime = 0;
 
     /** 扳机"已武装"：启动后必须先松开 A 再按下，才允许发射 */
     private boolean fireArmed = false;
@@ -146,7 +136,7 @@ public class FullTest extends LinearOpMode {
         telemetry.addLine("--- P2: 炮台（手动） ---");
         telemetry.addLine("LT / RT (hold): goal DOWN / UP");
         telemetry.addLine("X: cycle yaw mode REL / ABS / GOAL");
-        telemetry.addLine("LstickY: small pitch rate | RstickY: big pitch rate | LstickX: yaw rate");
+        telemetry.addLine("LstickX: small yaw rate | RstickX: big yaw rate");
         telemetry.addLine("Dpad U/D: big speed | L/R: small speed");
         telemetry.addLine("A (hold): release BOTH triggers (re-press after start)");
         telemetry.update();
@@ -289,8 +279,6 @@ public class FullTest extends LinearOpMode {
             telemetry.addData("Manual yaw mode", turretBig.getManualYawMode());
             telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
             telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
-            telemetry.addData("Target pitch big / small", "%.3f / %.3f", targetPitchBig, targetPitchSmall);
-            telemetry.addData("Pitch rate (travel/s)", "%.2f", pitchRatePerSec);
             telemetry.addData("speedStep", speedStep);
             telemetry.addData("Fire armed (A re-press)", fireArmed);
 
@@ -438,18 +426,6 @@ public class FullTest extends LinearOpMode {
      * @return {大球是否具备发射条件, 小球是否具备发射条件}
      */
     private boolean[] updateManualTurret(boolean fireKey) {
-        // ---- 仰角：摇杆速率积分、松手保持 ----
-        double now = getRuntime();
-        double dt = (lastPitchTime == 0) ? 0.02 : (now - lastPitchTime);
-        lastPitchTime = now;
-        if (dt <= 0 || dt > 0.1) {
-            // 首帧或长时间停顿：用标称周期，避免一次积分跳变
-            dt = 0.02;
-        }
-        targetPitchSmall = stepPitch(targetPitchSmall, -gamepad2.left_stick_y, dt,
-                Shooter.SMALL_PARAMS.pitchMin, Shooter.SMALL_PARAMS.pitchMax);
-        targetPitchBig = stepPitch(targetPitchBig, -gamepad2.right_stick_y, dt,
-                Shooter.BIG_PARAMS.pitchMin, Shooter.BIG_PARAMS.pitchMax);
         // 平转：左摇杆 X → 小球，右摇杆 X → 大球（两个炮台独立转动）。
         // 推右（axis = +1）→ 顺时针，对应负角速度；摇杆回中即停在当前角度
         double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
@@ -461,16 +437,9 @@ public class FullTest extends LinearOpMode {
         targetSpeedBig = clamp(targetSpeedBig + v * speedStep, 0, Shooter.BIG_PARAMS.flywheel.speedMax);
         targetSpeedSmall = clamp(targetSpeedSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
-        boolean readyBig = turretBig.updateManual(yawRateBig, targetPitchBig, targetSpeedBig, fireKey);
-        boolean readySmall = turretSmall.updateManual(yawRateSmall, targetPitchSmall, targetSpeedSmall, fireKey);
+        boolean readyBig = turretBig.updateManual(yawRateBig, targetSpeedBig, fireKey);
+        boolean readySmall = turretSmall.updateManual(yawRateSmall, targetSpeedSmall, fireKey);
         return new boolean[]{readyBig, readySmall};
-    }
-
-    /** 仰角的单步积分：摇杆偏量 × pitchRatePerSec × dt，并钳到机械行程。 */
-    private static double stepPitch(double current, double axis, double dt, double lo, double hi) {
-        double input = (Math.abs(axis) < pitchAxisDeadband) ? 0.0 : axis;
-        double next = current + input * pitchRatePerSec * dt;
-        return Math.max(lo, Math.min(hi, next));
     }
 
     /**

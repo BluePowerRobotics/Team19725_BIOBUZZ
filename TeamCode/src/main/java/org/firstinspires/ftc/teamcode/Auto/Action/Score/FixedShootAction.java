@@ -31,14 +31,14 @@ import org.firstinspires.ftc.teamcode.RoadRunner.MecanumDrive;
  * <p>时序（照抄 TeleOp 手动发射路径：扳机释放期间集球器
  * {@link Sweeper#setGiveBallWithIntake()} 送球，发射停止后 {@link Sweeper#setStop()}）：
  * <ol>
- *   <li><b>预转</b>：飞轮按固定转速、俯仰按固定角、扳机关闭；</li>
+ *   <li><b>预转</b>：飞轮按固定转速、扳机关闭；</li>
  *   <li><b>供球</b>：释放小球扳机（大球只预转、不发射，与原 {@code AutoAimAction} 一致）
  *       + 集球器送球，保持 {@link #burstHoldSec}（连发）或 {@link #singleShotHoldSec}（单发）；</li>
  *   <li><b>停止</b>：{@link Turret#stop()} + {@link Turret#updateStow()}（停转、关扳机、收炮台）。</li>
  * </ol>
  *
  * <p><b>所有常量实机需标定</b>：默认值取 TeleOp 手动发射的默认
- * （{@code targetPitchBig/Small = 0.5}、飞轮转速取该发射器预载上限 {@code Params.preSpeedMax}）。
+ * （飞轮转速取该发射器预载上限 {@code Params.preSpeedMax}）。仰角由机械固定，不在参数里。
  */
 @Config
 public class FixedShootAction implements Action {
@@ -49,10 +49,6 @@ public class FixedShootAction implements Action {
     public static int bigSpeed = 1600;
     /** 小球飞轮目标转速 (tick/s)，默认 = {@code Shooter.SMALL_PARAMS.preSpeedMax}（1850），实机需标定 */
     public static int smallSpeed = 1450;
-    /** 大球俯仰舵机位置 [0,1]，默认取 TeleOp 手动发射的初值 {@code targetPitchBig = 0.5}，实机需标定 */
-    public static double pitchBig = 0.3;
-    /** 小球俯仰舵机位置 [0,1]，默认取 TeleOp 手动发射的初值 {@code targetPitchSmall = 0.5}，实机需标定 */
-    public static double pitchSmall = 0.3;
     /** 大球炮台固定偏转角 (rad，车体相对，0 = 车头)，实机需标定 */
     public static double yawBig = 0.0;
     /** 小球炮台固定偏转角 (rad，车体相对，0 = 车头)，实机需标定 */
@@ -82,30 +78,24 @@ public class FixedShootAction implements Action {
 
     // JSON 族各发射点独立参数；默认沿用上面的通用值，实机按点分别标定。
     public static int jsonRoutineStartBigSpeed = 0, jsonRoutineStartSmallSpeed = 1337;
-    public static double jsonRoutineStartPitchBig = 0.25, jsonRoutineStartPitchSmall = 0.24;
     public static double jsonRoutineStartYawBig = 0.0, jsonRoutineStartYawSmall = -0.2;
 
     public static int jsonGroundStartBigSpeed = 0, jsonGroundStartSmallSpeed = 1340;
-    public static double jsonGroundStartPitchBig = 0.25, jsonGroundStartPitchSmall = 0.23;
     public static double jsonGroundStartYawBig = 0.0, jsonGroundStartYawSmall = -0.26;
 
     public static int jsonMirrorStartBigSpeed = 0, jsonMirrorStartSmallSpeed = 1345;
-    public static double jsonMirrorStartPitchBig = 0.25, jsonMirrorStartPitchSmall = 0.13;
     public static double jsonMirrorStartYawBig = 0.0, jsonMirrorStartYawSmall = -0.26;
 
     // HIVE 备用路线终点：到达并原地转 180° 后发射。
     // 默认值先取与 MIRROR_Y_START 相同（未标定时不改变既有行为）；
     // 该点需实机单独标定——终点相对起点已掉头 180°，炮台相对车体的偏转角要重新测量。
     public static int jsonHiveDownStartBigSpeed = 0, jsonHiveDownStartSmallSpeed = 1344;
-    public static double jsonHiveDownStartPitchBig = 0.25, jsonHiveDownStartPitchSmall = 0.18;
     public static double jsonHiveDownStartYawBig = 0.0, jsonHiveDownStartYawSmall = -0.26;
 
     public static int jsonSecondShootBigSpeed = 0, jsonSecondShootSmallSpeed = 1347;
-    public static double jsonSecondShootPitchBig = 0.25, jsonSecondShootPitchSmall = 0.282;
     public static double jsonSecondShootYawBig = 0.0, jsonSecondShootYawSmall = -0.15;
 
     public static int jsonFirstShootBigSpeed = 0, jsonFirstShootSmallSpeed = 1345;
-    public static double jsonFirstShootPitchBig = 0.25, jsonFirstShootPitchSmall = 0.22;
     public static double jsonFirstShootYawBig = 0.0, jsonFirstShootYawSmall = 0.15;
 
     // ==================== 时序参数（Dashboard 可调） ====================
@@ -159,8 +149,6 @@ public class FixedShootAction implements Action {
     private final JsonPoint jsonPoint;
     private int selectedBigSpeed;
     private int selectedSmallSpeed;
-    private double selectedPitchBig;
-    private double selectedPitchSmall;
     private double selectedYawBig;
     private double selectedYawSmall;
 
@@ -229,8 +217,6 @@ public class FixedShootAction implements Action {
     private void selectParameters(JsonPoint point) {
         selectedBigSpeed = bigSpeed;
         selectedSmallSpeed = smallSpeed;
-        selectedPitchBig = pitchBig;
-        selectedPitchSmall = pitchSmall;
         selectedYawBig = yawBig;
         selectedYawSmall = yawSmall;
         if (point == null) {
@@ -240,48 +226,36 @@ public class FixedShootAction implements Action {
             case ROUTINE_START:
                 selectedBigSpeed = jsonRoutineStartBigSpeed;
                 selectedSmallSpeed = jsonRoutineStartSmallSpeed;
-                selectedPitchBig = jsonRoutineStartPitchBig;
-                selectedPitchSmall = jsonRoutineStartPitchSmall;
                 selectedYawBig = jsonRoutineStartYawBig;
                 selectedYawSmall = jsonRoutineStartYawSmall;
                 break;
             case GROUND_START:
                 selectedBigSpeed = jsonGroundStartBigSpeed;
                 selectedSmallSpeed = jsonGroundStartSmallSpeed;
-                selectedPitchBig = jsonGroundStartPitchBig;
-                selectedPitchSmall = jsonGroundStartPitchSmall;
                 selectedYawBig = jsonGroundStartYawBig;
                 selectedYawSmall = jsonGroundStartYawSmall;
                 break;
             case MIRROR_Y_START:
                 selectedBigSpeed = jsonMirrorStartBigSpeed;
                 selectedSmallSpeed = jsonMirrorStartSmallSpeed;
-                selectedPitchBig = jsonMirrorStartPitchBig;
-                selectedPitchSmall = jsonMirrorStartPitchSmall;
                 selectedYawBig = jsonMirrorStartYawBig;
                 selectedYawSmall = jsonMirrorStartYawSmall;
                 break;
             case HIVE_DOWN_START:
                 selectedBigSpeed = jsonHiveDownStartBigSpeed;
                 selectedSmallSpeed = jsonHiveDownStartSmallSpeed;
-                selectedPitchBig = jsonHiveDownStartPitchBig;
-                selectedPitchSmall = jsonHiveDownStartPitchSmall;
                 selectedYawBig = jsonHiveDownStartYawBig;
                 selectedYawSmall = jsonHiveDownStartYawSmall;
                 break;
             case SECOND_SHOOT:
                 selectedBigSpeed = jsonSecondShootBigSpeed;
                 selectedSmallSpeed = jsonSecondShootSmallSpeed;
-                selectedPitchBig = jsonSecondShootPitchBig;
-                selectedPitchSmall = jsonSecondShootPitchSmall;
                 selectedYawBig = jsonSecondShootYawBig;
                 selectedYawSmall = jsonSecondShootYawSmall;
                 break;
             case FIRST_SHOOT:
                 selectedBigSpeed = jsonFirstShootBigSpeed;
                 selectedSmallSpeed = jsonFirstShootSmallSpeed;
-                selectedPitchBig = jsonFirstShootPitchBig;
-                selectedPitchSmall = jsonFirstShootPitchSmall;
                 selectedYawBig = jsonFirstShootYawBig;
                 selectedYawSmall = jsonFirstShootYawSmall;
                 break;
@@ -305,9 +279,9 @@ public class FixedShootAction implements Action {
         drive.setDrivePowers(new PoseVelocity2d(new Vector2d(0, 0), 0));
 
         boolean triggerOn = allowFire && phase == Phase.GIVE;
-        // 每帧按固定常量直驱：平转 / 俯仰 / 飞轮转速 / 扳机（与手动直驱同一接口）
-        boolean bigReady = turretBig.update(selectedYawBig, selectedPitchBig, selectedBigSpeed, false);
-        boolean smallReady = turretSmall.update(selectedYawSmall, selectedPitchSmall, selectedSmallSpeed, triggerOn);
+        // 每帧按固定常量直驱：平转 / 飞轮转速 / 扳机（与手动直驱同一接口）
+        boolean bigReady = turretBig.update(selectedYawBig, selectedBigSpeed, false);
+        boolean smallReady = turretSmall.update(selectedYawSmall, selectedSmallSpeed, triggerOn);
 
         if (sweeper != null) {
             if (triggerOn) {
@@ -383,7 +357,7 @@ public class FixedShootAction implements Action {
             turretSmall.updateStow();
         } else {
             // 只关扳机，飞轮保持在固定发射转速上待命
-            turretSmall.update(selectedYawSmall, selectedPitchSmall, selectedSmallSpeed, false);
+            turretSmall.update(selectedYawSmall, selectedSmallSpeed, false);
         }
         finished = true;
         lastStatus = status;

@@ -61,30 +61,31 @@ import java.util.Locale;
  * <ul>
  *   <li>B（按下） → 切换 <b>自动瞄准 / 手动瞄准</b>，默认自动瞄准</li>
  *   <li>Y（自动瞄准，按下） → 切换预载开关；手动瞄准（按住） → 持续复制自动瞄准参数，
- *       松开后保持（俯仰/转速/平转），直到再次动摇杆或方向键</li>
+ *       松开后保持（转速/平转），直到再次动摇杆或方向键</li>
  *   <li>自动瞄准：A（按住） → 允许发射（<b>两侧扳机各自锁存打开</b>：一次打开即保持到松开 A），
  *       同时持续刹车并停住底盘；会话内不满足就绪条件时不开扳机，送球一旦开始即保持
  *       （受撞中断后需已锁存侧重新就绪才恢复）；
  *       RB（A 发射会话内） → 强制打开两个扳机并立即送球；
  *       十字键 上/下 → 大球射速微调，左/右 → 小球射速微调（步长 {@link #autoSpeedTrimStep}，
- *       恒定叠加在模型解算转速上）；左摇杆 Y → 小球仰角微调，右摇杆 Y → 大球仰角微调
- *       （与手动同逻辑：速率积分、松手保持，速率 {@link #autoPitchTrimRatePerSec} 更小，
- *       恒定叠加在模型解算俯仰上）；叠加结果始终钳到有效区间（转速 [0, speedMax] / 仰角 [pitchMin, pitchMax]）；
- *       LB（按下） → 清空所有微调偏置（射速与仰角归零）</li>
+ *       恒定叠加在模型解算转速上，叠加结果钳到 [0, speedMax]）；
+ *       LB（按下） → 清空射速微调偏置</li>
  *   <li>X（按下） → 循环手动平转模式 RELATIVE → ABSOLUTE → GOAL（仅手动瞄准生效）</li>
- *   <li>手动瞄准：左摇杆 Y → 小球仰角<b>速率</b>，右摇杆 Y → 大球仰角<b>速率</b>（回中即停在当前角度）；
- *       左摇杆 X → <b>小球</b>平转角速度，右摇杆 X → <b>大球</b>平转角速度（两个炮台独立转动，回中停在当前角度）；
+ *   <li>手动瞄准：左摇杆 X → <b>小球</b>平转角速度，右摇杆 X → <b>大球</b>平转角速度
+ *       （两个炮台独立转动，回中停在当前角度）；
  *       十字键 上/下 → 大球转速步进，左/右 → 小球转速步进；A → 同时释放大球与小球扳机</li>
  * </ul>
  *
+ * <p><b>固定仰角</b>：炮台改为机械固定仰角后已无俯仰舵机，射程只由飞轮转速决定，
+ * 因此没有任何仰角按键、微调或遥测项。
+ *
  * <p><b>扳机武装</b>：切模式（B）后必须先松开 A 再按下才允许发射 —— 手动路径的扳机不带就绪门控，
- * 若切换瞬间 A 仍按住，会在飞轮未转起来、俯仰未到位时立刻出扳机（空打）。启动时同理。
+ * 若切换瞬间 A 仍按住，会在飞轮未转起来时立刻出扳机（空打）。启动时同理。
  *
  * <p><b>送球联动</b>：自动瞄准采用<b>扳机会话锁存</b>（{@link Turret#setTriggerLatched(boolean)}）：
  * 会话（A 按住且已武装）内扳机一旦打开就保持，不再反复开关扳机；送球在会话开始后等待
  * {@link #fireFeedDelaySec} <b>一次</b>，随后<b>一次成立即保持</b> ——
  * 会话内只要「已打开的扳机全部就绪」成立过一次，就一直 {@code setGiveBallWithIntake()}，
- * 每颗球造成的飞轮掉速、俯仰/平转重算都不再打断送球；
+ * 每颗球造成的飞轮掉速、平转重算都不再打断送球；
  * 即<b>只有底盘受撞移动（清除保持标志，恢复后需重新就绪）或会话结束才停止送球</b>
  * （两侧扳机都关闭时不送球，避免把球顶在关闭的闸门上）。
  * 扳机侧另有<b>发射资格滞回</b>：已锁存打开后，射程判据放宽
@@ -98,8 +99,8 @@ import java.util.Locale;
  * {@link #impactSpeedThresholdInPerSec} 或角速度超过 {@link #impactOmegaThresholdRadPerSec}
  * （A 按住时底盘已强制刹车，此时报速度只可能是被撞/被推/被顶转），立即停止送球、扳机状态不动，
  * 并清除「送球已成立」标志；速度回落并持续静止 {@link #impactRecoverSec} 后，
- * 需已锁存扳机侧重新就绪（飞轮达速、俯仰到位）才恢复送球，且不再重复等待
- * {@link #fireFeedDelaySec}，炮台按新位姿重算的俯仰/转速自行跟踪。
+ * 需已锁存扳机侧重新就绪（飞轮达速）才恢复送球，且不再重复等待
+ * {@link #fireFeedDelaySec}，炮台按新位姿重算的转速自行跟踪。
  * 松开 A 则立即停止送球并关闭扳机。
  */
 @Config
@@ -113,15 +114,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     public static int repeatPeriodMs = 120;
     /** 手动瞄准：平转角速度上限（度/秒），摇杆满偏对应此速率 */
     public static double maxYawRateDegPerSec = 120.0;
-    /** 手动瞄准：仰角舵机速率（行程/秒），摇杆满偏对应此速率（0→1 约 1.25 s） */
-    public static double pitchRatePerSec = 0.8;
-    /** 手动瞄准：仰角摇杆死区，|axis| 小于该值视为不动，避免松手后残余偏量导致缓慢漂移 */
-    public static double pitchAxisDeadband = 0.08;
 
     /** 自动瞄准：十字键射速微调步长 (tick/s)（上/下大球、左/右小球，叠加在模型解算转速上） */
     public static int autoSpeedTrimStep = 25;
-    /** 自动瞄准：摇杆 Y 仰角微调速率（行程/秒），与手动同逻辑但更小 */
-    public static double autoPitchTrimRatePerSec = 0.2;
 
     /** 吸球长按结束后的「退球」阶段持续时长 (s)：transfer 反转、intake 反转 */
     public static double eatEndRetractSec = 0;
@@ -158,16 +153,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     private final DpadStepper vertical = new DpadStepper();
     private final DpadStepper horizontal = new DpadStepper();
 
-    /**
-     * 手动瞄准：当前仰角目标（舵机位置，行程 0~1）。
-     *
-     * <p>由摇杆速率积分推进、<b>松手保持</b>；旧实现把摇杆位置直接当舵机位置，
-     * 回中即 0.5，导致无法停在任意角度、松手会跳回中点。
-     */
-    private double targetPitchBig = 0.5;
-    private double targetPitchSmall = 0.5;
-    /** 上一次手动仰角积分时刻 (s)；0 = 尚未建立，首帧用标称周期 */
-    private double lastPitchTime = 0;
 
     /** true = 自动瞄准（炮台按定位解算），false = 手动瞄准（副控直接给定目标） */
     private boolean autoAim = false;
@@ -180,12 +165,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     private int autoSpeedTrimBig = 0;
     /** 自动瞄准：小球射速微调 (tick/s)，恒定叠加在模型解算转速上 */
     private int autoSpeedTrimSmall = 0;
-    /** 自动瞄准：大球仰角微调偏移（舵机位置），恒定叠加在模型解算俯仰上 */
-    private double autoPitchTrimBig = 0.0;
-    /** 自动瞄准：小球仰角微调偏移（舵机位置），恒定叠加在模型解算俯仰上 */
-    private double autoPitchTrimSmall = 0.0;
-    /** 自动瞄准仰角微调上一次积分时刻 (s)；0 = 尚未建立 */
-    private double lastAutoPitchTrimTime = 0;
     private final DpadStepper autoVertical = new DpadStepper();
     private final DpadStepper autoHorizontal = new DpadStepper();
 
@@ -193,7 +172,7 @@ public abstract class TeleOpMainBase extends LinearOpMode {
 
     /** 发射记录 CSV 表头（列序与 {@link #recordShotIfTriggered} 输出严格一致） */
     private static final String SHOT_LOG_HEADER =
-            "t_s,mode,fired_big,fired_small,pitch_big,pitch_small,speed_big,speed_small,range_big,range_small";
+            "t_s,mode,fired_big,fired_small,speed_big,speed_small,range_big,range_small";
     private final TuningLogger shotLogger = new TuningLogger();
     private boolean shotLoggingActive = false;
     private int shotRowCount = 0;
@@ -463,15 +442,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 autoAim = !autoAim;
                 // 切模式必须解除扳机武装：手动路径没有就绪门控，切换瞬间若 A 仍按住会直接开扳机
                 fireArmed = false;
-                if (!autoAim) {
-                    // 进入手动时把仰角目标对齐当前已下发值，首帧不产生舵机跳变
-                    targetPitchBig = turretBig.getShooter().getTargetPitch();
-                    targetPitchSmall = turretSmall.getShooter().getTargetPitch();
-                    lastPitchTime = 0;
-                } else {
-                    // 进入自动时重置微调积分计时，避免首帧积分跳变
-                    lastAutoPitchTrimTime = 0;
-                }
             }
             // A 松开过一次才重新武装：启动时与每次切模式后都要求重按
             if (!gamepad2.a) {
@@ -487,8 +457,8 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 updateAutoTrims();
             }
             // 微调偏移每帧下发给两个炮台，由 Turret 叠加到模型解上并钳到有效区间
-            turretBig.setAutoTrims(autoSpeedTrimBig, autoPitchTrimBig);
-            turretSmall.setAutoTrims(autoSpeedTrimSmall, autoPitchTrimSmall);
+            turretBig.setAutoSpeedTrim(autoSpeedTrimBig);
+            turretSmall.setAutoSpeedTrim(autoSpeedTrimSmall);
 
             if (autoAim && gamepad2.yWasReleased()) {
                 preloadEnabled = !preloadEnabled;
@@ -662,9 +632,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 telemetry.addData("Preload", preloadEnabled ? "ON" : "OFF");
                 telemetry.addData("Auto trim speed big / small (tick/s)", "%d / %d",
                         autoSpeedTrimBig, autoSpeedTrimSmall);
-                telemetry.addData("Auto trim pitch big / small", "%.3f / %.3f",
-                        autoPitchTrimBig, autoPitchTrimSmall);
-                // 自动瞄准当前下发的目标（已叠加微调并钳到有效区间）
             }
             // 车头与炮台共用的球门（单一来源，便于操作手确认"打的是哪一个门"）
             Pose2d sharedGoal = RobotPosition.getInstance().getGoalPose();
@@ -686,8 +653,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
             if (autoAim) {
                 telemetry.addData("Auto target speed big / small (tick/s)", "%d / %d",
                         turretBig.getShooter().getTargetSpeed(), turretSmall.getShooter().getTargetSpeed());
-                telemetry.addData("Auto target pitch big / small", "%.3f / %.3f",
-                        turretBig.getShooter().getTargetPitch(), turretSmall.getShooter().getTargetPitch());
                 telemetry.addData("Auto target yaw big / small (deg)", "%.1f / %.1f",
                         Math.toDegrees(turretBig.yawController.getTargetYaw()),
                         Math.toDegrees(turretSmall.yawController.getTargetYaw()));
@@ -698,8 +663,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
                 telemetry.addData("Manual yaw mode", turretBig.getManualYawMode());
                 telemetry.addData("Target speed big (tick/s)", targetSpeedBig);
                 telemetry.addData("Target speed small (tick/s)", targetSpeedSmall);
-                telemetry.addData("Target pitch big / small", "%.3f / %.3f", targetPitchBig, targetPitchSmall);
-                //telemetry.addData("Pitch rate (travel/s)", "%.2f", pitchRatePerSec);
                 //telemetry.addData("speedStep", speedStep);
             }
 
@@ -754,10 +717,9 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         Shooter smallShot = turretSmall.getShooter();
         double rangeBig = autoMode ? turretBig.getAutoRange() : manualGoalRange(Turret.RelPosBig);
         double rangeSmall = autoMode ? turretSmall.getAutoRange() : manualGoalRange(Turret.RelPosSmall);
-        shotLogger.log(String.format(Locale.US, "%.3f,%s,%d,%d,%.3f,%.3f,%d,%d,%.2f,%.2f",
+        shotLogger.log(String.format(Locale.US, "%.3f,%s,%d,%d,%d,%d,%.2f,%.2f",
                 getRuntime(), autoMode ? "AUTO" : "MANUAL",
                 risingBig ? 1 : 0, risingSmall ? 1 : 0,
-                bigShot.getTargetPitch(), smallShot.getTargetPitch(),
                 bigShot.getTargetSpeed(), smallShot.getTargetSpeed(),
                 rangeBig, rangeSmall));
         shotRowCount++;
@@ -781,25 +743,20 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     }
 
     /**
-     * 自动瞄准人工微调（仅自动瞄准每帧调用）。
+     * 自动瞄准射速微调（仅自动瞄准每帧调用）。
      *
      * <ul>
      *   <li>十字键 上/下 → 大球射速微调，左/右 → 小球射速微调，步长 {@link #autoSpeedTrimStep}；</li>
-     *   <li>摇杆 Y（左 → 小球，右 → 大球）→ 仰角偏移速率积分（与手动同逻辑、松手保持），
-     *       速率 {@link #autoPitchTrimRatePerSec}，恒定叠加在模型解算俯仰上。</li>
      * </ul>
      *
-     * <p>射速微调钳在 [-speedMax, +speedMax]，叠加后由 {@link Turret#setAutoTrims} 再钳到
-     * [0, speedMax]；仰角偏移按「模型解 + 偏移」不越出机械行程 [pitchMin, pitchMax] 反钳，
-     * 防止边界处持续累积。
+     * <p>射速微调钳在 [-speedMax, +speedMax]，叠加后由 {@link Turret#setAutoSpeedTrim(int)}
+     * 再钳到 [0, speedMax]。
      */
     private void updateAutoTrims() {
-        // GP2.LB（按下）：清空所有微调偏置（射速与仰角归零）
+        // GP2.LB（按下）：清空所有微调偏置（射速归零）
         if (gamepad2.leftBumperWasPressed()) {
             autoSpeedTrimBig = 0;
             autoSpeedTrimSmall = 0;
-            autoPitchTrimBig = 0.0;
-            autoPitchTrimSmall = 0.0;
         }
         int v = autoVertical.step(gamepad2.dpad_down, gamepad2.dpad_up, repeatPeriodMs);
         int h = autoHorizontal.step(gamepad2.dpad_left, gamepad2.dpad_right, repeatPeriodMs);
@@ -807,45 +764,6 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         int maxSmall = Shooter.SMALL_PARAMS.flywheel.speedMax;
         autoSpeedTrimBig = clamp(autoSpeedTrimBig + v * autoSpeedTrimStep, -maxBig, maxBig);
         autoSpeedTrimSmall = clamp(autoSpeedTrimSmall + h * autoSpeedTrimStep, -maxSmall, maxSmall);
-
-        double now = getRuntime();
-        double dt = (lastAutoPitchTrimTime == 0) ? 0.02 : (now - lastAutoPitchTrimTime);
-        lastAutoPitchTrimTime = now;
-        if (dt <= 0 || dt > 0.1) {
-            dt = 0.02;
-        }
-        autoPitchTrimSmall = stepAutoPitchTrim(autoPitchTrimSmall, -gamepad2.left_stick_y, dt,
-                turretSmall.getAutoPitch(),
-                Shooter.SMALL_PARAMS.pitchMin, Shooter.SMALL_PARAMS.pitchMax);
-        autoPitchTrimBig = stepAutoPitchTrim(autoPitchTrimBig, -gamepad2.right_stick_y, dt,
-                turretBig.getAutoPitch(),
-                Shooter.BIG_PARAMS.pitchMin, Shooter.BIG_PARAMS.pitchMax);
-    }
-
-    /**
-     * 自动瞄准仰角微调的单步积分：逻辑同 {@link #stepPitch}，但速率用
-     * {@link #autoPitchTrimRatePerSec} 且结果是叠加在模型解上的<b>偏移</b>。
-     *
-     * @param current    当前偏移（舵机位置）
-     * @param axis       摇杆量（上推为正；小于 {@link #pitchAxisDeadband} 视为不动）
-     * @param dt         帧间隔 (s)
-     * @param modelPitch 当前模型解算俯仰（无解算时为 NaN）
-     * @param lo         机械行程下限
-     * @param hi         机械行程上限
-     * @return 新偏移（保证 modelPitch + 偏移 不越出 [lo, hi]）
-     */
-    private static double stepAutoPitchTrim(double current, double axis, double dt,
-                                            double modelPitch, double lo, double hi) {
-        double input = (Math.abs(axis) < pitchAxisDeadband) ? 0.0 : axis;
-        double next = current + input * autoPitchTrimRatePerSec * dt;
-        if (input != 0.0) {
-            if (Double.isFinite(modelPitch)) {
-                next = Math.max(lo - modelPitch, Math.min(hi - modelPitch, next));
-            } else {
-                next = Math.max(lo - hi, Math.min(hi - lo, next));
-            }
-        }
-        return next;
     }
 
     /**
@@ -919,29 +837,13 @@ public abstract class TeleOpMainBase extends LinearOpMode {
     }
 
     /**
-     * 手动瞄准：与 {@code TurretManualTest} 相同的控制方式，直接给定 yaw / 仰角 / 转速 / 扳机。
+     * 手动瞄准：与 {@code TurretManualTest} 相同的控制方式，直接给定 yaw / 转速 / 扳机。
      *
      * @param fireKey 扳机键（同时释放大球与小球）
      * @return {大球是否具备发射条件, 小球是否具备发射条件}
      */
     private boolean[] updateManualTurret(boolean fireKey) {
-        // ---- 仰角：摇杆速率积分、松手保持（与平转/转速同一手感）----
-        // 旧实现把摇杆位置直接映射成舵机位置：回中 = 0.5，既停不住也调不细，
-        // 且松手瞬间会从中点弹回。改为"推着走"后，摇杆回中即停在当前角度。
-        double now = getRuntime();
-        double dt = (lastPitchTime == 0) ? 0.02 : (now - lastPitchTime);
-        lastPitchTime = now;
-        if (dt <= 0 || dt > 0.1) {
-            // 首帧或长时间停顿：用标称周期，避免一次积分跳变
-            dt = 0.02;
-        }
-        targetPitchSmall = stepPitch(targetPitchSmall, -gamepad2.left_stick_y, dt,
-                Shooter.SMALL_PARAMS.pitchMin, Shooter.SMALL_PARAMS.pitchMax);
-        targetPitchBig = stepPitch(targetPitchBig, -gamepad2.right_stick_y, dt,
-                Shooter.BIG_PARAMS.pitchMin, Shooter.BIG_PARAMS.pitchMax);
-        double pitchSmall = targetPitchSmall;
-        double pitchBig = targetPitchBig;
-        // 平转：左摇杆 X → 小球，右摇杆 X → 大球（与仰角的左右分配一致，两个炮台独立转动）。
+        // 平转：左摇杆 X → 小球，右摇杆 X → 大球（两个炮台独立转动）。
         // 推右（axis = +1）→ 顺时针，对应负角速度；摇杆回中即停在当前角度。
         double yawRateSmall = -gamepad2.left_stick_x * Math.toRadians(maxYawRateDegPerSec);
         double yawRateBig = -gamepad2.right_stick_x * Math.toRadians(maxYawRateDegPerSec);
@@ -953,44 +855,26 @@ public abstract class TeleOpMainBase extends LinearOpMode {
         targetSpeedSmall = clamp(targetSpeedSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
         // ---- 扳机：按住释放（A 同时释放大球与小球，需已武装）----
-        boolean readyBig = turretBig.updateManual(yawRateBig, pitchBig, targetSpeedBig, fireKey);
-        boolean readySmall = turretSmall.updateManual(yawRateSmall, pitchSmall, targetSpeedSmall, fireKey);
+        boolean readyBig = turretBig.updateManual(yawRateBig, targetSpeedBig, fireKey);
+        boolean readySmall = turretSmall.updateManual(yawRateSmall, targetSpeedSmall, fireKey);
         return new boolean[]{readyBig, readySmall};
     }
 
     /**
      * 手动瞄准按住 Y 辅助期间，把自动解算已下发的发射参数同步为手动目标。
      *
-     * <p>松开 Y 后手动路径继续使用这些目标（俯仰/转速原样保持；平转由
+     * <p>松开 Y 后手动路径继续使用这些目标（转速原样保持；平转由
      * {@link Turret#updateManual} 以实测角重新初始化，停住当前自动指向），
-     * 直到操作手再次推仰角/平转摇杆或按方向键步进转速。
+     * 直到操作手再次推平转摇杆或按方向键步进转速。
      * 解算无效（无定位 / 平转超限）时保留原手动目标，避免被安全分支的姿态覆盖。
      */
     private void syncManualTargetsFromTurret() {
         if (turretBig.isAutoAimReady()) {
-            targetPitchBig = turretBig.getShooter().getTargetPitch();
             targetSpeedBig = turretBig.getShooter().getTargetSpeed();
         }
         if (turretSmall.isAutoAimReady()) {
-            targetPitchSmall = turretSmall.getShooter().getTargetPitch();
             targetSpeedSmall = turretSmall.getShooter().getTargetSpeed();
         }
-    }
-
-    /**
-     * 仰角的单步积分：摇杆偏量 × {@link #pitchRatePerSec} × dt，并钳到机械行程。
-     *
-     * @param current 当前舵机目标位置
-     * @param axis    摇杆量（上推为正；小于 {@link #pitchAxisDeadband} 视为不动）
-     * @param dt      帧间隔 (s)
-     * @param lo      机械行程下限
-     * @param hi      机械行程上限
-     * @return 新目标位置
-     */
-    private static double stepPitch(double current, double axis, double dt, double lo, double hi) {
-        double input = (Math.abs(axis) < pitchAxisDeadband) ? 0.0 : axis;
-        double next = current + input * pitchRatePerSec * dt;
-        return Math.max(lo, Math.min(hi, next));
     }
 
     private static int clamp(int v, int lo, int hi) {

@@ -79,8 +79,6 @@ public class ManualFeedShootAction implements Action {
     private final FixedShootAction.JsonPoint jsonPoint;
     private int selectedBigSpeed;
     private int selectedSmallSpeed;
-    private double selectedPitchBig;
-    private double selectedPitchSmall;
     private double selectedYawBig;
     private double selectedYawSmall;
 
@@ -135,8 +133,6 @@ public class ManualFeedShootAction implements Action {
     private void selectParameters(FixedShootAction.JsonPoint point) {
         selectedBigSpeed = FixedShootAction.bigSpeed;
         selectedSmallSpeed = FixedShootAction.smallSpeed;
-        selectedPitchBig = FixedShootAction.pitchBig;
-        selectedPitchSmall = FixedShootAction.pitchSmall;
         selectedYawBig = FixedShootAction.yawBig;
         selectedYawSmall = FixedShootAction.yawSmall;
         if (point == null) {
@@ -146,48 +142,36 @@ public class ManualFeedShootAction implements Action {
             case ROUTINE_START:
                 selectedBigSpeed = FixedShootAction.jsonRoutineStartBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonRoutineStartSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonRoutineStartPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonRoutineStartPitchSmall;
                 selectedYawBig = FixedShootAction.jsonRoutineStartYawBig;
                 selectedYawSmall = FixedShootAction.jsonRoutineStartYawSmall;
                 break;
             case GROUND_START:
                 selectedBigSpeed = FixedShootAction.jsonGroundStartBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonGroundStartSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonGroundStartPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonGroundStartPitchSmall;
                 selectedYawBig = FixedShootAction.jsonGroundStartYawBig;
                 selectedYawSmall = FixedShootAction.jsonGroundStartYawSmall;
                 break;
             case MIRROR_Y_START:
                 selectedBigSpeed = FixedShootAction.jsonMirrorStartBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonMirrorStartSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonMirrorStartPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonMirrorStartPitchSmall;
                 selectedYawBig = FixedShootAction.jsonMirrorStartYawBig;
                 selectedYawSmall = FixedShootAction.jsonMirrorStartYawSmall;
                 break;
             case HIVE_DOWN_START:
                 selectedBigSpeed = FixedShootAction.jsonHiveDownStartBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonHiveDownStartSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonHiveDownStartPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonHiveDownStartPitchSmall;
                 selectedYawBig = FixedShootAction.jsonHiveDownStartYawBig;
                 selectedYawSmall = FixedShootAction.jsonHiveDownStartYawSmall;
                 break;
             case SECOND_SHOOT:
                 selectedBigSpeed = FixedShootAction.jsonSecondShootBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonSecondShootSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonSecondShootPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonSecondShootPitchSmall;
                 selectedYawBig = FixedShootAction.jsonSecondShootYawBig;
                 selectedYawSmall = FixedShootAction.jsonSecondShootYawSmall;
                 break;
             case FIRST_SHOOT:
                 selectedBigSpeed = FixedShootAction.jsonFirstShootBigSpeed;
                 selectedSmallSpeed = FixedShootAction.jsonFirstShootSmallSpeed;
-                selectedPitchBig = FixedShootAction.jsonFirstShootPitchBig;
-                selectedPitchSmall = FixedShootAction.jsonFirstShootPitchSmall;
                 selectedYawBig = FixedShootAction.jsonFirstShootYawBig;
                 selectedYawSmall = FixedShootAction.jsonFirstShootYawSmall;
                 break;
@@ -214,8 +198,8 @@ public class ManualFeedShootAction implements Action {
 
         boolean triggerOn = allowFire && phase == Phase.FEED_GIVE;
         // 每帧按固定常量直驱：大球只预载（扳机恒 false），小球在递球第 3 步才扣扳机
-        boolean bigReady = turretBig.update(selectedYawBig, selectedPitchBig, selectedBigSpeed, false);
-        boolean smallReady = turretSmall.update(selectedYawSmall, selectedPitchSmall, selectedSmallSpeed, triggerOn);
+        boolean bigReady = turretBig.update(selectedYawBig, selectedBigSpeed, false);
+        boolean smallReady = turretSmall.update(selectedYawSmall, selectedSmallSpeed, triggerOn);
 
         // 递球链路（与 TeleOp 手动阶段一致：吸球 → 吐球 → 发射送球），每阶段每帧都 update
         if (sweeper != null) {
@@ -306,7 +290,7 @@ public class ManualFeedShootAction implements Action {
             turretSmall.updateStow();
         } else {
             // 只关扳机，飞轮保持在固定发射转速上待命
-            turretSmall.update(selectedYawSmall, selectedPitchSmall, selectedSmallSpeed, false);
+            turretSmall.update(selectedYawSmall, selectedSmallSpeed, false);
         }
         finished = true;
         lastStatus = status;

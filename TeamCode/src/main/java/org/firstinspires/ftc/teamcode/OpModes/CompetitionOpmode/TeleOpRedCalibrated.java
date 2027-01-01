@@ -32,8 +32,6 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
 
     /** 视觉均值采样时长（毫秒） */
     public static int CALIB_DURATION_MS = 2000;
-    /** 校准期间下发的俯仰舵机位置（不参与校准，仅保持机构静止） */
-    private static final double CALIB_PITCH = 0.5;
     /** 校准循环节拍（毫秒），避免压垮 Limelight/Pinpoint 总线 */
     private static final int LOOP_PERIOD_MS = 20;
 
@@ -92,8 +90,8 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             RobotPosition.getInstance().update();
 
             // 炮台零位为固定常量，复位/校准过程不修改；这里仅保持 yaw = 0 不动
-            turretBig.update(0.0, CALIB_PITCH, 0, false);
-            turretSmall.update(0.0, CALIB_PITCH, 0, false);
+            turretBig.update(0.0, 0, false);
+            turretSmall.update(0.0, 0, false);
 
             // 解算成功即可用（位姿不进均值的只有解算失败的帧）
             boolean usable = mt1.isValid() && mt1.isHiveEstimated();
@@ -135,8 +133,8 @@ public class TeleOpRedCalibrated extends TeleOpMainBase {
             chassis.update(0, 0, 0);
             if (holdTurretZero) {
                 // 零位固定，这里以 yaw = 0 为目标保持炮台不动
-                turretBig.update(0.0, CALIB_PITCH, 0, false);
-                turretSmall.update(0.0, CALIB_PITCH, 0, false);
+                turretBig.update(0.0, 0, false);
+                turretSmall.update(0.0, 0, false);
             }
             RobotPosition.getInstance().update();
 

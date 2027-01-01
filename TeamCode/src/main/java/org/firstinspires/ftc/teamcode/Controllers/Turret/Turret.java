@@ -17,8 +17,8 @@ import org.firstinspires.ftc.teamcode.utility.Vector2D;
  *
  * <p><b>机械结构</b>：大球与小炮台为两个独立实例，分别由
  * {@link Side#BIG} / {@link Side#SMALL} 区分；每个实例各持有一个
- * {@link Shooter}（飞轮 + 俯仰舵机 + 扳机舵机）与一个 {@link YawController}
- * （平转舵机直写 + 行程时间开环位置估计）。
+ * {@link Shooter}（飞轮 + 扳机舵机，仰角由机械固定）与一个
+ * {@link YawController}（平转舵机直写 + 行程时间开环位置估计）。
  *
  * <p><b>自动瞄准</b>：每个炮台恒指向"该炮台位置 → 球门两端点"两条方向的角平分线
  * （两端点方向夹角 180° 时取垂直于球门线段、指向场地中心所在半侧的方向），射程取沿该
@@ -75,11 +75,9 @@ public class Turret {
     // ==================== 器件名 ====================
 
     private static final String BIG_MOTOR = "shooterBig";
-    private static final String BIG_PITCH_SERVO = "pitchBig";
     private static final String BIG_TRIGGER_SERVO = "triggerBig";
 
     private static final String SMALL_MOTOR = "shooterSmall";
-    private static final String SMALL_PITCH_SERVO = "pitchSmall";
     private static final String SMALL_TRIGGER_SERVO = "triggerSmall";
 
     // ==================== 部件 ====================
@@ -110,8 +108,6 @@ public class Turret {
     private boolean chassisAimMode = false;
     /** 自动瞄准射速微调（tick/s）：恒定叠加在模型解算转速上 */
     private int autoSpeedTrim = 0;
-    /** 自动瞄准仰角微调偏移（舵机位置）：恒定叠加在模型解算俯仰上 */
-    private double autoPitchTrim = 0.0;
     /** 本实例的扳机状态机 */
     private final TriggerGate gate = new TriggerGate();
 
@@ -143,10 +139,10 @@ public class Turret {
         this.telemetry = telemetry;
         if (this.side == Side.BIG) {
             this.shooter = new Shooter(hardwareMap, telemetry,
-                    BIG_MOTOR, BIG_PITCH_SERVO, BIG_TRIGGER_SERVO, Shooter.BIG_PARAMS);
+                    BIG_MOTOR, BIG_TRIGGER_SERVO, Shooter.BIG_PARAMS);
         } else {
             this.shooter = new Shooter(hardwareMap, telemetry,
-                    SMALL_MOTOR, SMALL_PITCH_SERVO, SMALL_TRIGGER_SERVO, Shooter.SMALL_PARAMS);
+                    SMALL_MOTOR, SMALL_TRIGGER_SERVO, Shooter.SMALL_PARAMS);
         }
         this.yawController = new YawController(hardwareMap, telemetry, this.side);
         // 初始化只复位内部状态，不向舵机/电机下发指令，避免 init 阶段炮台动作
@@ -173,16 +169,16 @@ public class Turret {
     // ==================== update ====================
 
     /**
-     * 手动直驱（按侧拆分）：设置目标平转、俯仰、飞轮转速与扳机。
+     * 手动直驱（按侧拆分）：设置目标平转、飞轮转速与扳机。
      *
-     * @return 平转到位且机构（飞轮+俯仰）到位
+     * @return 平转到位且机构（飞轮）到位
      */
-    public boolean update(double yaw, double pitch, int speed, boolean trigger) {
+    public boolean update(double yaw, int speed, boolean trigger) {
         aimSource = AimSource.NONE;
         clearAutoFireState();
 
         boolean yawReady = yawController.update(yaw);
-        boolean mechReady = shooter.update(speed, pitch, trigger);
+        boolean mechReady = shooter.update(speed, trigger);
 
         if (lastTrigger && !trigger) {
             resetBallCount();
@@ -192,27 +188,19 @@ public class Turret {
         return yawReady && mechReady;
     }
 
-    /** 收纳（复位）姿态：平转朝车头 0 rad、压到机械行程最低、飞轮停转、扳机关闭 */
+    /** 收纳（复位）姿态：平转朝车头 0 rad、飞轮停转、扳机关闭 */
     public boolean updateStow() {
-        return update(0.0, shooter.getParams().pitchMax, 0, false);
+        return update(0.0, 0, false);
     }
 
     /**
-     * 手动阶段起始姿态的俯仰舵机位置：与 {@code TeleOpMainBase} 里
-     * {@code targetPitchBig / targetPitchSmall} 的初值 0.5 一致（松杆不动时炮台就停在这里）。
-     */
-    public static double MANUAL_START_PITCH = 0.5;
-
-    /**
-     * 复位到<b>手动阶段起始姿态</b>：平转朝车头 0 rad、俯仰回到
-     * {@link #MANUAL_START_PITCH}（超出该侧机械行程时钳到 {@code pitchMax}）、飞轮停转、扳机关闭。
+     * 复位到<b>手动阶段起始姿态</b>：平转朝车头 0 rad、飞轮停转、扳机关闭。
      *
-     * <p>与 {@link #updateStow()} 的区别只在俯仰：收纳姿态压到行程最低（大球 1.0），
-     * 本姿态停在手动开局的中位（0.5），便于比赛结束瞬间切到 TeleOp 时手感与姿态一致。
+     * <p>固定仰角结构下俯仰由机械决定，本姿态与 {@link #updateStow()} 等价，
+     * 保留独立入口是为了让自动阶段结尾与 TeleOp 开局语义各自明确。
      */
     public boolean updateManualStartPose() {
-        double pitch = Math.min(MANUAL_START_PITCH, shooter.getParams().pitchMax);
-        return update(0.0, pitch, 0, false);
+        return update(0.0, 0, false);
     }
 
     /**
@@ -259,7 +247,7 @@ public class Turret {
             gate.clear();
 
             yawController.update(autoYawTarget);
-            shooter.update(0, shooter.getMaxPitch(), false);
+            shooter.update(0, false);
             return false;
         }
         boolean middleZone = (zone == RobotPosition.FieldZone.MIDDLE);
@@ -319,21 +307,18 @@ public class Turret {
         if (middleZone) {
             Shooter.Params preParams = shooter.getParams();
             int preloadSpeed = preload ? Math.min(sol.speed, preParams.preSpeedMax) : 0;
-            target = new Target(preloadSpeed, sol.pitch);
+            target = new Target(preloadSpeed);
         } else {
             target = resolveTarget(shooter, sol,
                     triggerOn && forceRelease, triggerOn && allowFire, preload, preloadRange);
         }
         // 记录未叠加人工微调的模型目标：平转不可行分支用它保持，避免微调被逐帧重复叠加
         lastModelTarget = target;
-        // 人工微调：恒定叠加在模型解上，并始终钳到有效区间
-        // （转速 [0, speedMax]，俯仰 [pitchMin, pitchMax]）
+        // 人工微调：恒定叠加在模型解上，并始终钳到有效区间 [0, speedMax]
         Shooter.Params params = shooter.getParams();
         int speedMax = (params.flywheel != null) ? params.flywheel.speedMax : Integer.MAX_VALUE;
         int trimmedSpeed = Math.max(0, Math.min(speedMax, target.speed + autoSpeedTrim));
-        double trimmedPitch = Math.max(params.pitchMin,
-                Math.min(params.pitchMax, target.pitch + autoPitchTrim));
-        boolean mechReady = shooter.updateMechanisms(trimmedSpeed, trimmedPitch);
+        boolean mechReady = shooter.updateMechanisms(trimmedSpeed);
 
         boolean canFire = permitFire && autoYawFeasible && yawReady && mechReady && sol.rangeValid;
         if (triggerLatched) {
@@ -345,8 +330,8 @@ public class Turret {
             boolean latchedOpen = gate.isFired();
             boolean rangeOk = sol.rangeValid
                     || (latchedOpen && aimSolvable && Double.isFinite(sol.range)
-                        && sol.range >= params.pitchCot.minRange - fireRangeHysteresisIn
-                        && sol.range <= params.pitchCot.maxRange + fireRangeHysteresisIn);
+                        && sol.range >= params.speedModel.minRange - fireRangeHysteresisIn
+                        && sol.range <= params.speedModel.maxRange + fireRangeHysteresisIn);
             boolean yawOk = autoYawFeasible
                     || (latchedOpen && aimSolvable
                         && Math.abs(autoYawTarget) <= YawController.yawRange + fireYawHysteresisRad);
@@ -375,19 +360,12 @@ public class Turret {
     }
 
     /**
-     * 设置自动瞄准的人工微调（恒定叠加在模型解算结果上）。
+     * 设置自动瞄准的射速微调（恒定叠加在模型解算转速上）。
      *
      * @param speedTrim 射速偏移 (tick/s)，叠加后钳到 [0, speedMax]
-     * @param pitchTrim 俯仰偏移（舵机位置），叠加后钳到 [pitchMin, pitchMax]
      */
-    public void setAutoTrims(int speedTrim, double pitchTrim) {
+    public void setAutoSpeedTrim(int speedTrim) {
         autoSpeedTrim = speedTrim;
-        autoPitchTrim = Double.isFinite(pitchTrim) ? pitchTrim : 0.0;
-    }
-
-    /** @return 最近一次自动解算的模型俯仰（未叠加微调）；无解算结果时为 NaN */
-    public double getAutoPitch() {
-        return (autoSolution != null) ? autoSolution.pitch : Double.NaN;
     }
 
     /** @return 最近一次自动解算的射程（英寸，未叠加微调）；无解算结果时为 NaN */
@@ -463,12 +441,11 @@ public class Turret {
      * 手动模式：把角速度输入积分进当前模式被维持的角，再映射为平转目标。
      *
      * @param yawRate 目标角速度（弧度/秒，车体相对方向，逆时针为正）
-     * @param pitch   俯仰舵机位置
      * @param speed   目标飞轮转速 (tick/s)
      * @param trigger 扳机是否释放
      * @return 平转到位且机构到位
      */
-    public boolean updateManual(double yawRate, double pitch, int speed, boolean trigger) {
+    public boolean updateManual(double yawRate, int speed, boolean trigger) {
         aimSource = AimSource.MANUAL;
         clearAutoFireState();
 
@@ -493,7 +470,7 @@ public class Turret {
         manualYawTarget = yaw;
 
         boolean yawReady = yawController.update(yaw);
-        boolean mechReady = shooter.update(speed, pitch, trigger);
+        boolean mechReady = shooter.update(speed, trigger);
 
         if (lastTrigger && !trigger) {
             resetBallCount();
@@ -602,14 +579,12 @@ public class Turret {
         return yaw;
     }
 
-    /** 单帧目标：本发射器本帧应使用的飞轮速度与俯仰 */
+    /** 单帧目标：本发射器本帧应使用的飞轮速度 */
     private static final class Target {
         final int speed;
-        final double pitch;
 
-        Target(int speed, double pitch) {
+        Target(int speed) {
             this.speed = speed;
-            this.pitch = pitch;
         }
     }
 
@@ -618,14 +593,14 @@ public class Turret {
                                  double preloadRange) {
         if (forceRelease) {
             // 强制释放与正常发射共用射速微调，避免同一距离下两条路径的飞轮目标来回跳变
-            return new Target(autoFireSpeed(sol.speed), sol.pitch);
+            return new Target(autoFireSpeed(sol.speed));
         }
         if (!autoYawFeasible) {
             return (lastModelTarget != null) ? lastModelTarget
-                    : new Target(shooter.getTargetSpeed(), shooter.getTargetPitch());
+                    : new Target(shooter.getTargetSpeed());
         }
         if (allowFire && sol.rangeValid) {
-            return new Target(autoFireSpeed(sol.speed), sol.pitch);
+            return new Target(autoFireSpeed(sol.speed));
         }
         return preloadFor(shooter, sol, preloadEnabled, preloadRange);
     }
@@ -647,23 +622,22 @@ public class Turret {
     private Target preloadFor(Shooter shooter, Shooter.ShotSolution sol, boolean preloadEnabled,
                               double preloadRange) {
         Shooter.Params params = shooter.getParams();
-        double minRange = params.pitchCot.minRange;
-        double maxRange = params.pitchCot.maxRange;
+        double minRange = params.speedModel.minRange;
+        double maxRange = params.speedModel.maxRange;
         if (sol.range < minRange) {
             // 与中间区统一采用投影射程预载（投影点比发射器更靠近球门，该距离恒 ≤ 实际射程，
             // 解算内部再钳到 minRange）
             double nearRange = Double.isFinite(preloadRange) ? preloadRange : minRange;
             Shooter.ShotSolution near = shooter.solveAtRange(sol.yaw, nearRange);
             int speed = preloadEnabled ? Math.min(near.speed, params.preSpeedMax) : 0;
-            return new Target(speed, near.pitch);
+            return new Target(speed);
         }
         if (sol.range > maxRange) {
-            Shooter.ShotSolution far = shooter.solveAtRange(sol.yaw, maxRange);
             int speed = preloadEnabled ? params.preSpeedMax : 0;
-            return new Target(speed, far.pitch);
+            return new Target(speed);
         }
         int speed = preloadEnabled ? Math.min(sol.speed, params.preSpeedMax) : 0;
-        return new Target(speed, sol.pitch);
+        return new Target(speed);
     }
 
     /** 停止炮台：平转清状态，发射器停转并关闭扳机 */
@@ -711,10 +685,9 @@ public class Turret {
             telemetry.addData(p + "AutoYaw on target", yawController.isOnTarget());
             telemetry.addData(p + "Auto preload", autoPreloadEnabled);
             telemetry.addData(p + "Auto fired", gate.isFired());
-            telemetry.addData(p + "Auto trim speed / pitch", "%d / %.3f", autoSpeedTrim, autoPitchTrim);
+            telemetry.addData(p + "Auto trim speed", autoSpeedTrim);
             if (autoSolution != null) {
                 telemetry.addData(p + "Auto range (in)", "%.1f", autoSolution.range);
-                telemetry.addData(p + "Auto pitch", "%.3f", autoSolution.pitch);
                 telemetry.addData(p + "Auto speed (tick/s)", autoSolution.speed);
             }
         }

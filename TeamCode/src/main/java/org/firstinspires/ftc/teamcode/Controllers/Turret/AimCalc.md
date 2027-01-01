@@ -21,10 +21,10 @@ Turret.update(allowFire, preload, forceRelease)
         ├─ 平转目标 yaw = AimGeometry.bisectorToGoalYaw(pose, p_s, goal, 半宽, 场地中心)
         │     （该炮台位置 → 球门两端点方向的角平分线；180° 退化时取指向场地中心的法向）
         ├─ 射程 R = AimGeometry.rangeAlongRayToX(p_s, θ + yaw, goal.x)
-        │     └─ Shooter.solveAtRange(yaw, R) → {yaw, range, pitchPos, speed, rangeValid}
+        │     └─ Shooter.solveAtRange(yaw, R) → {yaw, range, speed, rangeValid}
         ├─ YawController.update(yaw) → yawReady（舵机位置直写 + 行程时间开环位置估计到位判定）
         ├─ 目标分配 resolveTarget：forceRelease > 平转不可行 > (allowFire && rangeValid) > 预载
-        ├─ Shooter.updateMechanisms(speed, pitch) → mechReady
+        ├─ Shooter.updateMechanisms(speed) → mechReady（固定仰角：机构只有飞轮 + 扳机）
         └─ TriggerGate.update(...) → 实际扳机 + 下降沿清球道计数
 ```
 
@@ -32,8 +32,8 @@ Turret.update(allowFire, preload, forceRelease)
 
 - 自动瞄准：[Turret.update(boolean allowFire, boolean preload, boolean forceRelease)](Turret.java)
 - 自动参数辅助：[Turret.updateAutoAssist()](Turret.java)
-- 手动直驱：[Turret.update(double yaw, double pitch, int speed, boolean trigger)](Turret.java)
-- 手动速率控制：[Turret.updateManual(double yawRate, double pitch, int speed, boolean trigger)](Turret.java)
+- 手动直驱：[Turret.update(double yaw, int speed, boolean trigger)](Turret.java)
+- 手动速率控制：[Turret.updateManual(double yawRate, int speed, boolean trigger)](Turret.java)
 
 ---
 
@@ -134,7 +134,7 @@ $$
    `chassisAimMode == true` 时改为 `targetYaw = 0`、`autoYawFeasible = true`（由底盘旋转瞄准）；
 7. `yawReady = yawController.update(targetYaw)`（舵机直写 + 行程时间开环位置估计到位判定，见 §4）；
 8. `resolveTarget(shooter, sol, forceRelease, allowFire, preload)` 决定机构目标；
-   `mechReady = shooter.updateMechanisms(target.speed, target.pitch)`；
+   `mechReady = shooter.updateMechanisms(target.speed)`；
 9. `canFire = autoYawFeasible && yawReady && mechReady && sol.rangeValid`；
    单侧 `TriggerGate.update(forceRelease, allowFire, autoYawFeasible, canFire,
    autoYawFeasible && yawReady && sol.rangeValid, nowSec, holdSec)`；
@@ -150,56 +150,43 @@ $$
 `pose` 或 `goal` 非有限时：
 
 - 清空解算结果、`autoYawFeasible = false`、清空本实例 TriggerGate；
-- 平转保持上一目标，本发射器 `speed=0, pitch=getMaxPitch()`（安全姿态）；
+- 平转保持上一目标，本发射器 `speed = 0`（安全姿态，固定仰角下没有其它机构可动）；
 - 返回 `false`。
 
-### 3.5 三个连续模型（每个发射器各自一套，共 6 个）
+### 3.5 射速模型（每个发射器各自一套 A/B/C，共 2 个）
 
 `Shooter.solveAtRange(yaw, range)` 统一套用：
 
-1. **仰角模型 M1（大球）/ M4（小球）——余切线性回归**
+1. **射速模型——`R²/ω²` 线性回归（固定仰角）**
 
 $$
-\cot\alpha = a\cdot\hat R + b,\qquad \alpha=\operatorname{atan2}(1,\ \cot\alpha)
+\frac{R^{2}}{\omega^{2}} = A\cdot\hat R + B\cdot\hat R^{2} + C
+\qquad\Longrightarrow\qquad
+\omega=\frac{\hat R}{\sqrt{A\cdot\hat R+B\cdot\hat R^{2}+C}}
 $$
 
-$\hat R=\min(\max(R,R_{min}),R_{max})$，不外推；$\alpha$ 单位 rad。
+$\hat R=\min(\max(R,R_{min}),R_{max})$，不外推；分母非正（含 $A=B=C=0$ 未标定）时 $\omega=0$，
+再按 `speedMax` 钳制到 `[0, speedMax]`。
 
-2. **俯仰插值 M3 / M6——位置 ↔ 物理仰角**
+> 为什么是这个形式：仰角固定后，弹道只剩「射程 ↔ 转速」一条关系；把 $R^2/\omega^2$ 看成
+> $R$ 的二次多项式后，对样本 $(R,\omega)$ 就是一次线性最小二乘（3 个未知量），
+> 不需要非线性迭代，也不会出现 $s^2<0$ 之类的域问题（只要分母为正）。
 
-标定点 `pitchPosPoints`（升序）与 `pitchDegPoints`（实测 deg）一一对应、至少 2 点；
-按 $\alpha$ 分段线性插值得舵机位置，再按 `pitchQuantStep` 量化（默认 0.005）。
-超出表端点时取端点位置，不外推。
+2. **射程有效性**：`rangeValid = range ∈ [minRange, maxRange]`；区间外转速仍取端点值，
+   但该侧不自动发射，只按预载规则保持。
+3. **模型非法兜底**：`speedModel.isValid()==false`（系数非有限、`minRange ≥ maxRange`、
+   或 $A=B=C=0$）时返回 `speed = 0, rangeValid = false`（不会自动发射）。
 
-3. **转速模型 M2 / M5——射程平方 → 转速平方的线性回归**
+当前参数（`Shooter` 静态块）：
 
-$$
-s^{2}=k\cdot\hat R^{\,2}+n,\qquad
-s=\operatorname{round}\!\left(\sqrt{\max(0,\ s^{2})}\right)
-$$
+| 发射器 | A | B | C | 有效射程 |
+|---|---|---|---|---|
+| 大球 | 0（待标定） | 0（待标定） | 0（待标定） | 40~80 in |
+| 小球 | 0（待标定） | 0（待标定） | 0（待标定） | 40~70 in |
 
-$s^{2}\le 0$、NaN 或溢出（含系数未标定为 0）时取 $s=0$；再按 `speedMax` 钳制到 `[0, speedMax]`。
-
-4. **射程有效性**：`rangeValid = range ∈ [minRange, maxRange]`；区间外速度/仰角仍取端点值，
-   但该侧不自动发射，只按预载规则保持姿态。
-5. **模型非法兜底**：`pitchCot` / `speedModel` / `pitchInterp` 任一 `isValid()==false` 时，
-   返回 `pitch = pitchMax, speed = 0, rangeValid = false`（不会自动发射）。
-
-当前标定表（`Shooter` 静态块，实机实测）：
-
-| 发射器 | pos（升序） | 物理仰角 deg |
-|---|---|---|
-| 大球 M3 | 0.07, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 | 53.55, 53.05, 51.10, 48.75, 45.25, 41.50, 38.15, 34.85, 32.45, 31.25 |
-| 小球 M6 | 0, 0.1, 0.2, 0.3, 0.4, 0.5 | 61.5, 59.8, 57.5, 53.8, 50.4, 47.65 |
-
-> 两张表都是“pos 越大，物理仰角越小”。
->
-> **六个模型均已标定**：
->
-> - 大球：`cot α = 0.010089·R + 0.059100`，`s² = 128.299·R² + 2120782`；
-> - 小球：`cot α = 0.008664·R + 0.219052`，`s² = 198.1856·R² + 1485849`。
->
-> 有效射程区间：大球 `[15, 65] in`、小球 `[32, 63] in`；区间外取端点、不外推。
+> **A/B/C 尚未标定**：`A=B=C=0` 被 `isValid()` 明确判为「未标定」，
+> 解算转速恒为 0 ⇒ 永不自动发射（安全默认）。用 `SpeedModelCalibrationTuner`
+> 逐距离打点后 LB/RB 拟合并回填，见 §7。
 
 ---
 
@@ -262,16 +249,15 @@ $$
 
 ### 5.1 每发射器目标分配（`resolveTarget`，顺序不可调）
 
-1. **强制释放**（`forceReleaseX`，仅允许侧）→ 直接用解算 `{speed, pitch}`，扳机强制开；
-2. **平转不可行**（`autoYawFeasible=false`）→ 保持上一帧**未叠加微调的模型目标**（`lastModelTarget`），随后仍统一叠加一次微调（首次无历史时退化为当前 `getTargetSpeed()/getTargetPitch()`）；
-3. **允许发射且射程有效**（`allowFire=true && sol.rangeValid`）→ 用解算 `{speed, pitch}`；
+1. **强制释放**（`forceReleaseX`，仅允许侧）→ 直接用解算 `{speed}`，扳机强制开；
+2. **平转不可行**（`autoYawFeasible=false`）→ 保持上一帧**未叠加微调的模型目标**（`lastModelTarget`），随后仍统一叠加一次微调（首次无历史时退化为当前 `getTargetSpeed()`）；
+3. **允许发射且射程有效**（`allowFire=true && sol.rangeValid`）→ 用解算 `{speed}`；
    射程超出 `[minRange, maxRange]` 的一侧**只预载、不发射**；
-4. **预载**（`preloadFor`，**开关只控制飞轮转速，平转与仰角始终预载**）：
+4. **预载**（`preloadFor`，**开关只控制飞轮转速，平转始终预载**）：
    - 近端（`sol.range < minRange`）→ 与中间区统一采用**投影射程**（发射器沿 x 投影到所选球门侧射区边缘 `x=±zoneEdgeXIn` 后到球门的直线距离）解算，
-     `pitch/speed` 取 `minRange` 处解算值（投影距离恒 ≤ 实际射程），`speed = preload ? min(near.speed, preSpeedMax) : 0`；
-   - 远端（`sol.range > maxRange`）→ `pitch` 取 `maxRange` 处解算值（该发射器最远的最高舵机位），
-     `speed = preload ? preSpeedMax : 0`；
-   - 区间内 → `pitch=sol.pitch`；`speed = preload ? min(sol.speed, preSpeedMax) : 0`。
+     `speed` 取 `minRange` 处解算值（投影距离恒 ≤ 实际射程），`speed = preload ? min(near.speed, preSpeedMax) : 0`；
+   - 远端（`sol.range > maxRange`）→ `speed = preload ? preSpeedMax : 0`；
+   - 区间内 → `speed = preload ? min(sol.speed, preSpeedMax) : 0`。
 
 被屏蔽的一侧（`allowFire=false`）始终走预载分支，扳机恒关（含强制释放）。
 
@@ -279,7 +265,7 @@ $$
 
 - 飞轮：`targetSpeed > 0` 且 `FlywheelCalculator.isSettled()`（误差在 `settleFrac` 带内、
   连续 `settleFrames` 帧）；
-- 俯仰：目标变更后经过 `pitchSettleTime`（0.25 s，舵机无位置反馈，用时间近似）；
+- 固定仰角：没有俯仰机构，就绪判据里不含任何仰角项；
 - 转速死区：新目标与当前目标差 < `speedDeadband` 时不刷新目标（避免逐帧清零稳态计数）。
 
 ### 5.3 自动扳机（`TriggerGate`）
@@ -293,7 +279,7 @@ $$
 4. 否则 → 仅在“指向仍有效（`yawHoldOk`）且仍在保持窗口内”时继续开，否则关。
 
 任何 `true → false` 下降沿 → `resetBallCount()` 清空球道计数。
-**注意：保持窗口只吸收“转速/俯仰就绪”的逐帧抖动，不吸收指向失效。**
+**注意：保持窗口只吸收“转速就绪”的逐帧抖动，不吸收指向失效。**
 
 ---
 
@@ -326,38 +312,22 @@ $$
 > `bigFullTravelTime` / `smallFullTravelTime` 的默认值 **1.0 s 只是占位**，必须经 `TurretPanCalibration`
 > 实测后回填；其余舵机侧参数为已实测值（舵机 0.5 ↔ 炮台 0°，0→1 ↔ +67.5°→−67.5°）。
 
-### 6.3 俯仰插值 M3 / M6（`PitchInterpModel`）
+### 6.3 射速模型（`SpeedModel`，每个发射器一套 A/B/C）
 
 | 参数 | 说明 |
 |---|---|
-| `pitchPosPoints` | 俯仰舵机位置（0~1，严格升序） |
-| `pitchDegPoints` | 对应实测物理仰角（deg） |
-| `Shooter.Params.pitchMin / pitchMax` | 机械行程；大球 0~1，小球 0~0.5 |
-| `Shooter.Params.pitchQuantStep` | 解算量化步长，默认 0.005 |
-| `Shooter.Params.pitchSettleTime` | 仰角到位近似时间，默认 0.25 s |
+| `a` (A) | `R²/ω² = A·R + B·R² + C` 的一次项系数，单位 s²/(in·tick²) |
+| `b` (B) | 二次项系数，单位 s²/(in²·tick²) |
+| `c` (C) | 常数项，单位 s²/tick² |
+| `minRange / maxRange` | 有效射程：大球 40~80 in、小球 40~70 in；区间外取端点，不外推 |
+| 解算 | `ω = R/√(A·R + B·R² + C)`；分母非正或未标定（A=B=C=0）时取 0 |
 
-标定方法：`PitchInterpCalibration` OpMode 逐点记录后粘贴数组。
+采集与拟合：`SpeedModelCalibrationTuner` OpMode 内打点（每点记录 $(R,\omega)$），
+按 LB（大球）/ RB（小球）做 3 参数最小二乘（法方程 3×3，`SpeedModel.fit`），
+拟合成功会直接写入 `Shooter.BIG_PARAMS / SMALL_PARAMS` 的 `speedModel`，
+并把 A/B/C、R² 与逐点残差打到遥测；抄进 `Shooter` 静态块即固化。
 
-### 6.4 仰角模型 M1 / M4（`PitchCotModel`）
-
-| 参数 | 说明 |
-|---|---|
-| `cotSlope` a | `cot α = a·R + b` 斜率 (1/in) |
-| `cotIntercept` b | 截距（无量纲） |
-| `minRange / maxRange` | 有效射程：大球 15~65 in、小球 32~63 in；区间外取端点，不外推 |
-
-采集：`AimModelCalibrationTuner` 打点记录 CSV，程序外拟合（Excel/Python）后填回。
-
-### 6.5 转速模型 M2 / M5（`SpeedModel`）
-
-| 参数 | 说明 |
-|---|---|
-| `speedSlope` k | `speed² = k·R² + n`，单位 (tick/s)²/in² |
-| `speedIntercept` n | 截距 (tick/s)² |
-| `minRange / maxRange` | 与仰角模型同区间（大球 15~65、小球 32~63 in） |
-| 解算 | `speed = sqrt(max(0, k·R² + n))`；结果 ≤0 / 非有限时取 0 |
-
-### 6.6 飞轮闭环（`FlywheelParams.BIG / SMALL`）
+### 6.4 飞轮闭环（`FlywheelParams.BIG / SMALL`）
 
 | 参数 | 当前值（BIG / SMALL） | 说明 |
 |---|---|---|
@@ -385,8 +355,7 @@ $$
 | `preSpeedMax` | 大球 1700 / 小球 1850 tick/s | 预载最大转速（按发射器分开） |
 | `Shooter.ShotSolution.rangeValid` | 自动计算 | 射程是否在 `[minRange, maxRange]` 内；无效侧只预载、不发射 |
 | `speedDeadband` | 20 tick/s | 转速目标死区 |
-| `triggerOnPos / triggerOffPos` | 大球 0.4 / 0.65；小球 0.3 / 0.55 | 扳机释放/关闭舵机位置 |
-| `pitchMin / pitchMax` | 0 / 1；小球 0 / 0.5 | 俯仰机械行程 |
+| `triggerOnPos / triggerOffPos` | 大球 0.2 / 0.43；小球 0.3 / 0.5 | 扳机释放/关闭舵机位置 |
 
 ---
 
@@ -395,33 +364,34 @@ $$
 1. **平转标定**：`TurretPanCalibration` 标定舵机零位/每位置弧度/安全限位，
    并用「满行程时间测量」模式实测本侧舵机转全行程所需时间（多轮取最小值），
    回填 `YawController` 静态默认值（步骤见类 Javadoc 与 `TurretGuide.md` §9 第 1 步）；
-2. **俯仰表 M3 / M6**：用 `PitchInterpCalibration` 逐点记录“舵机位置 → 实测仰角”；
-3. **采样本**：`AimModelCalibrationTuner` 在不同射程/仰角/转速下打点，导出 CSV；
-4. **回归**：程序外拟合 `cot α = a·R + b` 与 `speed² = k·R² + n`（自变量取 `R²`、因变量取 `speed²`），分别填 6.4 / 6.5；
-5. **验证**：现场开“自动参数”对比解算与实际弹道，必要时调 `preSpeedMax`、
-   `pitchQuantStep`、`speedDeadband`、`fireHoldTime`。
+2. **射速模型 A/B/C**：`SpeedModelCalibrationTuner` 逐距离「调转速直到进球」，
+   每档进球转速按 A 记录一个标定点（自动取稳态平均转速），至少 3 点（推荐 4~5 点，
+   覆盖 `minRange`、两三个中间点、`maxRange`），LB 拟合大球 / RB 拟合小球；
+3. **固化**：把拟合出的 A/B/C 与射程区间抄进 `Shooter` 静态块（否则下次上电丢失）；
+4. **验证**：现场开自动瞄准对比解算与实际弹道，必要时调 `preSpeedMax`、
+   `speedDeadband`、`fireHoldTime`。
 
 ---
 
 ## 8. 注意事项
 
-- **单位**：模型内部仰角为 rad；插值表输入/输出为 deg；下发舵机为位置 [0,1]。
-  换算链：`α(rad) → α(deg) → posForAlphaDeg → pos`，不要混用。
+- **单位**：射程 in、飞轮转速 tick/s；模型内部不含任何角度量（仰角由机械固定）。
 - **两个炮台完全独立**：大球 / 小球各自指向“本炮台位置 → 球门两端点”方向的角平分线，
   不再有 `toeInDeg` 内收差角与 BOTH 双束可行判定。
 - **平分线 180° 退化**：当两端点方向相反（单位向量和 `|w| ≤ 1e-4`）时，取垂直于球门线段、
   指向场地中心 `(0,0)` 所在半侧的方向。
-- **射程区间外只预载**：`clampRange` 取端点、不外推；超出大球 `[15, 65]`、小球 `[32, 63]` 的一侧
+- **射程区间外只预载**：`clampRange` 取端点、不外推；超出大球 `[40, 80]`、小球 `[40, 70]` 的一侧
   不会自动发射（`rangeValid=false`），只按第 5.1 节的近端/远端规则预载。
   强制释放（`forceRelease`）仍可越过该限制。
-- **`getMaxPitch()/getMinPitch()` 是舵机位置极值**，不是物理最高/最低仰角；
-  当前表为“pos 大 → 仰角小”，使用安全姿态时需按实际表方向理解。
+- **未标定 = 不发射**：`A=B=C=0` 时 `speedModel.isValid()==false`，解算转速 0、`rangeValid=false`，
+  自动瞄准永远不会扣扳机。这是刻意的安全默认，不是 bug。
 - **平转不可行/模型非法**：保持上一目标或 `speed=0`，不会自动扣扳机。
 - **平转无位置反馈**："到位"是按行程时间推算的结果，不是物理校验；
   `bigFullTravelTime` / `smallFullTravelTime` 必须实机实测，`travelTimeScale` 取 <1 让判据偏晚（偏安全）。
   起始朝向未知由"最坏情况基准"覆盖（到位判得偏晚），**无需**上电后先归零。
   
-## 9. 数据记录
+## 9. 历史数据记录（固定仰角改造前，含俯仰量，仅供追溯）
+
 small:
 - range=34.5 in, speed=1320, pos=0.1,pitch=59.8, cot=0.582, s2=1742400, r2=1192.6
 - range=47.7in, speed=1450, pos=0.3, pitch=53.8deg cot=0.732, s2=2102500, range2=2273.7

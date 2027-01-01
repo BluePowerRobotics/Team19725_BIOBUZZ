@@ -39,18 +39,14 @@ public class FlywheelTest extends LinearOpMode {
 
     // ---- 设备名（与 Turret.java 保持一致） ----
     private static final String BIG_MOTOR = "shooterBig";
-    private static final String BIG_PITCH_SERVO = "pitchBig";
     private static final String BIG_TRIGGER_SERVO = "triggerBig";
     private static final String SMALL_MOTOR = "shooterSmall";
-    private static final String SMALL_PITCH_SERVO = "pitchSmall";
     private static final String SMALL_TRIGGER_SERVO = "triggerSmall";
 
     /** 每次按键的转速增量 (tick/s) */
     public static int speedStep = 100;
     /** 长按方向键的连续步进周期（毫秒） */
     public static int repeatPeriodMs = 120;
-    /** 俯仰舵机固定位置（本测试不调俯仰） */
-    public static double holdPitch = 0.5;
 
     private Shooter shooterBig;
     private Shooter shooterSmall;
@@ -67,9 +63,9 @@ public class FlywheelTest extends LinearOpMode {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         shooterBig = new Shooter(hardwareMap, telemetry,
-                BIG_MOTOR, BIG_PITCH_SERVO, BIG_TRIGGER_SERVO, Shooter.BIG_PARAMS);
+                BIG_MOTOR, BIG_TRIGGER_SERVO, Shooter.BIG_PARAMS);
         shooterSmall = new Shooter(hardwareMap, telemetry,
-                SMALL_MOTOR, SMALL_PITCH_SERVO, SMALL_TRIGGER_SERVO, Shooter.SMALL_PARAMS);
+                SMALL_MOTOR, SMALL_TRIGGER_SERVO, Shooter.SMALL_PARAMS);
         shooterBig.stop();
         shooterSmall.stop();
 
@@ -92,9 +88,9 @@ public class FlywheelTest extends LinearOpMode {
             targetBig = clamp(targetBig + v * speedStep, 0, Shooter.BIG_PARAMS.flywheel.speedMax);
             targetSmall = clamp(targetSmall + h * speedStep, 0, Shooter.SMALL_PARAMS.flywheel.speedMax);
 
-            // ---- 速度闭环（扳机始终关闭，俯仰固定） ----
-            shooterBig.update(targetBig, holdPitch, false);
-            shooterSmall.update(targetSmall, holdPitch, false);
+            // ---- 速度闭环（扳机始终关闭） ----
+            shooterBig.update(targetBig, false);
+            shooterSmall.update(targetSmall, false);
 
             // ---- 遥测 ----
             telemetry.addData("Big target (tick/s)", targetBig);
